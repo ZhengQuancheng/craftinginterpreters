@@ -1,163 +1,98 @@
-> Once we were blobs in the sea, and then fishes, and then lizards and rats and
-> then monkeys, and hundreds of things in between. This hand was once a fin,
-> this hand once had claws! In my human mouth I have the pointy teeth of a wolf
-> and the chisel teeth of a rabbit and the grinding teeth of a cow! Our blood is
-> as salty as the sea we used to live in! When we're frightened, the hair on our
-> skin stands up, just like it did when we had fur. We are history! Everything
-> we've ever been on the way to becoming us, we still are.
+> 从前，我们是海里一团团软乎乎的东西，后来变成了鱼，再后来是蜥蜴、老鼠，再后来是猴子，中间还当过几百种别的东西。这只手从前是一片鳍，这只手也曾长着爪子！在我这张人的嘴里，长着狼的尖牙、兔子凿子般的门牙，还有牛用来磨碎草料的臼齿！我们的血，和我们曾经生活过的大海一样咸！我们一害怕，身上的汗毛就竖了起来，跟当年还披着一身毛皮时一模一样。我们就是历史！一路演化到今天，我们从前的每一个模样，都还留在我们身上。
 >
-> <cite>Terry Pratchett, <em>A Hat Full of Sky</em></cite>
+> <cite>特里·普拉切特，<em>《满满一帽子天空》</em></cite>
 
-Can you believe it? We've reached the last chapter of [Part II][]. We're almost
-done with our first Lox interpreter. The [previous chapter][] was a big ball of
-intertwined object-orientation features. I couldn't separate those from each
-other, but I did manage to untangle one piece. In this chapter, we'll finish
-off Lox's class support by adding inheritance.
+你敢相信吗？我们已经走到了[第二部分][part ii]的最后一章。第一个 Lox 解释器马上就要完工了。[上一章][previous chapter]那一大团面向对象的特性，彼此缠得实在太紧，我没法把它们一一拆开讲。好在总算抽出了一根线。这一章，我们就给 Lox 加上继承，把类的功能补齐。
 
 [part ii]: a-tree-walk-interpreter.html
 [previous chapter]: classes.html
 
-Inheritance appears in object-oriented languages all the way back to the <span
-name="inherited">first</span> one, [Simula][]. Early on, Kristen Nygaard and
-Ole-Johan Dahl noticed commonalities across classes in the simulation programs
-they wrote. Inheritance gave them a way to reuse the code for those similar
-parts.
+继承在<span name="inherited">第一门</span>面向对象语言 [Simula][simula] 里就有了。早年，克里斯滕·尼高（Kristen Nygaard）和奥勒-约翰·达尔（Ole-Johan Dahl）发现，他们编写的模拟程序里，不同的类有许多共同之处。借助继承，就能让这些相似的部分共用同一份代码。
 
 [simula]: https://en.wikipedia.org/wiki/Simula
 
 <aside name="inherited">
 
-You could say all those other languages *inherited* it from Simula. Hey-ooo!
-I'll, uh, see myself out.
+也可以说，后来的那些语言都是从 Simula 那里*继承*了继承。哈哈！呃……不用赶，我这就走。
 
 </aside>
 
-## Superclasses and Subclasses
+## 超类与子类 <!-- #superclasses-and-subclasses -->
 
-Given that the concept is "inheritance", you would hope they would pick a
-consistent metaphor and call them "parent" and "child" classes, but that would
-be too easy. Way back when, C. A. R. Hoare coined the term "<span
-name="subclass">subclass</span>" to refer to a record type that refines another
-type. Simula borrowed that term to refer to a *class* that inherits from
-another. I don't think it was until Smalltalk came along that someone flipped
-the Latin prefix to get "superclass" to refer to the other side of the
-relationship. From C++, you also hear "base" and "derived" classes. I'll mostly
-stick with "superclass" and "subclass".
+既然叫“继承”，你大概希望大家能把这个比喻用到底，直接叫“父类”和“子类”。可哪有这么省心的事。很早以前，C. A. R. 霍尔（C. A. R. Hoare）造了“<span name="subclass">子类</span>”（subclass）这个词，指在原有记录类型的基础上进一步细化出来的新记录类型。Simula 借用了这个词，指从另一个类继承而来的*类*。据我所知，直到 Smalltalk 出现，才有人把拉丁语前缀换成反义词，造出“超类”（superclass）来称呼关系的另一方。学过 C++ 的人可能还听过“基类”和“派生类”。这本书里，我主要用“超类”和“子类”。
 
 <aside name="subclass">
 
-"Super-" and "sub-" mean "above" and "below" in Latin, respectively. Picture an
-inheritance tree like a family tree with the root at the top -- subclasses are
-below their superclasses on the diagram. More generally, "sub-" refers to things
-that refine or are contained by some more general concept. In zoology, a
-subclass is a finer categorization of a larger class of living things.
+拉丁语里的“super-”和“sub-”分别是“上”和“下”的意思。把继承树想成一张根在顶端的家谱，图上子类就在超类下方。更广泛地说，“sub-”可以表示某个大类之下的细分，也可以表示从属关系。比如动物学里的“亚纲”（subclass），就是在生物分类的“纲”（class）之下再细分一级。
 
-In set theory, a subset is contained by a larger superset which has all of the
-elements of the subset and possibly more. Set theory and programming languages
-meet each other in type theory. There, you have "supertypes" and "subtypes".
+在集合论里，子集（subset）包含于超集（superset）。超集拥有子集的全部元素，可能还有别的元素。集合论和编程语言在类型论这里相遇，于是有了“超类型”（supertype）和“子类型”（subtype）。
 
-In statically typed object-oriented languages, a subclass is also often a
-subtype of its superclass. Say we have a Doughnut superclass and a BostonCream
-subclass. Every BostonCream is also an instance of Doughnut, but there may be
-doughnut objects that are not BostonCreams (like Crullers).
+在静态类型的面向对象语言里，子类往往也是其超类的子类型。假设有个超类 Doughnut（甜甜圈）和一个子类 BostonCream（波士顿奶油甜甜圈）。每个 BostonCream 都是 Doughnut 的实例，可甜甜圈未必都是波士顿奶油口味的，比如还有拧成麻花状的扭结甜甜圈（Cruller）。
 
-Think of a type as the set of all values of that type. The set of all Doughnut
-instances contains the set of all BostonCream instances since every BostonCream
-is also a Doughnut. So BostonCream is a subclass, and a subtype, and its
-instances are a subset. It all lines up.
+把一个类型想成该类型所有值的集合。既然每个 BostonCream 都是 Doughnut，那么所有 Doughnut 实例组成的集合，就包含所有 BostonCream 实例组成的集合。这样一来，BostonCream 既是子类，也是子类型，它的实例又构成一个子集。全都对上了。
 
-<img src="image/inheritance/doughnuts.png" alt="Boston cream &lt;: doughnut." />
+<img src="image/inheritance/doughnuts.png" alt="波士顿奶油甜甜圈是甜甜圈的子类型，即 BostonCream &lt;: Doughnut。" />
 
 </aside>
 
-Our first step towards supporting inheritance in Lox is a way to specify a
-superclass when declaring a class. There's a lot of variety in syntax for this.
-C++ and C# place a `:` after the subclass's name, followed by the superclass
-name. Java uses `extends` instead of the colon. Python puts the superclass(es)
-in parentheses after the class name. Simula puts the superclass's name *before*
-the `class` keyword.
+要让 Lox 支持继承，第一步是提供一种在声明类时指定超类的写法。各门语言的语法五花八门。C++ 和 C# 在子类名后面加一个 `:`，再跟上超类名。Java 把冒号换成了 `extends`。Python 把一个或多个超类的名字放在类名后面的圆括号里。Simula 则把超类名放在 `class` 关键字*之前*。
 
-This late in the game, I'd rather not add a new reserved word or token to the
-lexer. We don't have `extends` or even `:`, so we'll follow Ruby and use a
-less-than sign (`<`).
+都写到这份上了，我不太想再给词法分析器加新的保留字或词法单元。我们没有 `extends`，连 `:` 都没有，干脆跟 Ruby 学，用小于号（`<`）吧。
 
 ```lox
 class Doughnut {
-  // General doughnut stuff...
+  // 所有甜甜圈共有的功能……
 }
 
 class BostonCream < Doughnut {
-  // Boston Cream-specific stuff...
+  // 波士顿奶油甜甜圈特有的功能……
 }
 ```
 
-To work this into the grammar, we add a new optional clause in our existing
-`classDecl` rule.
+落实到文法里，就是在现有的 `classDecl` 规则里加上一个可选的子句。
 
 ```ebnf
 classDecl      → "class" IDENTIFIER ( "<" IDENTIFIER )?
                  "{" function* "}" ;
 ```
 
-After the class name, you can have a `<` followed by the superclass's name. The
-superclass clause is optional because you don't *have* to have a superclass.
-Unlike some other object-oriented languages like Java, Lox has no root "Object"
-class that everything inherits from, so when you omit the superclass clause, the
-class has *no* superclass, not even an implicit one.
+类名后面可以写一个 `<`，再跟上超类名。超类子句是可选的，因为类并不*一定*要有超类。在 Java 里，除根类 Object 自身以外，所有类都直接或间接继承自 Object。Lox 没有这样的根类。因此，省略超类子句时，这个类就*没有*超类，连隐式的也没有。
 
-We want to capture this new syntax in the class declaration's AST node.
+我们要在类声明的 AST 节点里记下这项新语法。
 
 ^code superclass-ast (1 before, 1 after)
 
-You might be surprised that we store the superclass name as an Expr.Variable,
-not a Token. The grammar restricts the superclass clause to a single identifier,
-but at runtime, that identifier is evaluated as a variable access. Wrapping the
-name in an Expr.Variable early on in the parser gives us an object that the
-resolver can hang the resolution information off of.
+你可能有点儿意外，我们用 Expr.Variable 来保存超类名，没有直接存成 Token。文法虽然规定超类子句里的名字只能是单个标识符，可到了运行时，要把它当作一次变量访问来求值。早在语法分析阶段就把名字包装成 Expr.Variable，名称解析器也就有了可以关联解析结果的对象。
 
-The new parser code follows the grammar directly.
+新的语法分析代码完全照着文法来写。
 
 ^code parse-superclass (1 before, 1 after)
 
-Once we've (possibly) parsed a superclass declaration, we store it in the AST.
+分析完可能出现的超类子句，就把结果存进 AST。
 
 ^code construct-class-ast (2 before, 1 after)
 
-If we didn't parse a superclass clause, the superclass expression will be
-`null`. We'll have to make sure the later passes check for that. The first of
-those is the resolver.
+如果没有读到超类子句，超类表达式就是 `null`。我们得确保后面每一遍处理都检查这种情况。首先是名称解析器。
 
 ^code resolve-superclass (1 before, 2 after)
 
-The class declaration AST node has a new subexpression, so we traverse into and
-resolve that. Since classes are usually declared at the top level, the
-superclass name will most likely be a global variable, so this doesn't usually
-do anything useful. However, Lox allows class declarations even inside blocks,
-so it's possible the superclass name refers to a local variable. In that case,
-we need to make sure it's resolved.
+类声明的 AST 节点多了一个子表达式，我们就走进去解析它。类通常在顶层声明，超类名很可能是个全局变量，所以大多数时候，这一步不会留下什么结果。不过，Lox 在块里也允许声明类，超类名可能指向一个局部变量。这时，我们就得确保它能得到正确解析。
 
-Because even well-intentioned programmers sometimes write weird code, there's a
-silly edge case we need to worry about while we're in here. Take a look at this:
+哪怕没想捣乱，程序员有时也会写出稀奇古怪的代码。既然改到了这里，顺便得提防一个傻乎乎的边界情况。瞧。
 
 ```lox
 class Oops < Oops {}
 ```
 
-There's no way this will do anything useful, and if we let the runtime try to
-run this, it will break the expectation the interpreter has about there not
-being cycles in the inheritance chain. The safest thing is to detect this case
-statically and report it as an error.
+一个类怎么能继承自己呢？解释器有个基本前提，继承链中不能有环。最稳妥的做法是在静态分析时把它查出来，报错。
 
 ^code inherit-self (2 before, 1 after)
 
-Assuming the code resolves without error, the AST travels to the interpreter.
+假设名称解析顺利通过，AST 就到了解释器手里。
 
 ^code interpret-superclass (1 before, 1 after)
 
-If the class has a superclass expression, we evaluate it. Since that could
-potentially evaluate to some other kind of object, we have to check at runtime
-that the thing we want to be the superclass is actually a class. Bad things
-would happen if we allowed code like:
+类声明里如果有超类表达式，就对它求值。结果有可能是其他类型的对象，所以得在运行时检查一下，想拿来当超类的东西到底是不是个类。要是允许下面这种代码，可要出乱子。
 
 ```lox
 var NotAClass = "I am totally not a class";
@@ -165,57 +100,39 @@ var NotAClass = "I am totally not a class";
 class Subclass < NotAClass {} // ?!
 ```
 
-Assuming that check passes, we continue on. Executing a class declaration turns
-the syntactic representation of a class -- its AST node -- into its runtime
-representation, a LoxClass object. We need to plumb the superclass through to
-that too. We pass the superclass to the constructor.
+假定检查通过，我们继续。执行类声明时，要把类的语法表示，也就是它的 AST 节点，转换成运行时表示，也就是一个 LoxClass 对象。超类也得一路传给这个对象。我们把它传进构造器。
 
 ^code interpreter-construct-class (3 before, 1 after)
 
-The constructor stores it in a field.
+构造器把它存进一个字段。
 
 ^code lox-class-constructor (1 after)
 
-Which we declare here:
+字段声明在这里。
 
 ^code lox-class-superclass-field (1 before, 1 after)
 
-With that, we can define classes that are subclasses of other classes. Now, what
-does having a superclass actually *do?*
+这样一来，我们就能把一个类定义成另一个类的子类了。可有了超类，到底*有什么用*呢？
 
-## Inheriting Methods
+## 继承方法 <!-- #inheriting-methods -->
 
-Inheriting from another class means that everything that's <span
-name="liskov">true</span> of the superclass should be true, more or less, of the
-subclass. In statically typed languages, that carries a lot of implications. The
-sub*class* must also be a sub*type*, and the memory layout is controlled so that
-you can pass an instance of a subclass to a function expecting a superclass and
-it can still access the inherited fields correctly.
+继承自另一个类，大体意味着，凡是对超类<span name="liskov">成立</span>的性质，对子类也该成立。在静态类型语言里，这句话包含的要求可不少。子*类*还得是子*类型*，内存布局也要安排妥当。这样，把子类实例传给一个期望接收超类实例的函数时，函数仍然能正确访问那些继承来的字段。
 
 <aside name="liskov">
 
-A fancier name for this hand-wavey guideline is the [*Liskov substitution
-principle*][liskov]. Barbara Liskov introduced it in a keynote during the
-formative period of object-oriented programming.
+这条说得有点儿含糊的准则，有个更气派的名字，叫作[*里氏替换原则*][liskov]。在面向对象编程逐渐成形的年代，芭芭拉·利斯科夫（Barbara Liskov）在一次主题演讲中提出了它。
 
 [liskov]: https://en.wikipedia.org/wiki/Liskov_substitution_principle
 
 </aside>
 
-Lox is a dynamically typed language, so our requirements are much simpler.
-Basically, it means that if you can call some method on an instance of the
-superclass, you should be able to call that method when given an instance of the
-subclass. In other words, methods are inherited from the superclass.
+Lox 是动态类型语言，我们的要求简单得多。说白了，能在超类实例上调用的某个方法，换成子类实例，应该照样能调用。换句话说，子类会从超类继承方法。
 
-This lines up with one of the goals of inheritance -- to give users a way to
-reuse code across classes. Implementing this in our interpreter is
-astonishingly easy.
+这正好符合继承的一个目标，让用户可以在不同的类之间复用代码。在我们的解释器里，实现起来简单得出奇。
 
 ^code find-method-recurse-superclass (3 before, 1 after)
 
-That's literally all there is to it. When we are looking up a method on an
-instance, if we don't find it on the instance's class, we recurse up through the
-superclass chain and look there. Give it a try:
+还真就这么几行。在实例上查找方法时，如果在实例所属的类里没找到，就沿着超类链向上递归查找。试试看。
 
 ```lox
 class Doughnut {
@@ -229,26 +146,15 @@ class BostonCream < Doughnut {}
 BostonCream().cook();
 ```
 
-There we go, half of our inheritance features are complete with only three lines
-of Java code.
+好了，只用了三行 Java 代码，继承的功能就完成了一半。
 
-## Calling Superclass Methods
+## 调用超类的方法 <!-- #calling-superclass-methods -->
 
-In `findMethod()` we look for a method on the current class *before* walking up
-the superclass chain. If a method with the same name exists in both the subclass
-and the superclass, the subclass one takes precedence or **overrides** the
-superclass method. Sort of like how variables in inner scopes shadow outer ones.
+在 `findMethod()` 里，我们*先*在当前类上查找方法，然后才沿着超类链往上走。如果子类和超类都有一个同名方法，就优先采用子类的那个。我们说，子类的方法**重写**（override）了超类的方法。这跟内层作用域里的变量遮蔽外层变量有点儿像。
 
-That's great if the subclass wants to *replace* some superclass behavior
-completely. But, in practice, subclasses often want to *refine* the superclass's
-behavior. They want to do a little work specific to the subclass, but also
-execute the original superclass behavior too.
+如果子类想要彻底*替换*超类的某种行为，这样正好。可在实际编程中，子类往往只是想*细化*超类的行为。它既要做一些子类特有的工作，又想照样执行超类原来的那套逻辑。
 
-However, since the subclass has overridden the method, there's no way to refer
-to the original one. If the subclass method tries to call it by name, it will
-just recursively hit its own override. We need a way to say "Call this method,
-but look for it directly on my superclass and ignore my override". Java uses
-`super` for this, and we'll use that same syntax in Lox. Here is an example:
+可方法既然已经被子类重写，就没法再直接引用原来的方法了。如果子类方法按这个名字在当前实例上发起调用，结果只会递归调用自己。我们得有个办法说清楚，“我要调用这个方法，但请跳过我的重写版本，直接从我的超类开始找。”Java 用 `super` 来表达这个意思，Lox 也沿用这套语法。举个例子。
 
 ```lox
 class Doughnut {
@@ -267,30 +173,24 @@ class BostonCream < Doughnut {
 BostonCream().cook();
 ```
 
-If you run this, it should print:
+运行这段程序，应该打印以下两行。先把甜甜圈炸到金黄，再灌满卡仕达酱，裹上巧克力。
 
 ```text
 Fry until golden brown.
 Pipe full of custard and coat with chocolate.
 ```
 
-We have a new expression form. The `super` keyword, followed by a dot and an
-identifier, looks for a method with that name. Unlike calls on `this`, the search
-starts at the superclass.
+这里多了一种新的表达式。关键字 `super` 后面接一个点号和一个标识符，表示查找具有这个名字的方法。跟通过 `this` 调用方法时不同，这次查找从超类开始。
 
-### Syntax
+### 语法 <!-- #syntax -->
 
-With `this`, the keyword works sort of like a magic variable, and the expression
-is that one lone token. But with `super`, the subsequent `.` and property name
-are inseparable parts of the `super` expression. You can't have a bare `super`
-token all by itself.
+关键字 `this` 用起来像个神奇的变量，光这一个词法单元就能构成完整的表达式。可对于 `super`，后面的 `.` 和属性名都是 `super` 表达式不可分割的部分。你不能把一个光秃秃的 `super` 单独放在那儿。
 
 ```lox
-print super; // Syntax error.
+print super; // 语法错误。
 ```
 
-So the new clause we add to the `primary` rule in our grammar includes the
-property access as well.
+所以，给文法中 `primary` 规则新增的分支，也要把属性访问这一段包括进来。
 
 ```ebnf
 primary        → "true" | "false" | "nil" | "this"
@@ -298,45 +198,34 @@ primary        → "true" | "false" | "nil" | "this"
                | "super" "." IDENTIFIER ;
 ```
 
-Typically, a `super` expression is used for a method call, but, as with regular
-methods, the argument list is *not* part of the expression. Instead, a super
-*call* is a super *access* followed by a function call. Like other method calls,
-you can get a handle to a superclass method and invoke it separately.
+通常，我们写 `super` 表达式是为了调用方法。不过，跟普通方法一样，实参列表*不属于*这个表达式。一次超类方法*调用*，其实是一次超类方法*访问*，后面跟上一次函数调用。跟调用其他方法一样，你也可以先取到超类方法的引用，另找个时候再调用。
 
 ```lox
 var method = super.cook;
 method();
 ```
 
-So the `super` expression itself contains only the token for the `super` keyword
-and the name of the method being looked up. The corresponding <span
-name="super-ast">syntax tree node</span> is thus:
+所以，`super` 表达式本身只需保存关键字 `super` 对应的词法单元，以及要查找的方法名。相应的<span name="super-ast">语法树节点</span>如下。
 
 ^code super-expr (1 before, 1 after)
 
 <aside name="super-ast">
 
-The generated code for the new node is in [Appendix II][appendix-super].
+新节点的生成代码见[附录二][appendix-super]。
 
 [appendix-super]: appendix-ii.html#super-expression
 
 </aside>
 
-Following the grammar, the new parsing code goes inside our existing `primary()`
-method.
+照着文法，新增的语法分析代码放在现有的 `primary()` 方法里。
 
 ^code parse-super (2 before, 2 after)
 
-A leading `super` keyword tells us we've hit a `super` expression. After that we
-consume the expected `.` and method name.
+看到开头的关键字 `super`，就知道遇到了一个 `super` 表达式。接着，读掉后面应该出现的 `.` 和方法名。
 
-### Semantics
+### 语义 <!-- #semantics -->
 
-Earlier, I said a `super` expression starts the method lookup from "the
-superclass", but *which* superclass? The naïve answer is the superclass of
-`this`, the object the surrounding method was called on. That coincidentally
-produces the right behavior in a lot of cases, but that's not actually correct.
-Gaze upon:
+刚才我说，`super` 表达式从“超类”开始查找方法。可到底是*谁的*超类？凭直觉，你也许会说，就是 `this` 所指对象所属类的超类。毕竟，当前这个方法就是对着那个对象调用的。许多时候，这么做碰巧能得到正确的结果，可它并不总是对的。仔细看看这个例子。
 
 ```lox
 class A {
@@ -359,172 +248,111 @@ class C < B {}
 
 C().test();
 ```
-Translate this program to Java, C#, or C++ and it will print "A method", which
-is what we want Lox to do too. When this program runs, inside the body of
-`test()`, `this` is an instance of C. The superclass of C is B, but that is
-*not* where the lookup should start. If it did, we would hit B's `method()`.
+把这个程序改写成 Java、C# 或 C++，都会打印“A method”。我们也希望 Lox 这么做。程序运行到 `test()` 的方法体里时，`this` 是 C 的一个实例。C 的超类是 B，可查找*不该*从 B 开始。否则，找到的就是 B 的 `method()`。
 
-Instead, lookup should start on the superclass of *the class containing the
-`super` expression*. In this case, since `test()` is defined inside B, the
-`super` expression inside it should start the lookup on *B*&rsquo;s superclass
--- A.
+真正的查找起点，是*写下这个 `super` 表达式的那个类*的超类。在这个例子里，`test()` 定义在 B 里，所以其中的 `super` 表达式应该从 *B* 的超类 A 开始查找。
 
 <span name="flow"></span>
 
-<img src="image/inheritance/classes.png" alt="The call chain flowing through the classes." />
+<img src="image/inheritance/classes.png" alt="C 的实例调用从 B 继承的 test()，其中的 super.method() 会调用 A 的 method()。" />
 
 <aside name="flow">
 
-The execution flow looks something like this:
+执行过程大致如下。
 
-1. We call `test()` on an instance of C.
+1. 我们在 C 的实例上调用 `test()`。
 
-2. That enters the `test()` method inherited from B. That calls
-   `super.method()`.
+2. 进入从 B 继承来的 `test()` 方法。它又调用 `super.method()`。
 
-3. The superclass of B is A, so that chains to `method()` on A, and the program
-   prints "A method".
+3. B 的超类是 A，于是接着调用 A 的 `method()`，程序打印“A method”。
 
 </aside>
 
-Thus, in order to evaluate a `super` expression, we need access to the
-superclass of the class definition surrounding the call. Alack and alas, at the
-point in the interpreter where we are executing a `super` expression, we don't
-have that easily available.
+所以，要对 `super` 表达式求值，就得找到写下这个表达式的那个类，拿到它的超类。麻烦的是，解释器执行到 `super` 表达式时，手边并没有现成的类定义可查。
 
-We *could* add a field to LoxFunction to store a reference to the LoxClass that
-owns that method. The interpreter would keep a reference to the
-currently executing LoxFunction so that we could look it up later when we hit a
-`super` expression. From there, we'd get the LoxClass of the method, then its
-superclass.
+我们*可以*给 LoxFunction 加一个字段，保存对方法所属的 LoxClass 的引用。解释器再记住当前正在执行的 LoxFunction。等遇到 `super` 表达式，就能顺藤摸瓜，先找到方法所属的 LoxClass，再拿到它的超类。
 
-That's a lot of plumbing. In the [last chapter][], we had a similar problem when
-we needed to add support for `this`. In that case, we used our existing
-environment and closure mechanism to store a reference to the current object.
-Could we do something similar for storing the superclass<span
-name="rhetorical">?</span> Well, I probably wouldn't be talking about it if the
-answer was no, so... yes.
+要把这么多东西一层层接起来，着实麻烦。[上一章][last chapter]支持 `this` 时，我们也碰到了类似的问题。当时，我们借助已有的环境和闭包机制，保存了对当前对象的引用。能不能用差不多的办法，保存对超类的引用呢<span name="rhetorical">？</span>嗯，要是不能，我大概也就不会提这茬了。所以……能。
 
 <aside name="rhetorical">
 
-Does anyone even like rhetorical questions?
+真的有人喜欢听这种明知故问的话吗？
 
 </aside>
 
 [last chapter]: classes.html
 
-One important difference is that we bound `this` when the method was *accessed*.
-The same method can be called on different instances and each needs its own
-`this`. With `super` expressions, the superclass is a fixed property of the
-*class declaration itself*. Every time you evaluate some `super` expression, the
-superclass is always the same.
+有个重要区别。我们是在*取出*方法时绑定 `this` 的。同一个方法可以在不同的实例上调用，每个实例都得有自己的 `this`。可对于 `super` 表达式来说，超类是*类声明本身*所确定的。对同一个类对象来说，每次对其中某个 `super` 表达式求值，用的总是同一个超类。
 
-That means we can create the environment for the superclass once, when the class
-definition is executed. Immediately before we define the methods, we make a new
-environment to bind the class's superclass to the name `super`.
+这意味着，每次执行类定义时，只需为超类创建一次环境。就在定义方法之前，我们建一个新环境，把名字 `super` 绑定到这个类的超类上。
 
-<img src="image/inheritance/superclass.png" alt="The superclass environment." />
+<img src="image/inheritance/superclass.png" alt="新环境把 super 绑定到超类，方法闭包指向这个环境。原图把超类画作 B。" />
 
-When we create the LoxFunction runtime representation for each method, that is
-the environment they will capture in their closure. Later, when a method is
-invoked and `this` is bound, the superclass environment becomes the parent for
-the method's environment, like so:
+接下来，我们为每个方法创建一个 LoxFunction 对象。它们的闭包捕获的都是这个环境。稍后，取出方法并绑定 `this` 时，超类环境就会成为这个绑定环境的父环境。调用方法时，环境链如下。
 
-<img src="image/inheritance/environments.png" alt="The environment chain including the superclass environment." />
+<img src="image/inheritance/environments.png" alt="从 test() 的函数体环境向外，依次是绑定 this 的环境、绑定 super 的环境和全局环境。" />
 
-That's a lot of machinery, but we'll get through it a step at a time. Before we
-can get to creating the environment at runtime, we need to handle the
-corresponding scope chain in the resolver.
+<div class="figure-caption">译注　两幅原图都把 super 标成了 B。对照上面的代码，test() 定义在 B 中，因此 super 应当指向 A。this 仍然指向 C 的实例。</div>
+
+环节是挺多，不过我们一步一步来。在运行时创建环境之前，得先到名称解析器里处理好相应的作用域链。
 
 ^code begin-super-scope (2 before, 2 after)
 
-If the class declaration has a superclass, then we create a new scope
-surrounding all of its methods. In that scope, we define the name "super". Once
-we're done resolving the class's methods, we discard that scope.
+如果类声明指定了超类，我们就创建一个包围着所有方法的新作用域。在这个作用域里，定义名字“super”。等类里的方法都解析完毕，就丢掉这个作用域。
 
 ^code end-super-scope (2 before, 1 after)
 
-It's a minor optimization, but we only create the superclass environment if the
-class actually *has* a superclass. There's no point creating it when there isn't
-a superclass since there'd be no superclass to store in it anyway.
+这里有个小小的优化。只有类*确实有*超类时，才为它创建超类环境。没有超类，建个环境也没东西可放，何必呢？
 
-With "super" defined in a scope chain, we are able to resolve the `super`
-expression itself.
+既然作用域链里已经定义了“super”，现在就能解析 `super` 表达式本身了。
 
 ^code resolve-super-expr
 
-We resolve the `super` token exactly as if it were a variable. The resolution
-stores the number of hops along the environment chain that the interpreter needs
-to walk to find the environment where the superclass is stored.
+把 `super` 这个词法单元当成普通变量一样解析。解析结果告诉解释器，要沿环境链走多少步，才能到达保存超类的环境。
 
-This code is mirrored in the interpreter. When we evaluate a subclass
-definition, we create a new environment.
+解释器里有一段与之对应的代码。执行子类定义时，我们创建一个新环境。
 
 ^code begin-superclass-environment (6 before, 2 after)
 
-Inside that environment, we store a reference to the superclass -- the actual
-LoxClass object for the superclass which we have now that we are in the runtime.
-Then we create the LoxFunctions for each method. Those will capture the current
-environment -- the one where we just bound "super" -- as their closure, holding
-on to the superclass like we need. Once that's done, we pop the environment.
+在这个环境里，存入一个指向超类的引用。现在已经到了运行时，拿到的可是实实在在代表超类的 LoxClass 对象了。然后，为每个方法创建 LoxFunction。这些函数的闭包会捕获当前环境，也就是刚才绑定了“super”的那个环境。如此一来，它们就能如我们所愿，一直保留着对超类的引用。做完这些，弹出这个环境。
 
 ^code end-superclass-environment (2 before, 2 after)
 
-We're ready to interpret `super` expressions themselves. There are a few moving
-parts, so we'll build this method up in pieces.
+终于可以解释执行 `super` 表达式本身了。这里要配合的部分有好几个，我们分几步来写这个方法。
 
 ^code interpreter-visit-super
 
-First, the work we've been leading up to. We look up the surrounding class's
-superclass by looking up "super" in the proper environment.
+首先，做的是我们铺垫了半天的那件事。到正确的环境里查找“super”，拿到当前代码所在类的超类。
 
-When we access a method, we also need to bind `this` to the object the method is
-accessed from. In an expression like `doughnut.cook`, the object is whatever we
-get from evaluating `doughnut`. In a `super` expression like `super.cook`, the
-current object is implicitly the *same* current object that we're using. In
-other words, `this`. Even though we are looking up the *method* on the
-superclass, the *instance* is still `this`.
+取出方法时，还得把 `this` 绑定到取出方法的那个对象上。对于 `doughnut.cook` 这样的表达式，给 `doughnut` 求值，得到的就是那个对象。在 `super.cook` 这样的 `super` 表达式里，接收者没有显式写出来。它就是当前方法里的 `this`。也就是说，变的是查找*方法*的起点，调用方法的*实例*仍然是 `this`。
 
-Unfortunately, inside the `super` expression, we don't have a convenient node
-for the resolver to hang the number of hops to `this` on. Fortunately, we do
-control the layout of the environment chains. The environment where "this" is
-bound is always right inside the environment where we store "super".
+麻烦的是，在 `super` 表达式里，没有现成的节点供名称解析器记录到 `this` 的距离。好在环境链的布局由我们说了算。绑定“this”的环境，总是紧挨着存放“super”的环境，正好在它里面一层。
 
 ^code super-find-this (2 before, 1 after)
 
-Offsetting the distance by one looks up "this" in that inner environment. I
-admit this isn't the most <span name="elegant">elegant</span> code, but it
-works.
+沿着环境链少走一步，就能在里边那一层查到“this”。我承认，这段代码算不上多<span name="elegant">优雅</span>，不过它管用。
 
 <aside name="elegant">
 
-Writing a book that includes every single line of code for a program means I
-can't hide the hacks by leaving them as an "exercise for the reader".
+写一本把程序代码一行不落全印出来的书，意味着我连把这些取巧的地方藏起来，留作“读者练习”的机会都没有。
 
 </aside>
 
-Now we're ready to look up and bind the method, starting at the superclass.
+现在，我们可以从超类开始查找方法，并把它绑定到实例上了。
 
 ^code super-find-method (2 before, 1 after)
 
-This is almost exactly like the code for looking up a method of a get
-expression, except that we call `findMethod()` on the superclass instead of on
-the class of the current object.
+这跟取值表达式查找方法的代码几乎一模一样。区别只在于，这次我们在超类上调用 `findMethod()`，通常则是在当前对象所属的类上调用。
 
-That's basically it. Except, of course, that we might *fail* to find the method.
-So we check for that too.
+基本就这些了。当然，还有一种可能，我们*找不到*这个方法。所以也要检查一下。
 
 ^code super-no-method (2 before, 2 after)
 
-There you have it! Take that BostonCream example earlier and give it a try.
-Assuming you and I did everything right, it should fry it first, then stuff it
-with cream.
+搞定！拿前面的 BostonCream 例子来试试吧。只要你我都没弄错，程序应该会先把甜甜圈炸好，再往里面灌奶油馅儿。
 
-### Invalid uses of super
+### 误用 super <!-- #invalid-uses-of-super -->
 
-As with previous language features, our implementation does the right thing when
-the user writes correct code, but we haven't bulletproofed the intepreter
-against bad code. In particular, consider:
+跟前面几项语言特性一样，用户写的代码正确时，我们的实现就能给出正确结果。可碰上写错的代码，解释器还经不住考验。尤其是下面这种。
 
 ```lox
 class Eclair {
@@ -535,72 +363,53 @@ class Eclair {
 }
 ```
 
-This class has a `super` expression, but no superclass. At runtime, the code for
-evaluating `super` expressions assumes that "super" was successfully resolved
-and will be found in the environment. That's going to fail here because there is
-no surrounding environment for the superclass since there is no superclass. The
-JVM will throw an exception and bring our interpreter to its knees.
+这个类里有 `super` 表达式，却没有超类。运行时，对 `super` 表达式求值的代码假定“super”已经成功解析，在环境里一定找得到。这里可就要出事了。既然没有超类，自然也没有那层用来保存超类的外围环境。JVM 会抛出异常，咱们的解释器就这么倒下了。
 
-Heck, there are even simpler broken uses of super:
+其实，还有更简单的办法把 super 用错。
 
 ```lox
 super.notEvenInAClass();
 ```
 
-We could handle errors like these at runtime by checking to see if the lookup
-of "super" succeeded. But we can tell statically -- just by looking at the
-source code -- that Eclair has no superclass and thus no `super` expression will
-work inside it. Likewise, in the second example, we know that the `super`
-expression is not even inside a method body.
+我们可以等到运行时，检查“super”有没有查找成功，再处理这类错误。可是，单看源码就能静态地判断出 Eclair 没有超类，所以在里面用 `super` 表达式一定行不通。同样，第二个例子里的 `super` 表达式压根儿就不在方法体里，这也一眼就能看出来。
 
-Even though Lox is dynamically typed, that doesn't mean we want to defer
-*everything* to runtime. If the user made a mistake, we'd like to help them find
-it sooner rather than later. So we'll report these errors statically, in the
-resolver.
+Lox 虽然采用动态类型，我们也没打算把*所有事*都拖到运行时再办。用户要是犯了错，我们希望尽早帮他们发现。所以，我们在名称解析器里静态地报告这些错误。
 
-First, we add a new case to the enum we use to keep track of what kind of class
-is surrounding the current code being visited.
+首先，我们有一个枚举，记录当前访问的代码处在什么样的类里。给它加一种新情况。
 
 ^code class-type-subclass (1 before, 1 after)
 
-We'll use that to distinguish when we're inside a class that has a superclass
-versus one that doesn't. When we resolve a class declaration, we set that if the
-class is a subclass.
+借助这个枚举值，我们就能分清当前所在的类有没有超类。解析类声明时，如果声明的是子类，就把字段设为这个新值。
 
 ^code set-current-subclass (1 before, 1 after)
 
-Then, when we resolve a `super` expression, we check to see that we are
-currently inside a scope where that's allowed.
+然后，解析 `super` 表达式时，检查当前所在的作用域是否允许用它。
 
 ^code invalid-super (1 before, 1 after)
 
-If not -- oopsie! -- the user made a mistake.
+要是不允许，哎呀，用户写错啦！
 
-## Conclusion
+## 小结 <!-- #conclusion -->
 
-We made it! That final bit of error handling is the last chunk of code needed to
-complete our Java implementation of Lox. This is a real <span
-name="superhero">accomplishment</span> and one you should be proud of. In the
-past dozen chapters and a thousand or so lines of code, we have learned and
-implemented...
+做到了！刚才那几行错误处理，就是用 Java 实现 Lox 所需的最后一段代码。这可是一项了不起的<span name="superhero">成就</span>，你完全有理由为自己骄傲。过去这十来章里，我们用一千多行代码，学会并实现了……
 
-* [tokens and lexing][4],
-* [abstract syntax trees][5],
-* [recursive descent parsing][6],
-* prefix and infix expressions,
-* runtime representation of objects,
-* [interpreting code using the Visitor pattern][7],
-* [lexical scope][8],
-* environment chains for storing variables,
-* [control flow][9],
-* [functions with parameters][10],
-* closures,
-* [static variable resolution and error detection][11],
-* [classes][12],
-* constructors,
-* fields,
-* methods, and finally,
-* inheritance.
+* [词法单元与词法分析][4]
+* [抽象语法树][5]
+* [递归下降语法分析][6]
+* 前缀表达式与中缀表达式
+* 对象在运行时的表示
+* [用访问者模式解释执行代码][7]
+* [词法作用域][8]
+* 存放变量的环境链
+* [控制流][9]
+* [带形参的函数][10]
+* 闭包
+* [变量的静态解析与错误检测][11]
+* [类][12]
+* 构造器
+* 字段
+* 方法
+* 还有最后这一项，继承。
 
 [4]: scanning.html
 [5]: representing-code.html
@@ -614,64 +423,37 @@ implemented...
 
 <aside name="superhero">
 
-<img src="image/inheritance/superhero.png" alt="You, being your bad self." />
+<img src="image/inheritance/superhero.png" alt="披着斗篷的超级英雄自豪地亮出肌肉。箭头指着他，写着“就是你！”" />
 
 </aside>
 
-We did all of that from scratch, with no external dependencies or magic tools.
-Just you and I, our respective text editors, a couple of collection classes in
-the Java standard library, and the JVM runtime.
+这一切都是我们从零开始，亲手做出来的。没有外部依赖，也没有什么神奇的工具。只有你和我、各自的文本编辑器、Java 标准库里的几个集合类，以及 JVM 运行时系统。
 
-This marks the end of Part II, but not the end of the book. Take a break. Maybe
-write a few fun Lox programs and run them in your interpreter. (You may want to
-add a few more native methods for things like reading user input.) When you're
-refreshed and ready, we'll embark on our [next adventure][].
+第二部分就此结束，不过这本书还没完。歇一歇吧。不妨写几个好玩的 Lox 程序，放到自己的解释器里跑跑。（也许你还想添几个原生函数，用来读取用户输入之类的。）等你养足精神，准备就绪，我们再踏上[下一段冒险之旅][next adventure]。
 
 [next adventure]: a-bytecode-virtual-machine.html
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Lox supports only *single inheritance* -- a class may have a single
-    superclass and that's the only way to reuse methods across classes. Other
-    languages have explored a variety of ways to more freely reuse and share
-    capabilities across classes: mixins, traits, multiple inheritance, virtual
-    inheritance, extension methods, etc.
+1.  Lox 只支持*单继承*。一个类最多有一个超类，这也是跨类复用方法的唯一途径。为了能更灵活地在类之间复用和共享功能，其他语言探索了许多做法，比如混入（mixin）、特质（trait）、多重继承、虚继承、扩展方法等。
 
-    If you were to add some feature along these lines to Lox, which would you
-    pick and why? If you're feeling courageous (and you should be at this
-    point), go ahead and add it.
+    如果让你在 Lox 里加一项这样的功能，你会选哪个？为什么？要是你有胆量（都走到这一步了，肯定有），就动手把它加进去吧。
 
-1.  In Lox, as in most other object-oriented languages, when looking up a
-    method, we start at the bottom of the class hierarchy and work our way up --
-    a subclass's method is preferred over a superclass's. In order to get to the
-    superclass method from within an overriding method, you use `super`.
+2.  跟大多数面向对象语言一样，Lox 查找方法时从类层次结构的底部开始，一路向上。子类的方法优先于超类的方法。要在重写后的方法里调用超类的版本，就用 `super`。
 
-    The language [BETA][] takes the [opposite approach][inner]. When you call a
-    method, it starts at the *top* of the class hierarchy and works *down*. A
-    superclass method wins over a subclass method. In order to get to the
-    subclass method, the superclass method can call `inner`, which is sort of
-    like the inverse of `super`. It chains to the next method down the
-    hierarchy.
+    [BETA][beta] 这门语言的[做法恰好相反][inner]。调用方法时，从类层次结构的*顶端*开始，沿着继承链*往下*走。超类的方法优先于子类的方法。为了调用子类的方法，超类方法可以调用 `inner`。它有点儿像反过来的 `super`，会接着调用继承链上往下走的下一个同名方法。
 
-    The superclass method controls when and where the subclass is allowed to
-    refine its behavior. If the superclass method doesn't call `inner` at all,
-    then the subclass has no way of overriding or modifying the superclass's
-    behavior.
+    子类在什么时候、什么地方可以细化超类的行为，由超类方法说了算。如果超类方法压根儿不调用 `inner`，子类就无从重写或修改超类的行为。
 
-    Take out Lox's current overriding and `super` behavior and replace it with
-    BETA's semantics. In short:
+    去掉 Lox 现在的方法重写机制和 `super` 的行为，换成 BETA 的语义。简单说，规则如下。
 
-    *   When calling a method on a class, prefer the method *highest* on the
-        class's inheritance chain.
+    *   调用方法时，优先选用类的继承链上位置*最高*的同名方法。
 
-    *   Inside the body of a method, a call to `inner` looks for a method with
-        the same name in the nearest subclass along the inheritance chain
-        between the class containing the `inner` and the class of `this`. If
-        there is no matching method, the `inner` call does nothing.
+    *   在方法体里调用 `inner` 时，从写下 `inner` 的类出发，沿继承链朝 `this` 所属的类往下找，选取最近一个定义了同名方法的子类里的版本。如果没有匹配的方法，`inner` 调用就什么也不做。
 
-    For example:
+    举个例子。
 
     ```lox
     class Doughnut {
@@ -691,7 +473,7 @@ refreshed and ready, we'll embark on our [next adventure][].
     BostonCream().cook();
     ```
 
-    This should print:
+    应该依次打印下面三行，先炸至金黄，再灌馅、裹巧克力，最后装进漂亮的盒子里。
 
     ```text
     Fry until golden brown.
@@ -699,9 +481,7 @@ refreshed and ready, we'll embark on our [next adventure][].
     Place in a nice box.
     ```
 
-1.  In the chapter where I introduced Lox, [I challenged you][challenge] to
-    come up with a couple of features you think the language is missing. Now
-    that you know how to build an interpreter, implement one of those features.
+3.  介绍 Lox 的那一章里，[我给你出过一道挑战题][challenge]，要你想几项你觉得 Lox 还缺少的功能。现在你已经会写解释器了，挑一项实现出来吧。
 
 [challenge]: the-lox-language.html#challenges
 [inner]: http://journal.stuffwithstuff.com/2012/12/19/the-impoliteness-of-overriding-methods/

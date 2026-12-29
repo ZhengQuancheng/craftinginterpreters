@@ -8,6 +8,7 @@ import '../model/format.dart';
 import '../model/page.dart';
 import '../model/snippet.dart';
 import '../util/text.dart';
+import 'snippet_comments.dart';
 
 /// Custom code block formatter that uses our syntax highlighter.
 class HighlightedCodeBlockSyntax extends BlockSyntax {
@@ -191,7 +192,7 @@ String _buildSnippet(Format format, CodeTag tag, Snippet? snippet) {
 
   var added = highlightCode(
     snippet.file.language,
-    snippet.added,
+    snippet.added.map(localizeComment).toList(),
     format,
     preClass: tag.beforeCount > 0 || tag.afterCount > 0 ? 'insert' : null,
   );
@@ -209,7 +210,7 @@ String _buildSnippet(Format format, CodeTag tag, Snippet? snippet) {
   buffer.writeln('</div>');
 
   if (tag.showLocation) {
-    var lines = location.join(', ');
+    var lines = location.join('，');
     buffer.writeln('<div class="source-file-narrow">$lines</div>');
   }
 
@@ -226,8 +227,9 @@ String _buildSnippetXml(CodeTag tag, Snippet snippet) {
   }
 
   if (snippet.addedComma != null) {
-    // TODO: How should this look in print?
-    buffer.write('TODO added comma');
+    buffer.write(
+      '<context-before>${snippet.addedComma!.escapeHtml}</context-before>',
+    );
   }
 
   // Use different tags based on whether there is context before, after,
@@ -250,7 +252,11 @@ String _buildSnippetXml(CodeTag tag, Snippet snippet) {
   if (snippet.contextBefore.isNotEmpty) buffer.writeln();
   buffer.write('<$insertTag>');
 
-  var code = highlightCode(snippet.file.language, snippet.added, Format.print);
+  var code = highlightCode(
+    snippet.file.language,
+    snippet.added.map(localizeComment).toList(),
+    Format.print,
+  );
   // Discard the trailing newline so we don't end up with a blank paragraph
   // in InDesign.
   code = code.trimTrailingNewline();
@@ -287,7 +293,7 @@ void _writeContextHtml(
   if (format.isWeb && lines.first.isEmpty) buffer.writeln();
 
   for (var line in lines) {
-    buffer.writeln(line.escapeHtml);
+    buffer.writeln(localizeComment(line).escapeHtml);
   }
 
   buffer.write('</pre>');
@@ -302,7 +308,7 @@ void _writeContextXml(StringBuffer buffer, List<String> lines, String tag) {
     // Soft break, so that the context stays one paragraph.
     if (!first) buffer.write('&#x2028;');
     first = false;
-    buffer.write(line.escapeHtml);
+    buffer.write(localizeComment(line).escapeHtml);
   }
   buffer.write('</context-$tag>');
 }

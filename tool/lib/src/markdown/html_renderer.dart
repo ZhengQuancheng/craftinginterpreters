@@ -1,5 +1,7 @@
 import 'package:markdown/markdown.dart';
 
+import '../util/text.dart';
+
 /// Custom Markdown to HTML renderer with some tweaks for the output we want.
 class HtmlRenderer implements NodeVisitor {
   static const _blockTags = {
@@ -70,7 +72,7 @@ class HtmlRenderer implements NodeVisitor {
     _buffer.write('<${element.tag}');
 
     for (var entry in element.attributes.entries) {
-      _buffer.write(' ${entry.key}="${entry.value}"');
+      _buffer.write(' ${entry.key}="${entry.value.escapeHtml}"');
     }
 
     _lastVisitedTag = element.tag;

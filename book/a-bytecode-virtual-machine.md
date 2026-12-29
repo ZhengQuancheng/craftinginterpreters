@@ -1,16 +1,5 @@
-Our Java interpreter, jlox, taught us many of the fundamentals of programming
-languages, but we still have much to learn. First, if you run any interesting
-Lox programs in jlox, you'll discover it's achingly slow. The style of
-interpretation it uses -- walking the AST directly -- is good enough for *some*
-real-world uses, but leaves a lot to be desired for a general-purpose scripting
-language.
+写完 Java 版解释器 jlox，我们已经掌握了编程语言的许多基本原理。不过，要学的东西还多着呢。首先，随便找个稍微有点意思的 Lox 程序交给 jlox 跑跑，你就会发现它慢得让人着急。直接遍历抽象语法树（AST）来解释执行，在*某些*实际场景中已经够用，可拿来实现一门通用脚本语言，就很不理想了。
 
-Also, we implicitly rely on runtime features of the JVM itself. We take for
-granted that things like `instanceof` in Java work *somehow*. And we never for a
-second worry about memory management because the JVM's garbage collector takes
-care of it for us.
+此外，我们还在不知不觉中依赖了 Java 虚拟机（JVM）本身提供的运行时功能。比如，Java 里的 `instanceof` 究竟是怎么工作的？反正它能用，我们也就没多想。至于内存管理，我们更是半点儿心也没操过，JVM 的垃圾回收器全包了。
 
-When we were focused on high-level concepts, it was fine to gloss over those.
-But now that we know our way around an interpreter, it's time to dig down to
-those lower layers and build our own virtual machine from scratch using nothing
-more than the C standard library...
+先前我们关注的是高层概念，这些细节尽可以一带而过。如今，解释器里里外外的门道我们已经摸得差不多了。是时候再往底层钻一钻，只靠 C 标准库，从头写一台自己的虚拟机了……

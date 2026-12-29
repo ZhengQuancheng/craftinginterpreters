@@ -2,6 +2,7 @@ import 'package:markdown/markdown.dart';
 import 'package:tool/src/util/extensions.dart';
 
 final _imagePathPattern = RegExp(r'"([^"]+.png)"');
+final _captionPattern = RegExp(r'^<div class="figure-caption">(.+)</div>$');
 
 /// Matches opening XML tag names.
 final _tagPattern = RegExp(r'<([a-z-_0-9]+)');
@@ -123,6 +124,15 @@ class XmlRenderer implements NodeVisitor {
         .replaceAll(_spanPattern, '<mark>@</mark>')
         .replaceAll('</span>', '');
 
+    // Keep the translated captions with the illustrations in print too.
+    var caption = _captionPattern.match1(text.trim());
+    if (caption != null) {
+      _push('caption');
+      _addText(caption);
+      _pop();
+      return;
+    }
+
     // Discard the challenge and design note divs.
     if (text.startsWith('<div') || text.startsWith('</div>')) return;
 
@@ -202,9 +212,9 @@ class XmlRenderer implements NodeVisitor {
 
       case 'h2':
         var text = element.textContent;
-        if (text == 'Challenges') {
+        if (text == '挑战') {
           _context = _Context('challenges');
-        } else if (text.contains('Design Note')) {
+        } else if (text.startsWith('设计笔记：')) {
           _context = _Context('design');
         }
         _push('heading');

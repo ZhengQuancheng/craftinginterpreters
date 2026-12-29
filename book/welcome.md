@@ -1,14 +1,5 @@
-This may be the beginning of a grand adventure. Programming languages encompass
-a huge space to explore and play in. Plenty of room for your own creations to
-share with others or just enjoy yourself. Brilliant computer scientists and
-software engineers have spent entire careers traversing this land without ever
-reaching the end. If this book is your first entry into the country, welcome.
+一场大冒险，也许就从这里开始。编程语言的天地广阔得很，够你尽情探索、玩个痛快。你大可以在这里捣鼓出自己的作品，拿来与人分享也好，留着自娱自乐也罢。多少才华横溢的计算机科学家和软件工程师穷尽一生，也没能走到这片天地的尽头。如果这是你第一次踏足这里，欢迎你！
 
-The pages of this book give you a guided tour through some of the world of
-languages. But before we strap on our hiking boots and venture out, we should
-familiarize ourselves with the territory. The chapters in this part introduce
-you to the basic concepts used by programming languages and how those concepts
-are organized.
+这本书会带你游览编程语言世界的几个角落。不过，系紧登山鞋带、动身出发之前，我们得先认认路。这一部分的几章会介绍编程语言中的基本概念，看看它们是怎样组织在一起的。
 
-We will also get acquainted with Lox, the language we'll spend the rest of the
-book implementing (twice).
+我们还会结识一门名叫 Lox 的语言。这本书余下的篇幅，我们都要用来实现它，而且要实现两遍。

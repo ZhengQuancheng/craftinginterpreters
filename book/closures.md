@@ -1,12 +1,8 @@
-> As the man said, for every complex problem there's a simple solution, and it's
-> wrong.
+> 正如那人所说，每一个复杂的问题都有一个简单的解法，而那个解法是错的。
 >
-> <cite>Umberto Eco, <em>Foucault's Pendulum</em></cite>
+> <cite>翁贝托·埃科，<em>《傅科摆》</em></cite>
 
-Thanks to our diligent labor in [the last chapter][last], we have a virtual
-machine with working functions. What it lacks is closures. Aside from global
-variables, which are their own breed of animal, a function has no way to
-reference a variable declared outside of its own body.
+多亏[上一章][last]的埋头苦干，现在虚拟机里的函数已经能用了。还缺的是闭包。全局变量自成一类，暂且不算。除此之外，函数还没法引用在自己函数体之外声明的变量。
 
 [last]: calls-and-functions.html
 
@@ -22,14 +18,9 @@ fun outer() {
 outer();
 ```
 
-Run this example now and it prints "global". It's supposed to print "outer". To
-fix this, we need to include the entire lexical scope of all surrounding
-functions when resolving a variable.
+现在运行这个例子，打印出来的是“global”。按理说应该是“outer”。要修好它，解析变量时就得把包围着它的各层函数的整个词法作用域都考虑进去。
 
-This problem is harder in clox than it was in jlox because our bytecode VM
-stores locals on a stack. We used a stack because I claimed locals have stack
-semantics -- variables are discarded in the reverse order that they are created.
-But with closures, that's only *mostly* true.
+在 clox 里，这个问题比在 jlox 里更难解决，因为我们的字节码虚拟机把局部变量放在栈上。当初用栈，是因为我说局部变量遵循栈的规则，变量丢弃的顺序跟创建的顺序正好相反。可有了闭包，这话就只在*大多数*情况下成立了。
 
 ```lox
 fun makeClosure() {
@@ -44,80 +35,47 @@ var closure = makeClosure();
 closure();
 ```
 
-The outer function `makeClosure()` declares a variable, `local`. It also creates
-an inner function, `closure()` that captures that variable. Then `makeClosure()`
-returns a reference to that function. Since the closure <span
-name="flying">escapes</span> while holding on to the local variable, `local` must
-outlive the function call where it was created.
+外层函数 `makeClosure()` 声明了一个变量 `local`，又创建了一个捕获这个变量的内层函数 `closure()`。接着，`makeClosure()` 返回了指向这个内层函数的引用。闭包<span name="flying">逃逸</span>出去时，还紧紧攥着那个局部变量。于是，`local` 的寿命必须长过创建它的那次函数调用。
 
 <aside name="flying">
 
-<img src="image/closures/flying.png" class="above" alt="A local variable flying away from the stack."/>
+<img src="image/closures/flying.png" class="above" alt="一个局部变量正从栈上飞走。"/>
 
-Oh no, it's escaping!
+哎呀，它逃了！
 
 </aside>
 
-We could solve this problem by dynamically allocating memory for all local
-variables. That's what jlox does by putting everything in those Environment
-objects that float around in Java's heap. But we don't want to. Using a <span
-name="stack">stack</span> is *really* fast. Most local variables are *not*
-captured by closures and do have stack semantics. It would suck to make all of
-those slower for the benefit of the rare local that is captured.
+一个办法是给所有局部变量都动态分配内存。jlox 就是这么干的，统统装进 Java 堆上的那些 Environment 对象里。可这次我们不想这么做。用<span name="stack">栈</span>是*真快*。绝大多数局部变量都*不会*被闭包捕获，确实遵循栈的规则。为了照顾偶尔被捕获的那几个变量，让其他所有局部变量都慢下来，未免太不划算。
 
 <aside name="stack">
 
-There is a reason that C and Java use the stack for their local variables, after
-all.
+毕竟，C 和 Java 都用栈来存放局部变量，当然是有道理的。
 
 </aside>
 
-This means a more complex approach than we used in our Java interpreter. Because
-some locals have very different lifetimes, we will have two implementation
-strategies. For locals that aren't used in closures, we'll keep them just as
-they are on the stack. When a local is captured by a closure, we'll adopt
-another solution that lifts them onto the heap where they can live as long as
-needed.
+这就意味着，办法会比 Java 解释器里的复杂些。有些局部变量的生命周期跟其他变量大不一样，我们就准备两套实现策略。没在闭包里用到的局部变量，跟原先一样留在栈上。对于被闭包捕获的局部变量，我们另想办法，等需要的时候把它们移到堆上，让它们想活多久就活多久。
 
-Closures have been around since the early Lisp days when bytes of memory and CPU
-cycles were more precious than emeralds. Over the intervening decades, hackers
-devised all <span name="lambda">manner</span> of ways to compile closures to
-optimized runtime representations. Some are more efficient but require a more
-complex compilation process than we could easily retrofit into clox.
+早在 Lisp 刚问世，每个字节的内存、每个 CPU 周期都比翡翠还宝贵的年代，闭包就已经有了。此后几十年里，编程高手们想出了<span name="lambda">五花八门</span>的办法，把闭包编译成运行时效率很高的形式。有些办法效率更高，代价是编译过程也更复杂，很难塞进现有的 clox 里。
 
 <aside name="lambda">
 
-Search for "closure conversion" or "lambda lifting" to start exploring.
+想深入了解，可以从搜索“闭包转换”（closure conversion）和“λ 提升”（lambda lifting）入手。
 
 </aside>
 
-The technique I explain here comes from the design of the Lua VM. It is fast,
-parsimonious with memory, and implemented with relatively little code. Even more
-impressive, it fits naturally into the single-pass compilers clox and Lua both
-use. It is somewhat intricate, though. It might take a while before all the
-pieces click together in your mind. We'll build them one step at a time, and
-I'll try to introduce the concepts in stages.
+这里要介绍的技术来自 Lua 虚拟机的设计。它速度快，省内存，实现起来用的代码也不多。更难得的是，跟 clox 和 Lua 采用的单遍编译器配合起来，竟然也那么自然。不过，这套办法的细节确实有点儿绕。要把各个部分在脑子里拼到一起，可能得花点儿时间。我们一步一步来实现，我也会尽量把概念分批介绍给你。
 
-## Closure Objects
+## 闭包对象 <!-- #closure-objects -->
 
-Our VM represents functions at runtime using ObjFunction. These objects are
-created by the front end during compilation. At runtime, all the VM does is load
-the function object from a constant table and bind it to a name. There is no
-operation to "create" a function at runtime. Much like string and number <span
-name="literal">literals</span>, they are constants instantiated purely at
-compile time.
+虚拟机用 ObjFunction 表示运行时的函数。这些对象是前端在编译期间创建的。到了运行时，虚拟机只需从常量表里加载函数对象，把它绑定到一个名字上。运行时并没有“创建”函数这一步操作。就像字符串和数字<span name="literal">字面量</span>一样，它们是常量，完全在编译时就已创建好。
 
 <aside name="literal">
 
-In other words, a function declaration in Lox *is* a kind of literal -- a piece
-of syntax that defines a constant value of a built-in type.
+换句话说，从这个角度看，Lox 的函数声明*就是*一种字面量。它有一套专门的语法，用来写出某种内置类型的常量值。
 
 </aside>
 
-That made sense because all of the data that composes a function is known at
-compile time: the chunk of bytecode compiled from the function's body, and the
-constants used in the body. Once we introduce closures, though, that
-representation is no longer sufficient. Take a gander at:
+这样做很有道理，因为组成函数的所有数据，编译时就都知道了。函数体编译出来的字节码块，函数体中用到的常量，都是如此。不过，一旦引入闭包，这种表示就不够用了。瞧瞧这个例子。
 
 ```lox
 fun makeClosure(value) {
@@ -133,238 +91,153 @@ doughnut();
 bagel();
 ```
 
-The `makeClosure()` function defines and returns a function. We call it twice
-and get two closures back. They are created by the same nested function
-declaration, `closure`, but close over different values. When we call the two
-closures, each prints a different string. That implies we need some runtime
-representation for a closure that captures the local variables surrounding the
-function as they exist when the function declaration is *executed*, not just
-when it is compiled.
+`makeClosure()` 函数定义了一个函数，并把它返回。我们调用两次，得到了两个闭包。它们出自同一条嵌套函数声明 `closure`，捕获的变量却分别存着不同的值。调用这两个闭包，各自会打印出不同的字符串。这说明，光有编译时的信息不够，还得给闭包设计一种运行时的表示，让它能捕获*执行*函数声明那一刻，函数周围实际存在的那些局部变量。
 
-We'll work our way up to capturing variables, but a good first step is defining
-that object representation. Our existing ObjFunction type represents the <span
-name="raw">"raw"</span> compile-time state of a function declaration, since all
-closures created from a single declaration share the same code and constants. At
-runtime, when we execute a function declaration, we wrap the ObjFunction in a
-new ObjClosure structure. The latter has a reference to the underlying bare
-function along with runtime state for the variables the function closes over.
+先不急着捕获变量，第一步，定义表示闭包的对象。同一条函数声明创建的所有闭包，共享相同的代码和常量，所以现有的 ObjFunction 类型就用来表示这条声明在编译时确定的<span name="raw">“原始”</span>状态。等运行时执行到一条函数声明，就把 ObjFunction 包装进一个新建的 ObjClosure 结构体里。后者既有对底层函数本身的引用，也有函数所捕获的变量在运行时的状态。
 
 <aside name="raw">
 
-The Lua implementation refers to the raw function object containing the bytecode
-as a "prototype", which is a great word to describe this, except that word also
-gets overloaded to refer to [prototypal inheritance][].
+在 Lua 的实现里，那个包含字节码的原始函数对象叫作“原型”（prototype）。这个词起得妙极了，只可惜它还有别的含义，比如[原型继承][prototypal inheritance]里的那个“原型”。
 
 [prototypal inheritance]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
 </aside>
 
-<img src="image/closures/obj-closure.png" alt="An ObjClosure with a reference to an ObjFunction."/>
+<img src="image/closures/obj-closure.png" alt="ObjClosure 持有指向 ObjFunction 的指针，还留出了存放捕获变量的位置。函数对象里有常量表和字节码。"/>
 
-We'll wrap every function in an ObjClosure, even if the function doesn't
-actually close over and capture any surrounding local variables. This is a
-little wasteful, but it simplifies the VM because we can always assume that the
-function we're calling is an ObjClosure. That new struct starts out like this:
+我们给每个函数都包上一层 ObjClosure，哪怕它实际上没有捕获周围的任何局部变量。虽然有点儿浪费，却能简化虚拟机的实现，因为我们可以始终假定，要调用的 Lox 函数就是一个 ObjClosure。这个新结构体一开始长这样。
 
 ^code obj-closure
 
-Right now, it simply points to an ObjFunction and adds the necessary object
-header stuff. Grinding through the usual ceremony for adding a new object type
-to clox, we declare a C function to create a new closure.
+眼下，它只有一个指向 ObjFunction 的指针，再加上必需的对象头。照往常给 clox 添加新对象类型的那套手续，先声明一个创建闭包的 C 函数。
 
 ^code new-closure-h (2 before, 1 after)
 
-Then we implement it here:
+再在这里实现它。
 
 ^code new-closure
 
-It takes a pointer to the ObjFunction it wraps. It also initializes the type
-field to a new type.
+它接收一个指针，指向要包装起来的 ObjFunction。它还会把对象头里的类型字段初始化为一种新类型。
 
 ^code obj-type-closure (1 before, 1 after)
 
-And when we're done with a closure, we release its memory.
+闭包用完了，释放它的内存。
 
 ^code free-closure (1 before, 1 after)
 
-We free only the ObjClosure itself, not the ObjFunction. That's because the
-closure doesn't *own* the function. There may be multiple closures that all
-reference the same function, and none of them claims any special privilege over
-it. We can't free the ObjFunction until *all* objects referencing it are gone --
-including even the surrounding function whose constant table contains it.
-Tracking that sounds tricky, and it is! That's why we'll write a garbage
-collector soon to manage it for us.
+这里只释放 ObjClosure 本身，不释放 ObjFunction。因为闭包并不*拥有*函数。可能有好几个闭包都引用了同一个函数，谁也没有处置它的特权。得等它不再能从*任何*活着的对象那里访问到，才能释放 ObjFunction。别忘了，连外层函数的常量表里都还存着它呢。听起来，要跟踪这些关系可真够麻烦的。确实如此！所以我们很快就要写个垃圾回收器，替我们料理这些事。
 
-We also have the usual <span name="macro">macros</span> for checking a value's
-type.
+照例，检查值的类型要有个<span name="macro">宏</span>。
 
 <aside name="macro">
 
-Perhaps I should have defined a macro to make it easier to generate these
-macros. Maybe that would be a little too meta.
+也许我该定义个宏，专门用来生成这些宏。嗯，可能有点儿太“元”了。
 
 </aside>
 
 ^code is-closure (2 before, 1 after)
 
-And to cast a value:
+还有一个宏用来做类型转换。
 
 ^code as-closure (2 before, 1 after)
 
-Closures are first-class objects, so you can print them.
+闭包是一等对象，所以也能打印。
 
 ^code print-closure (1 before, 1 after)
 
-They display exactly as ObjFunction does. From the user's perspective, the
-difference between ObjFunction and ObjClosure is purely a hidden implementation
-detail. With that out of the way, we have a working but empty representation for
-closures.
+打印出来跟 ObjFunction 一模一样。站在用户的角度看，ObjFunction 跟 ObjClosure 的区别完全是看不见的实现细节。至此，我们有了一个能用的闭包表示，只是里面还空空如也。
 
-### Compiling to closure objects
+### 生成创建闭包对象的代码 <!-- #compiling-to-closure-objects -->
 
-We have closure objects, but our VM never creates them. The next step is getting
-the compiler to emit instructions to tell the runtime when to create a new
-ObjClosure to wrap a given ObjFunction. This happens right at the end of a
-function declaration.
+有了闭包对象的定义，可虚拟机还从来不创建它们。下一步，得让编译器生成指令，告诉运行时什么时候该创建一个新的 ObjClosure，把给定的 ObjFunction 包装起来。时机就在函数声明的末尾。
 
 ^code emit-closure (1 before, 1 after)
 
-Before, the final bytecode for a function declaration was a single `OP_CONSTANT`
-instruction to load the compiled function from the surrounding function's
-constant table and push it onto the stack. Now we have a new instruction.
+以前，函数声明最后生成的字节码只有一条 `OP_CONSTANT` 指令，负责从外层函数的常量表里加载编译好的函数，把它压入栈中。现在，换成一条新指令。
 
 ^code closure-op (1 before, 1 after)
 
-Like `OP_CONSTANT`, it takes a single operand that represents a constant table
-index for the function. But when we get over to the runtime implementation, we
-do something more interesting.
+跟 `OP_CONSTANT` 一样，它带一个操作数，表示函数在常量表里的下标。可等到了运行时，做的事就更有意思了。
 
-First, let's be diligent VM hackers and slot in disassembler support for the
-instruction.
+先尽一尽虚拟机开发者的本分，给反汇编器添上对这条指令的支持。
 
 ^code disassemble-closure (2 before, 1 after)
 
-There's more going on here than we usually have in the disassembler. By the end
-of the chapter, you'll discover that `OP_CLOSURE` is quite an unusual
-instruction. It's straightforward right now -- just a single byte operand -- but
-we'll be adding to it. This code here anticipates that future.
+这里写的代码比平常反汇编一条指令要多些。读到本章末尾，你就会发现 `OP_CLOSURE` 是一条相当特别的指令。眼下还很简单，只有一个单字节的操作数，往后却会不断添东西。这里的代码就是在为那时候做准备。
 
-### Interpreting function declarations
+### 解释执行函数声明 <!-- #interpreting-function-declarations -->
 
-Most of the work we need to do is in the runtime. We have to handle the new
-instruction, naturally. But we also need to touch every piece of code in the VM
-that works with ObjFunction and change it to use ObjClosure instead -- function
-calls, call frames, etc. We'll start with the instruction, though.
+大部分工作都在运行时。自然得处理那条新指令。除此之外，虚拟机里凡是跟 ObjFunction 打交道的地方，都得改用 ObjClosure。函数调用、调用帧，等等，一个也不能漏。不过，还是从指令开始吧。
 
 ^code interpret-closure (1 before, 1 after)
 
-Like the `OP_CONSTANT` instruction we used before, first we load the compiled
-function from the constant table. The difference now is that we wrap that
-function in a new ObjClosure and push the result onto the stack.
+跟先前用的 `OP_CONSTANT` 指令一样，先从常量表里加载编译好的函数。不同之处在于，现在要把函数包装成一个新的 ObjClosure，再把结果压栈。
 
-Once you have a closure, you'll eventually want to call it.
+有了闭包，早晚要调用它。
 
 ^code call-value-closure (1 before, 1 after)
 
-We remove the code for calling objects whose type is `OBJ_FUNCTION`. Since we
-wrap all functions in ObjClosures, the runtime will never try to invoke a bare
-ObjFunction anymore. Those objects live only in constant tables and get
-immediately <span name="naked">wrapped</span> in closures before anything else
-sees them.
+把调用 `OBJ_FUNCTION` 类型对象的代码删掉。既然所有函数都包在 ObjClosure 里了，运行时就再也不会试图直接调用一个光秃秃的 ObjFunction。这些对象只会出现在常量表里，一拿出来就立刻<span name="naked">裹进</span>闭包，不让别的代码瞧见它们的真面目。
 
 <aside name="naked">
 
-We don't want any naked functions wandering around the VM! What would the
-neighbors say?
+总不能让函数在虚拟机里光着身子到处跑吧！让街坊邻居看见了，像什么话？
 
 </aside>
 
-We replace the old code with very similar code for calling a closure instead.
-The only difference is the type of object we pass to `call()`. The real changes
-are over in that function. First, we update its signature.
+用一段很相似的代码替换原来的代码，改为调用闭包。唯一的区别就是传给 `call()` 的对象类型变了。真正要动刀子的地方在这个函数里面。先改签名。
 
 ^code call-signature (1 after)
 
-Then, in the body, we need to fix everything that referenced the function to
-handle the fact that we've introduced a layer of indirection. We start with the
-arity checking:
+接下来，函数体里凡是引用了函数对象的地方，都得照顾到新加的这层间接访问。先从检查元数开始。
 
 ^code check-arity (1 before, 1 after)
 
-The only change is that we unwrap the closure to get to the underlying function.
-The next thing `call()` does is create a new CallFrame. We change that code to
-store the closure in the CallFrame and get the bytecode pointer from the
-closure's function.
+唯一的变化就是先拆开闭包，取到底层的函数。接下来，`call()` 要创建一个新的 CallFrame。我们把闭包存进 CallFrame，再从闭包所引用的函数里取出字节码指针。
 
 ^code call-init-closure (1 before, 1 after)
 
-This necessitates changing the declaration of CallFrame too.
+这就得连 CallFrame 的声明一起改了。
 
 ^code call-frame-closure (1 before, 1 after)
 
-That change triggers a few other cascading changes. Every place in the VM that
-accessed CallFrame's function needs to use a closure instead. First, the macro
-for reading a constant from the current function's constant table:
+这一改，又带出来好几处要改的地方。虚拟机里原先访问 CallFrame 的函数对象的地方，现在都得经过闭包。先改从当前函数的常量表里读取常量的那个宏。
 
 ^code read-constant (2 before, 2 after)
 
-When `DEBUG_TRACE_EXECUTION` is enabled, it needs to get to the chunk from the
-closure.
+启用 `DEBUG_TRACE_EXECUTION` 时，也得通过闭包找到字节码块。
 
 ^code disassemble-instruction (1 before, 1 after)
 
-Likewise when reporting a runtime error:
+报告运行时错误时也一样。
 
 ^code runtime-error-function (1 before, 1 after)
 
-Almost there. The last piece is the blob of code that sets up the very first
-CallFrame to begin executing the top-level code for a Lox script.
+差不多了。最后一处，是那段设置第一个 CallFrame 的代码。有了这一帧，虚拟机才能开始执行 Lox 脚本的顶层代码。（译注：请写完下一段再编译。现在 `call()` 要的是闭包，`interpret()` 传进去的还是函数对象。）
 
 ^code interpret (1 before, 2 after)
 
-<span name="pop">The</span> compiler still returns a raw ObjFunction when
-compiling a script. That's fine, but it means we need to wrap it in an
-ObjClosure here, before the VM can execute it.
+编译脚本时，<span name="pop">编译器</span>返回的仍然是个原始的 ObjFunction。这没问题，只是得在这里把它包进一个 ObjClosure，虚拟机才能执行它。
 
 <aside name="pop">
 
-The code looks a little silly because we still push the original ObjFunction
-onto the stack. Then we pop it after creating the closure, only to then push the
-closure. Why put the ObjFunction on there at all? As usual, when you see weird
-stack stuff going on, it's to keep the [forthcoming garbage collector][gc] aware
-of some heap-allocated objects.
+这段代码看着有点儿傻。先把原来的 ObjFunction 压栈，创建完闭包又把它弹出来，接着再把闭包压栈。何必一开始就把 ObjFunction 压进去呢？老规矩，看见栈上有些奇怪的操作，多半是为了让[即将登场的垃圾回收器][gc]知道，堆上还有这么几个对象得留着。
 
 [gc]: garbage-collection.html
 
 </aside>
 
-We are back to a working interpreter. The *user* can't tell any difference, but
-the compiler now generates code telling the VM to create a closure for each
-function declaration. Every time the VM executes a function declaration, it
-wraps the ObjFunction in a new ObjClosure. The rest of the VM now handles those
-ObjClosures floating around. That's the boring stuff out of the way. Now we're
-ready to make these closures actually *do* something.
+解释器又能工作了。*用户*看不出什么区别，可编译器现在生成的代码会告诉虚拟机，每个函数声明都要创建闭包。虚拟机每执行一次函数声明，就把 ObjFunction 包进一个新的 ObjClosure。虚拟机的其他部分现在也都能对付这些四处流转的 ObjClosure 了。枯燥的活儿干完了，接下来，总算能让闭包真正*做*点儿事了。
 
-## Upvalues
+## 上值 <!-- #upvalues -->
 
-Our existing instructions for reading and writing local variables are limited to
-a single function's stack window. Locals from a surrounding function are outside
-of the inner function's window. We're going to need some new instructions.
+现有的局部变量读写指令，只能访问一个函数自己的栈窗口。外层函数的局部变量在内层函数的窗口之外。我们得添几条新指令。
 
-The easiest approach might be an instruction that takes a relative stack slot
-offset that can reach *before* the current function's window. That would work if
-closed-over variables were always on the stack. But as we saw earlier, these
-variables sometimes outlive the function where they are declared. That means
-they won't always be on the stack.
+最简单的办法，或许是设计一条指令，让它接受一个相对栈槽偏移量，够得着当前函数窗口*之前*的那些栈槽。要是被捕获的变量一直都在栈上，这招倒也可行。可前面已经看到，这些变量有时比声明它们的那次函数调用活得还久。也就是说，它们未必总在栈上。
 
-The next easiest approach, then, would be to take any local variable that gets
-closed over and have it always live on the heap. When the local variable
-declaration in the surrounding function is executed, the VM would allocate
-memory for it dynamically. That way it could live as long as needed.
+那么，退一步想，另一个简单的办法是，凡是会被闭包捕获的局部变量，一开始就让它待在堆上。每当执行到外层函数里这个局部变量的声明，虚拟机就为它动态分配内存。这样它就能想活多久活多久。
 
-This would be a fine approach if clox didn't have a single-pass compiler. But
-that restriction we chose in our implementation makes things harder. Take a look
-at this example:
+如果 clox 用的不是单遍编译器，这个办法就挺好。可我们在实现上给自己加了这么一道限制，事情就难办了。来看这个例子。
 
 ```lox
 fun outer() {
@@ -377,26 +250,13 @@ fun outer() {
 }
 ```
 
-Here, the compiler compiles the declaration of `x` at `(1)` and emits code for
-the assignment at `(2)`. It does that before reaching the declaration of
-`inner()` at `(3)` and discovering that `x` is in fact closed over. We don't
-have an easy way to go back and fix that already-emitted code to treat `x`
-specially. Instead, we want a solution that allows a closed-over variable to
-live on the stack exactly like a normal local variable *until the point that it
-is closed over*.
+在 `(1)` 处，编译器编译了 `x` 的声明，又在 `(2)` 处生成了赋值的代码。做完这些，它才走到 `(3)` 处的 `inner()` 声明，发现 `x` 原来还会被闭包捕获。要回头修改已经生成的代码，让它对 `x` 做特殊处理，可不容易。我们想要的办法，是让一个会被捕获的变量，在栈上跟普通局部变量过着一模一样的日子，*直到真的被捕获的那一刻*。
 
-Fortunately, thanks to the Lua dev team, we have a solution. We use a level of
-indirection that they call an **upvalue**. An upvalue refers to a local variable
-in an enclosing function. Every closure maintains an array of upvalues, one for
-each surrounding local variable that the closure uses.
+好在，Lua 开发团队已经替我们想好了办法。我们加一层间接访问，他们把这一层叫作**上值**（upvalue）。一个上值引用外层函数里的一个局部变量。每个闭包都维护着一个上值数组，它用到的每个外层局部变量，都有一个上值与之对应。
 
-The upvalue points back into the stack to where the variable it captured lives.
-When the closure needs to access a closed-over variable, it goes through the
-corresponding upvalue to reach it. When a function declaration is first executed
-and we create a closure for it, the VM creates the array of upvalues and wires
-them up to "capture" the surrounding local variables that the closure needs.
+上值指向栈上被它捕获的那个变量所在的位置。闭包要访问捕获的变量，就通过相应的上值找到它。每次执行函数声明、为它创建闭包时，虚拟机都会创建上值数组，把各个上值跟相应的外层局部变量连起来。这就是“捕获”。
 
-For example, if we throw this program at clox,
+比如，把下面这个程序交给 clox。
 
 ```lox
 {
@@ -407,69 +267,38 @@ For example, if we throw this program at clox,
 }
 ```
 
-the compiler and runtime will conspire together to build up a set of objects in
-memory like this:
+编译器和运行时一唱一和，在内存里搭出这样一组相互关联的对象。
 
-<img src="image/closures/open-upvalue.png" alt="The object graph of the stack, ObjClosure, ObjFunction, and upvalue array."/>
+<img src="image/closures/open-upvalue.png" alt="栈上的 f 指向一个闭包。闭包的上值数组里只有一个上值，它的 location 指针指向栈上值为 3 的变量 a。"/>
 
 
-That might look overwhelming, but fear not. We'll work our way through it. The
-important part is that upvalues serve as the layer of indirection needed to
-continue to find a captured local variable even after it moves off the stack.
-But before we get to all that, let's focus on compiling captured variables.
+乍一看也许有点儿吓人，别怕，咱们一点点理清楚。眼下最重要的是，上值提供了一层间接访问。靠着这一层，即使捕获的局部变量离开了栈，我们也仍然找得到它。不过，先放一放运行时的事，来看看怎样编译对这些变量的访问。
 
-### Compiling upvalues
+### 编译上值 <!-- #compiling-upvalues -->
 
-As usual, we want to do as much work as possible during compilation to keep
-execution simple and fast. Since local variables are lexically scoped in Lox, we
-have enough knowledge at compile time to resolve which surrounding local
-variables a function accesses and where those locals are declared. That, in
-turn, means we know *how many* upvalues a closure needs, *which* variables they
-capture, and *which stack slots* contain those variables in the declaring
-function's stack window.
+照例，我们希望把尽可能多的工作放在编译时做，让执行过程既简单又快速。Lox 的局部变量采用词法作用域，所以编译时就有足够的信息，可以解析出一个函数访问了外层的哪些局部变量，以及这些变量声明在哪里。由此，我们就能知道一个闭包需要*几个*上值，这些上值捕获的是*哪些*变量，以及这些变量在声明它们的函数的栈窗口里各占*哪个栈槽*。
 
-Currently, when the compiler resolves an identifier, it walks the block scopes
-for the current function from innermost to outermost. If we don't find the
-variable in that function, we assume the variable must be a global. We don't
-consider the local scopes of enclosing functions -- they get skipped right over.
-The first change, then, is inserting a resolution step for those outer local
-scopes.
+目前，编译器解析标识符时，会从里到外遍历当前函数里的各层块作用域。要是在这个函数里没找到，就假定它一定是个全局变量。至于外面那一层层函数的局部作用域，编译器全都跳了过去，看也没看。于是，第一处改动就是在中间插入一步，去那些外层的局部作用域里继续解析。
 
 ^code named-variable-upvalue (3 before, 1 after)
 
-This new `resolveUpvalue()` function looks for a local variable declared in any
-of the surrounding functions. If it finds one, it returns an "upvalue index" for
-that variable. (We'll get into what that means later.) Otherwise, it returns -1
-to indicate the variable wasn't found. If it was found, we use these two new
-instructions for reading or writing to the variable through its upvalue:
+新函数 `resolveUpvalue()` 会在包围着当前函数的各层函数里查找声明过的局部变量。找到了，返回该变量的“上值下标”。（稍后再讲这是什么意思。）否则，返回 -1 表示没找到。找到了的话，就用下面两条新指令，通过上值来读写这个变量。
 
 ^code upvalue-ops (1 before, 1 after)
 
-We're implementing this sort of top-down, so I'll show you how these work at
-runtime soon. The part to focus on now is how the compiler actually resolves the
-identifier.
+这部分我们大致按自顶向下的顺序来实现，所以等一会儿再看这两条指令运行起来是什么样子。现在先看编译器究竟怎样解析这个标识符。
 
 ^code resolve-upvalue
 
-We call this after failing to resolve a local variable in the current function's
-scope, so we know the variable isn't in the current compiler. Recall that
-Compiler stores a pointer to the Compiler for the enclosing function, and these
-pointers form a linked chain that goes all the way to the root Compiler for the
-top-level code. Thus, if the enclosing Compiler is `NULL`, we know we've reached
-the outermost function without finding a local variable. The variable must be
-<span name="undefined">global</span>, so we return -1.
+只有在当前函数的作用域里没能解析出局部变量，才会调用这个函数，所以我们知道变量不在当前编译器里。还记得吗？每个 Compiler 都有一个指针，指向上一层函数的 Compiler。这些指针串成一条链，一直通到负责编译顶层代码的根 Compiler。于是，如果指向外层 Compiler 的指针是 `NULL`，就知道已经到了最外层函数，仍然没找到局部变量。看来它一定是个<span name="undefined">全局变量</span>，所以返回 -1。
 
 <aside name="undefined">
 
-It might end up being an entirely undefined variable and not even global. But in
-Lox, we don't detect that error until runtime, so from the compiler's
-perspective, it's "hopefully global".
+也许压根儿就没定义过这个变量，连全局的也没有。不过在 Lox 里，这个错误要到运行时才能发现。所以站在编译器的立场上，也只能说“但愿是个全局变量吧”。
 
 </aside>
 
-Otherwise, we try to resolve the identifier as a *local* variable in the
-*enclosing* compiler. In other words, we look for it right outside the current
-function. For example:
+否则，就试着在*外一层*的编译器里把这个标识符解析成*局部*变量。换句话说，先在紧挨着当前函数的外面找一圈。举个例子。
 
 ```lox
 fun outer() {
@@ -481,88 +310,53 @@ fun outer() {
 }
 ```
 
-When compiling the identifier expression at `(1)`, `resolveUpvalue()` looks for
-a local variable `x` declared in `outer()`. If found -- like it is in this
-example -- then we've successfully resolved the variable. We create an upvalue
-so that the inner function can access the variable through that. The upvalue is
-created here:
+编译 `(1)` 处的标识符表达式时，`resolveUpvalue()` 在 `outer()` 里查找名叫 `x` 的局部变量。在这个例子里，一找就找到了，变量也就解析成功了。我们为它创建一个上值，方便内层函数通过上值访问这个变量。创建上值的代码在这里。
 
 ^code add-upvalue
 
-The compiler keeps an array of upvalue structures to track the closed-over
-identifiers that it has resolved in the body of each function. Remember how the
-compiler's Local array mirrors the stack slot indexes where locals live at
-runtime? This new upvalue array works the same way. The indexes in the
-compiler's array match the indexes where upvalues will live in the ObjClosure at
-runtime.
+编译器为每个正在编译的函数维护一个由上值结构体组成的数组，记下在函数体里已经解析出来的、需要捕获的变量。还记得编译器里的 Local 数组怎样对应运行时局部变量所在的栈槽下标吗？这个新数组也是同样的道理。编译器数组里的下标，对应运行时各个上值在 ObjClosure 里的下标。
 
-This function adds a new upvalue to that array. It also keeps track of the
-number of upvalues the function uses. It stores that count directly in the
-ObjFunction itself because we'll also <span name="bridge">need</span> that
-number for use at runtime.
+这个函数往数组里添加一个新上值，同时记录函数用到了多少个上值。这个计数直接存进 ObjFunction 本身，因为运行时也<span name="bridge">要用到</span>这个数字。
 
 <aside name="bridge">
 
-Like constants and function arity, the upvalue count is another one of those
-little pieces of data that form the bridge between the compiler and runtime.
+跟常量和函数的元数一样，上值个数也是连接编译器与运行时的那些小小的数据之一。
 
 </aside>
 
-The `index` field tracks the closed-over local variable's slot index. That way
-the compiler knows *which* variable in the enclosing function needs to be
-captured. We'll circle back to what that `isLocal` field is for before too long.
-Finally, `addUpvalue()` returns the index of the created upvalue in the
-function's upvalue list. That index becomes the operand to the `OP_GET_UPVALUE`
-and `OP_SET_UPVALUE` instructions.
+`index` 字段记录被捕获的局部变量的栈槽下标。这样，编译器就知道外层函数里的*哪个*变量需要捕获。`isLocal` 字段是干什么的，用不了多久就会回头来说。最后，`addUpvalue()` 返回刚创建的上值在本函数的上值列表里的下标。这个下标就成了 `OP_GET_UPVALUE` 和 `OP_SET_UPVALUE` 指令的操作数。
 
-That's the basic idea for resolving upvalues, but the function isn't fully
-baked. A closure may reference the same variable in a surrounding function
-multiple times. In that case, we don't want to waste time and memory creating a
-separate upvalue for each identifier expression. To fix that, before we add a
-new upvalue, we first check to see if the function already has an upvalue that
-closes over that variable.
+解析上值的基本思路就是这样，不过这个函数还没写完。一个闭包可能多次引用外层函数里的同一个变量。这时，要是给每个标识符表达式单独建一个上值，就白白浪费了时间和内存。为此，添加新上值之前，先看看函数里是不是已经有个上值捕获了这个变量。
 
 ^code existing-upvalue (1 before, 1 after)
 
-If we find an upvalue in the array whose slot index matches the one we're
-adding, we just return that *upvalue* index and reuse it. Otherwise, we fall
-through and add the new upvalue.
+如果在数组里找到了一个来源相同、下标也相同的上值，直接返回那个*上值*的下标，复用它就行。否则，继续往下走，添加新上值。
 
-These two functions access and modify a bunch of new state, so let's define
-that. First, we add the upvalue count to ObjFunction.
+这两个函数读写了不少新的状态，该来定义它们了。先给 ObjFunction 添上上值个数。
 
 ^code upvalue-count (1 before, 1 after)
 
-We're conscientious C programmers, so we zero-initialize that when an
-ObjFunction is first allocated.
+咱们可是认真负责的 C 程序员，刚分配好 ObjFunction，就把它的上值个数初始化为零。
 
 ^code init-upvalue-count (1 before, 1 after)
 
-In the compiler, we add a field for the upvalue array.
+在编译器里，添加一个字段来存放上值数组。
 
 ^code upvalues-array (1 before, 1 after)
 
-For simplicity, I gave it a fixed size. The `OP_GET_UPVALUE` and
-`OP_SET_UPVALUE` instructions encode an upvalue index using a single byte
-operand, so there's a restriction on how many upvalues a function can have --
-how many unique variables it can close over. Given that, we can afford a static
-array that large. We also need to make sure the compiler doesn't overflow that
-limit.
+为了简单起见，数组大小是固定的。`OP_GET_UPVALUE` 和 `OP_SET_UPVALUE` 指令用单字节的操作数表示上值下标，所以一个函数能有多少个上值，也就是能捕获多少个不同的变量，是有上限的。因此，直接按上限分配一个定长数组，开销也可以接受。同时还得确保编译器不会超出这个上限。
 
 ^code too-many-upvalues (5 before, 1 after)
 
-Finally, the Upvalue struct type itself.
+最后，定义 Upvalue 结构体本身。
 
 ^code upvalue-struct
 
-The `index` field stores which local slot the upvalue is capturing. The
-`isLocal` field deserves its own section, which we'll get to next.
+`index` 字段记下上值捕获的是哪个局部变量栈槽。至于 `isLocal` 字段，值得单开一节来讲。下面就说它。
 
-### Flattening upvalues
+### 把多层上值展平 <!-- #flattening-upvalues -->
 
-In the example I showed before, the closure is accessing a variable declared in
-the immediately enclosing function. Lox also supports accessing local variables
-declared in *any* enclosing scope, as in:
+前面的例子里，闭包访问的变量就声明在紧挨着它的外层函数里。Lox 还允许访问*任意*一层外部作用域里声明的局部变量，比如这样。
 
 ```lox
 fun outer() {
@@ -575,18 +369,11 @@ fun outer() {
 }
 ```
 
-Here, we're accessing `x` in `inner()`. That variable is defined not in
-`middle()`, but all the way out in `outer()`. We need to handle cases like this
-too. You *might* think that this isn't much harder since the variable will
-simply be somewhere farther down on the stack. But consider this <span
-name="devious">devious</span> example:
+这里，我们在 `inner()` 里访问 `x`。这个变量没有定义在 `middle()` 里，而是定义在更外面的 `outer()` 里。这样的情况也得处理。你*也许*会想，这也难不到哪里去吧，变量无非就在栈上更靠下的某个地方罢了。可看看下面这个<span name="devious">刁钻</span>的例子。
 
 <aside name="devious">
 
-If you work on programming languages long enough, you will develop a
-finely honed skill at creating bizarre programs like this that are technically
-valid but likely to trip up an implementation written by someone with a less
-perverse imagination than you.
+跟编程语言打交道久了，你就会练出一手绝活，专写这种稀奇古怪的程序。照语言规范看，完全合法。可要是实现这门语言的人想象力没你这么刁钻，那他的实现多半就要栽在这上头了。
 
 </aside>
 
@@ -611,7 +398,7 @@ var in = mid();
 in();
 ```
 
-When you run this, it should print:
+运行这个程序，应该打印出下面三行。
 
 ```text
 return from outer
@@ -619,124 +406,71 @@ create inner closure
 value
 ```
 
-I know, it's convoluted. The important part is that `outer()` -- where `x` is
-declared -- returns and pops all of its variables off the stack before the
-*declaration* of `inner()` executes. So, at the point in time that we create the
-closure for `inner()`, `x` is already off the stack.
+我知道，有点儿绕。关键在于，声明 `x` 的 `outer()` 早就返回了，里面的变量也全都出了栈，这时才轮到执行 `inner()` 的*声明*。所以，等我们给 `inner()` 创建闭包时，`x` 已经不在栈上了。
 
-Here, I traced out the execution flow for you:
+我把执行过程给你画出来了。
 
-<img src="image/closures/execution-flow.png" alt="Tracing through the previous example program."/>
+<img src="image/closures/execution-flow.png" alt="跟踪上一个例子的执行过程。outer() 先返回，之后才创建 inner() 的闭包，最后调用 inner()。"/>
 
-See how `x` is popped &#9312; before it is captured &#9313; and then later
-accessed &#9314;? We really have two problems:
+看出来了吗？`x` 先出栈 &#9312;，然后才被内层闭包捕获 &#9313;，再往后才被访问 &#9314;。其实我们面对的是两个问题。
 
-1.  We need to resolve local variables that are declared in surrounding
-    functions beyond the immediately enclosing one.
+1.  隔着不止一层函数，也得能解析出更外层函数里声明的局部变量。
 
-2.  We need to be able to capture variables that have already left the stack.
+2.  还得能捕获已经离开了栈的变量。
 
-Fortunately, we're in the middle of adding upvalues to the VM, and upvalues are
-explicitly designed for tracking variables that have escaped the stack. So, in a
-clever bit of self-reference, we can use upvalues to allow upvalues to capture
-variables declared outside of the immediately surrounding function.
+巧了，我们刚给虚拟机引入的上值，正是用来跟踪逃离了栈的变量的。这下可以来个巧妙的自我引用。要让上值捕获好几层函数之外的变量，就请上值自己来帮忙。
 
-The solution is to allow a closure to capture either a local variable or *an
-existing upvalue* in the immediately enclosing function. If a deeply nested
-function references a local variable declared several hops away, we'll thread it
-through all of the intermediate functions by having each function capture an
-upvalue for the next function to grab.
+我们让闭包既能从紧邻的外层函数里捕获局部变量，也能从那里捕获*一个已有的上值*。如果一个嵌得很深的函数引用了好几层之外声明的局部变量，就让沿途的每个函数都捕获它，留下一个上值，供下一层函数接手。这样，就能把这个变量一路传到最里头。
 
-<img src="image/closures/linked-upvalues.png" alt="An upvalue in inner() points to an upvalue in middle(), which points to a local variable in outer()."/>
+<img src="image/closures/linked-upvalues.png" alt="inner() 的上值来自 middle() 的上值，后者捕获的是 outer() 里的局部变量。"/>
 
-In the above example, `middle()` captures the local variable `x` in the
-immediately enclosing function `outer()` and stores it in its own upvalue. It
-does this even though `middle()` itself doesn't reference `x`. Then, when the
-declaration of `inner()` executes, its closure grabs the *upvalue* from the
-ObjClosure for `middle()` that captured `x`. A function captures -- either a
-local or upvalue -- *only* from the immediately surrounding function, which is
-guaranteed to still be around at the point that the inner function declaration
-executes.
+<div class="figure-caption">箭头表示各个上值的来源。到了运行时，inner() 和 middle() 共享同一个上值对象。</div>
 
-In order to implement this, `resolveUpvalue()` becomes recursive.
+在上面的例子里，`middle()` 从紧邻的外层函数 `outer()` 捕获了局部变量 `x`，把它记在自己的上值里。尽管 `middle()` 自己根本没有引用 `x`，也得做这一步。然后，执行 `inner()` 的声明时，它的闭包就跟 `middle()` 的 ObjClosure 共享捕获了 `x` 的那个*上值*。一个函数无论捕获局部变量还是上值，都*只*从紧邻的外层函数里捕获。执行内层函数声明时，这个外层函数的调用一定还在。
+
+要实现这套做法，得让 `resolveUpvalue()` 递归起来。
 
 ^code resolve-upvalue-recurse (4 before, 1 after)
 
-It's only another three lines of code, but I found this function really
-challenging to get right the first time. This in spite of the fact that I wasn't
-inventing anything new, just porting the concept over from Lua. Most recursive
-functions either do all their work before the recursive call (a **pre-order
-traversal**, or "on the way down"), or they do all the work after the recursive
-call (a **post-order traversal**, or "on the way back up"). This function does
-both. The recursive call is right in the middle.
+只多了三行代码，可头一次写这个函数时，我着实费了好一番工夫才写对。我甚至没发明什么新东西，只是把 Lua 的思路搬了过来。大多数递归函数，要么把活儿全放在递归调用之前干，叫作**前序遍历**，也就是“往下走时”干。要么全放在递归调用之后干，叫作**后序遍历**，也就是“往回走时”干。这个函数两头都有活儿，递归调用正好夹在中间。
 
-We'll walk through it slowly. First, we look for a matching local variable in
-the enclosing function. If we find one, we capture that local and return. That's
-the <span name="base">base</span> case.
+咱们慢慢走一遍。先在紧邻的外层函数里查找匹配的局部变量。如果找到了，就捕获这个局部变量，返回。这是递归的一个<span name="base">终止条件</span>。
 
 <aside name="base">
 
-The other base case, of course, is if there is no enclosing function. In that
-case, the variable can't be resolved lexically and is treated as global.
+另一个终止条件当然是已经没有外层函数了。这时没法按词法作用域解析出局部变量，就把它当成全局变量。
 
 </aside>
 
-Otherwise, we look for a local variable beyond the immediately enclosing
-function. We do that by recursively calling `resolveUpvalue()` on the
-*enclosing* compiler, not the current one. This series of `resolveUpvalue()`
-calls works its way along the chain of nested compilers until it hits one of
-the base cases -- either it finds an actual local variable to capture or it
-runs out of compilers.
+否则，就得越过紧邻的外层函数，到更外面去找局部变量。为此，递归调用 `resolveUpvalue()`，传进去的是*外一层*的编译器，不再是当前编译器。这一串 `resolveUpvalue()` 调用顺着嵌套编译器组成的链一路向外，直到碰上某个终止条件。要么真的找到了一个可以捕获的局部变量，要么编译器链走到了头。
 
-When a local variable is found, the most deeply <span name="outer">nested</span>
-call to `resolveUpvalue()` captures it and returns the upvalue index. That
-returns to the next call for the inner function declaration. That call captures
-the *upvalue* from the surrounding function, and so on. As each nested call to
-`resolveUpvalue()` returns, we drill back down into the innermost function
-declaration where the identifier we are resolving appears. At each step along
-the way, we add an upvalue to the intervening function and pass the resulting
-upvalue index down to the next call.
+找到了局部变量，<span name="outer">递归最深处</span>的那次 `resolveUpvalue()` 调用就捕获它，返回上值下标。于是，控制权回到负责更内一层函数声明的那次调用。它从外层函数里捕获这个*上值*，依此类推。随着一层层 `resolveUpvalue()` 调用陆续返回，我们一路钻回到最内层的函数声明里，也就是正在解析的标识符出现的地方。每经过一层，都给途经的函数加上一个上值，再把得到的上值下标传给下一层。
 
 <aside name="outer">
 
-Each recursive call to `resolveUpvalue()` walks *out* one level of function
-nesting. So an inner *recursive call* refers to an *outer* nested declaration.
-The innermost recursive call to `resolveUpvalue()` that finds the local variable
-will be for the *outermost* function, just inside the enclosing function where
-that variable is actually declared.
+每递归调用一次 `resolveUpvalue()`，就沿着函数的嵌套关系往*外*走一层。所以，越往里的*递归调用*，对应的反而是越往*外*的函数声明。找到局部变量的那次 `resolveUpvalue()` 调用，递归层次最深，对应的却是沿途*最外层*的那个函数。再往外一层，才是实际声明变量的函数。
 
 </aside>
 
-It might help to walk through the original example when resolving `x`:
+回到最初的例子，看一遍解析 `x` 的过程，也许就好懂些了。
 
-<img src="image/closures/recursion.png" alt="Tracing through a recursive call to resolveUpvalue()."/>
+<img src="image/closures/recursion.png" alt="递归调用 resolveUpvalue() 的过程。先沿编译器链向外寻找 x，再逐层返回，为沿途函数添加上值。"/>
 
-Note that the new call to `addUpvalue()` passes `false` for the `isLocal`
-parameter. Now you see that that flag controls whether the closure captures a
-local variable or an upvalue from the surrounding function.
+<div class="figure-caption">先在 middle() 中找，没找到，再到 outer() 中找。找到 x 后，先给 middle() 添加一个上值来捕获 x，再让 inner() 捕获 middle() 的这个上值。</div>
 
-By the time the compiler reaches the end of a function declaration, every
-variable reference has been resolved as either a local, an upvalue, or a global.
-Each upvalue may in turn capture a local variable from the surrounding function,
-or an upvalue in the case of transitive closures. We finally have enough data to
-emit bytecode which creates a closure at runtime that captures all of the
-correct variables.
+注意，新加的这次 `addUpvalue()` 调用，给 `isLocal` 形参传的是 `false`。现在看出这个标志的作用了吧？它指明闭包从外层函数里捕获的究竟是局部变量，还是上值。
+
+等编译器走到函数声明的末尾，每个变量引用都已经有了着落。要么是局部变量，要么是上值，要么是全局变量。每个上值的来源也都清楚了，或者是紧邻的外层函数里的一个局部变量，或者是它的一个上值。现在，信息终于齐了，可以生成字节码，让虚拟机在运行时创建闭包，准确地捕获它需要的那些变量。
 
 ^code capture-upvalues (1 before, 1 after)
 
-The `OP_CLOSURE` instruction is unique in that it has a variably sized encoding.
-For each upvalue the closure captures, there are two single-byte operands. Each
-pair of operands specifies what that upvalue captures. If the first byte is one,
-it captures a local variable in the enclosing function. If zero, it captures one
-of the function's upvalues. The next byte is the local slot or upvalue index to
-capture.
+`OP_CLOSURE` 指令很特别，它的编码长度是可变的。跟在函数常量下标之后的，是每个上值对应的两个单字节操作数。每一对操作数都说明这个上值捕获的是什么。第一个字节为 1，表示捕获外层函数的局部变量。为 0，则表示捕获外层函数的一个上值。第二个字节给出要捕获的局部变量栈槽下标或上值下标。
 
-This odd encoding means we need some bespoke support in the disassembly code
-for `OP_CLOSURE`.
+编码这么特别，`OP_CLOSURE` 的反汇编代码也得专门写点儿处理逻辑。
 
 ^code disassemble-upvalues (1 before, 1 after)
 
-For example, take this script:
+比如，拿这个脚本来说。
 
 ```lox
 fun outer() {
@@ -752,8 +486,7 @@ fun outer() {
 }
 ```
 
-If we disassemble the instruction that creates the closure for `inner()`, it
-prints this:
+反汇编为 `inner()` 创建闭包的那条指令，会打印出这样的结果。
 
 ```text
 0004    9 OP_CLOSURE          2 <fn inner>
@@ -763,42 +496,27 @@ prints this:
 0012      |                     local 2
 ```
 
-We have two other, simpler instructions to add disassembler support for.
+还有两条简单些的指令得让反汇编器认识。
 
 ^code disassemble-upvalue-ops (2 before, 1 after)
 
-These both have a single-byte operand, so there's nothing exciting going on. We
-do need to add an include so the debug module can get to `AS_FUNCTION()`.
+这两条都只有一个单字节的操作数，没什么特别的。倒是得再包含一个头文件，让 debug 模块能用上 `AS_FUNCTION()`。
 
 ^code debug-include-object (1 before, 1 after)
 
-With that, our compiler is where we want it. For each function declaration, it
-outputs an `OP_CLOSURE` instruction followed by a series of operand byte pairs
-for each upvalue it needs to capture at runtime. It's time to hop over to that
-side of the VM and get things running.
+到这里，编译器就达到我们的要求了。每条函数声明都会生成一条 `OP_CLOSURE` 指令，在函数常量下标之后，每个上值都对应一对操作数字节。该跳到虚拟机的另一头，让这些代码跑起来了。
 
-## Upvalue Objects
+## 上值对象 <!-- #upvalue-objects -->
 
-Each `OP_CLOSURE` instruction is now followed by the series of bytes that
-specify the upvalues the ObjClosure should own. Before we process those
-operands, we need a runtime representation for upvalues.
+现在每条 `OP_CLOSURE` 指令后面都跟着一串字节，指明 ObjClosure 应该有哪些上值。处理这些操作数之前，得先想好运行时怎样表示上值。
 
 ^code obj-upvalue
 
-We know upvalues must manage closed-over variables that no longer live on the
-stack, which implies some amount of dynamic allocation. The easiest way to do
-that in our VM is by building on the object system we already have. That way,
-when we implement a garbage collector in [the next chapter][gc], the GC can
-manage memory for upvalues too.
+我们知道，哪怕被捕获的变量已经离开了栈，上值也得能找到它。这意味着，多少得用到一些动态内存分配。在我们的虚拟机里，最简单的办法就是利用现有的对象系统。这样，等到[下一章][gc]实现垃圾回收器，它也就能一并管理上值占用的内存了。
 
 [gc]: garbage-collection.html
 
-Thus, our runtime upvalue structure is an ObjUpvalue with the typical Obj header
-field. Following that is a `location` field that points to the closed-over
-variable. Note that this is a *pointer* to a Value, not a Value itself. It's a
-reference to a *variable*, not a *value*. This is important because it means
-that when we assign to the variable the upvalue captures, we're assigning to the
-actual variable, not a copy. For example:
+于是，运行时的上值结构体叫作 ObjUpvalue，开头照例是个 Obj 头部。紧接着是 `location` 字段，指向被捕获的变量。注意，这里存的是指向 Value 的*指针*，并没有直接存一个 Value。它引用的是*变量*，并非变量此刻的*值*。这点很重要。它意味着，给上值捕获的变量赋值，改动的是原来那个变量本身，绝非它的一份副本。举个例子。
 
 ```lox
 fun outer() {
@@ -812,153 +530,95 @@ fun outer() {
 outer();
 ```
 
-This program should print "assigned" even though the closure assigns to `x` and
-the surrounding function accesses it.
+这个程序应该打印“assigned”。虽然给 `x` 赋值的是闭包，读取它的却是外层函数，但两边操作的是同一个变量。
 
-Because upvalues are objects, we've got all the usual object machinery, starting
-with a constructor-like function:
+既然上值也是对象，那一套常规的对象操作就少不了。先写个充当构造器的函数。
 
 ^code new-upvalue-h (1 before, 1 after)
 
-It takes the address of the slot where the closed-over variable lives. Here is
-the implementation:
+它接收被捕获的变量所在栈槽的地址。实现如下。
 
 ^code new-upvalue
 
-We simply initialize the object and store the pointer. That requires a new
-object type.
+只要初始化对象，存下指针就行。为此，需要一个新的对象类型。
 
 ^code obj-type-upvalue (1 before, 1 after)
 
-And on the back side, a destructor-like function:
+另一头还有类似析构函数的代码。
 
 ^code free-upvalue (3 before, 1 after)
 
-Multiple closures can close over the same variable, so ObjUpvalue does not own
-the variable it references. Thus, the only thing to free is the ObjUpvalue
-itself.
+多个闭包可以捕获同一个变量，所以 ObjUpvalue 并不拥有它所引用的变量。只要释放 ObjUpvalue 本身就行。
 
-And, finally, to print:
+最后，处理打印。
 
 ^code print-upvalue (3 before, 1 after)
 
-Printing isn't useful to end users. Upvalues are objects only so that we can
-take advantage of the VM's memory management. They aren't first-class values
-that a Lox user can directly access in a program. So this code will never
-actually execute... but it keeps the compiler from yelling at us about an
-unhandled switch case, so here we are.
+把上值打印出来，对终端用户没什么用。我们把上值做成对象，只是为了借用虚拟机的内存管理机制。它们并不是 Lox 用户在程序里可以直接访问的一等值。所以，这段代码其实永远也不会执行……不过，写上它，编译器就不会冲我们嚷嚷说 switch 漏掉了一个分支。那就写吧。
 
-### Upvalues in closures
+### 闭包里的上值 <!-- #upvalues-in-closures -->
 
-When I first introduced upvalues, I said each closure has an array of them.
-We've finally worked our way back to implementing that.
+刚介绍上值时，我说每个闭包都有一个上值数组。兜了一大圈，终于又回到这里，可以来实现它了。
 
 ^code upvalue-fields (1 before, 1 after)
 
-<span name="count">Different</span> closures may have different numbers of
-upvalues, so we need a dynamic array. The upvalues themselves are dynamically
-allocated too, so we end up with a double pointer -- a pointer to a dynamically
-allocated array of pointers to upvalues. We also store the number of elements in
-the array.
+<span name="count">不同</span>闭包的上值个数可能不同，所以得用动态数组。上值本身也是动态分配的，结果，我们得到一个二级指针。它指向一个动态分配的数组，数组里存的又是指向上值的指针。我们还要记录数组里的元素个数。
 
 <aside name="count">
 
-Storing the upvalue count in the closure is redundant because the ObjFunction
-that the ObjClosure references also keeps that count. As usual, this weird code
-is to appease the GC. The collector may need to know an ObjClosure's upvalue
-array size after the closure's corresponding ObjFunction has already been freed.
+在闭包里再存一次上值个数是有点儿多余，因为 ObjClosure 引用的 ObjFunction 里也存了这个数。老样子，这段奇怪的代码是为了照顾垃圾回收器。闭包对应的 ObjFunction 可能已经释放了，回收器却还需要知道这个 ObjClosure 的上值数组有多大。
 
 </aside>
 
-When we create an ObjClosure, we allocate an upvalue array of the proper size,
-which we determined at compile time and stored in the ObjFunction.
+创建 ObjClosure 时，按照编译时已经确定并存进 ObjFunction 的上值个数，分配一个大小正合适的上值数组。
 
 ^code allocate-upvalue-array (1 before, 1 after)
 
-Before creating the closure object itself, we allocate the array of upvalues and
-initialize them all to `NULL`. This weird ceremony around memory is a careful
-dance to please the (forthcoming) garbage collection deities. It ensures the
-memory manager never sees uninitialized memory.
+还没创建闭包对象本身，就先分配上值数组，把里面的指针全都初始化为 `NULL`。这套古怪的内存操作，就像为讨好即将降临的垃圾回收之神，得小心翼翼跳完的一支舞。它保证内存管理器永远不会看到未经初始化的内存。
 
-Then we store the array in the new closure, as well as copy the count over from
-the ObjFunction.
+然后，把数组存进新闭包，再从 ObjFunction 里把上值个数也复制过来。
 
 ^code init-upvalue-fields (1 before, 1 after)
 
-When we free an ObjClosure, we also free the upvalue array.
+释放 ObjClosure 时，还得把上值数组一并释放。
 
 ^code free-upvalues (1 before, 1 after)
 
-ObjClosure does not own the ObjUpvalue objects themselves, but it does own *the
-array* containing pointers to those upvalues.
+ObjClosure 并不拥有各个 ObjUpvalue 对象本身，但那个存放上值指针的*数组*确实归它所有。
 
-We fill the upvalue array over in the interpreter when it creates a closure.
-This is where we walk through all of the operands after `OP_CLOSURE` to see what
-kind of upvalue each slot captures.
+上值数组由解释器在创建闭包时填好。就在这里，我们逐一读取 `OP_CLOSURE` 后面的操作数，看看数组里每个位置对应的上值要捕获什么。
 
 ^code interpret-capture-upvalues (1 before, 1 after)
 
-This code is the magic moment when a closure comes to life. We iterate over each
-upvalue the closure expects. For each one, we read a pair of operand bytes. If
-the upvalue closes over a local variable in the enclosing function, we let
-`captureUpvalue()` do the work.
+就是这段代码，让闭包真正活了起来。我们逐一处理闭包需要的上值，每个上值读一对操作数字节。如果它捕获的是外层函数里的局部变量，就请 `captureUpvalue()` 来干活。
 
-Otherwise, we capture an upvalue from the surrounding function. An `OP_CLOSURE`
-instruction is emitted at the end of a function declaration. At the moment that
-we are executing that declaration, the *current* function is the surrounding
-one. That means the current function's closure is stored in the CallFrame at the
-top of the callstack. So, to grab an upvalue from the enclosing function, we can
-read it right from the `frame` local variable, which caches a reference to that
-CallFrame.
+否则，我们要从外层函数捕获一个上值。`OP_CLOSURE` 指令是在函数声明末尾生成的。执行这条声明时，*当前*函数就是那个外层函数。也就是说，当前函数的闭包就存在调用栈的栈顶 CallFrame 里。局部变量 `frame` 缓存了指向这个 CallFrame 的指针，想取外层函数的上值，直接通过它来读就行。
 
-Closing over a local variable is more interesting. Most of the work happens in a
-separate function, but first we calculate the argument to pass to it. We need to
-grab a pointer to the captured local's slot in the surrounding function's stack
-window. That window begins at `frame->slots`, which points to slot zero. Adding
-`index` offsets that to the local slot we want to capture. We pass that pointer
-here:
+捕获局部变量就更有意思些。大部分工作由一个单独的函数来做，先算一算该给它传什么实参。我们需要一个指针，指向外层函数的栈窗口里，被捕获的局部变量占用的那个栈槽。窗口从 `frame->slots` 开始，它指向零号栈槽。给它加上 `index`，就指向要捕获的局部变量栈槽了。把这个指针传到这里。
 
 ^code capture-upvalue
 
-This seems a little silly. All it does is create a new ObjUpvalue that captures
-the given stack slot and returns it. Did we need a separate function for this?
-Well, no, not *yet*. But you know we are going to end up sticking more code in
-here.
+看起来有点儿多此一举。它只是新建一个捕获指定栈槽的 ObjUpvalue，然后返回它。就这点儿事，还用单独写个函数吗？嗯，*眼下*确实用不着。可你也知道，迟早还要往里加代码的。
 
-First, let's wrap up what we're working on. Back in the interpreter code for
-handling `OP_CLOSURE`, we eventually finish iterating through the upvalue
-array and initialize each one. When that completes, we have a new closure with
-an array full of upvalues pointing to variables.
+先把手上的活儿收尾。回到解释器处理 `OP_CLOSURE` 的代码。等遍历完整个上值数组，把每一项都初始化好，就得到了一个新闭包。它的上值数组填得满满当当，每个上值都指向一个变量。
 
-With that in hand, we can implement the instructions that work with those
-upvalues.
+有了这个闭包，操作上值的指令就可以实现了。
 
 ^code interpret-get-upvalue (1 before, 1 after)
 
-The operand is the index into the current function's upvalue array. So we simply
-look up the corresponding upvalue and dereference its location pointer to read
-the value in that slot. Setting a variable is similar.
+操作数就是当前函数的上值数组下标。所以，找到对应的上值，再对它的位置指针解引用，就能读到那个栈槽里的值。给变量赋值也差不多。
 
 ^code interpret-set-upvalue (1 before, 1 after)
 
-We <span name="assign">take</span> the value on top of the stack and store it
-into the slot pointed to by the chosen upvalue. Just as with the instructions
-for local variables, it's important that these instructions are fast. User
-programs are constantly reading and writing variables, so if that's slow,
-everything is slow. And, as usual, the way we make them fast is by keeping them
-simple. These two new instructions are pretty good: no control flow, no complex
-arithmetic, just a couple of pointer indirections and a `push()`.
+我们<span name="assign">取出</span>栈顶的值，把它存进选中的上值所指向的槽里。跟读写局部变量的指令一样，这些指令一定要快。用户程序一直在读写变量，这里一慢，什么都慢。照例，要想快，就让它们尽量简单。这两条新指令就挺好，既没有控制流，也没有复杂的算术运算，只有几次指针间接访问，读的时候再来一次 `push()`。
 
 <aside name="assign">
 
-The set instruction doesn't *pop* the value from the stack because, remember,
-assignment is an expression in Lox. So the result of the assignment -- the
-assigned value -- needs to remain on the stack for the surrounding expression.
+赋值指令不会把值*弹出*栈。记得吧，Lox 里的赋值是表达式。赋值的结果，也就是所赋的值，还得留在栈上，供外层表达式使用。
 
 </aside>
 
-This is a milestone. As long as all of the variables remain on the stack, we
-have working closures. Try this:
+这可是个里程碑。只要涉及的变量都还在栈上，闭包就能用了。试试这段程序。
 
 ```lox
 fun outer() {
@@ -971,13 +631,11 @@ fun outer() {
 outer();
 ```
 
-Run this, and it correctly prints "outside".
+运行起来，正确地打印出了“outside”。
 
-## Closed Upvalues
+## 已关闭的上值 <!-- #closed-upvalues -->
 
-Of course, a key feature of closures is that they hold on to the variable as
-long as needed, even after the function that declares the variable has returned.
-Here's another example that *should* work:
+当然，闭包有一个关键本领。只要还需要某个变量，闭包就会一直留着它，哪怕声明这个变量的函数已经返回。下面这个例子按理说也*应该*能用。
 
 ```lox
 fun outer() {
@@ -993,23 +651,15 @@ var closure = outer();
 closure();
 ```
 
-But if you run it right now... who knows what it does? At runtime, it will end
-up reading from a stack slot that no longer contains the closed-over variable.
-Like I've mentioned a few times, the crux of the issue is that variables in
-closures don't have stack semantics. That means we've got to hoist them off the
-stack when the function where they were declared returns. This final section of
-the chapter does that.
+可要是现在就运行它……谁知道会发生什么？运行到最后，它会去读一个栈槽，而里面早就不是被捕获的那个变量了。我已经提过好几次，问题的症结在于，闭包捕获的变量不遵循栈的生存规则。这就意味着，最迟在声明这些变量的函数返回时，我们得把它们挪出栈。这一章最后一节，做的就是这件事。
 
-### Values and variables
+### 值与变量 <!-- #values-and-variables -->
 
-Before we get to writing code, I want to dig into an important semantic point.
-Does a closure close over a *value* or a *variable?* This isn't purely an <span
-name="academic">academic</span> question. I'm not just splitting hairs.
-Consider:
+动手写代码之前，先来细究一个重要的语义问题。闭包捕获的是一个*值*，还是一个*变量*？这可不只是个<span name="academic">理论</span>问题，我也不是在咬文嚼字。来看这段代码。
 
 <aside name="academic">
 
-If Lox didn't allow assignment, it *would* be an academic question.
+如果 Lox 不允许赋值，那就*真是*个纯理论问题了。
 
 </aside>
 
@@ -1032,227 +682,130 @@ globalSet();
 globalGet();
 ```
 
-The outer `main()` function creates two closures and stores them in <span
-name="global">global</span> variables so that they outlive the execution of
-`main()` itself. Both of those closures capture the same variable. The first
-closure assigns a new value to it and the second closure reads the variable.
+外层函数 `main()` 创建了两个闭包，把它们存到<span name="global">全局</span>变量里。这样，等 `main()` 自己执行完了，它们还在。两个闭包捕获的是同一个变量。第一个闭包给它赋新值，第二个闭包读取它。
 
 <aside name="global">
 
-The fact that I'm using a couple of global variables isn't significant. I needed
-some way to return two values from a function, and without any kind of
-collection type in Lox, my options were limited.
+用了两个全局变量这件事无关紧要。我只想找个办法从函数里返回两个值，偏偏 Lox 里什么集合类型都没有，能选的办法也就不多了。
 
 </aside>
 
-What does the call to `globalGet()` print? If closures capture *values* then
-each closure gets its own copy of `a` with the value that `a` had at the point
-in time that the closure's function declaration executed. The call to
-`globalSet()` will modify `set()`'s copy of `a`, but `get()`'s copy will be
-unaffected. Thus, the call to `globalGet()` will print "initial".
+调用 `globalGet()` 会打印什么？如果闭包捕获的是*值*，每个闭包就各得一份 `a` 的副本，里面存着执行相应的函数声明时 `a` 所具有的值。调用 `globalSet()` 会修改 `set()` 手里的那份 `a`，却影响不到 `get()` 手里的那一份。于是，调用 `globalGet()` 就会打印“initial”。
 
-If closures close over variables, then `get()` and `set()` will both capture --
-reference -- the *same mutable variable*. When `set()` changes `a`, it changes
-the same `a` that `get()` reads from. There is only one `a`. That, in turn,
-implies the call to `globalGet()` will print "updated".
+如果闭包捕获的是变量，那么 `get()` 和 `set()` 捕获的都是*同一个可变的变量*，也就是说，它们引用的是同一处存储位置。`set()` 改动的 `a`，正是 `get()` 读取的那个 `a`。总共就只有一个 `a`。这样一来，调用 `globalGet()` 就会打印“updated”。
 
-Which is it? The answer for Lox and most other languages I know with closures is
-the latter. Closures capture variables. You can think of them as capturing *the
-place the value lives*. This is important to keep in mind as we deal with
-closed-over variables that are no longer on the stack. When a variable moves to
-the heap, we need to ensure that all closures capturing that variable retain a
-reference to its *one* new location. That way, when the variable is mutated, all
-closures see the change.
+究竟是哪一种？Lox 以及我知道的大多数支持闭包的语言，都选了后一种。闭包捕获变量。你可以把它理解成，闭包捕获的是*存放值的那个地方*。处理离开了栈的被捕获变量时，一定得记住这一点。把一个变量搬到堆上，必须保证所有捕获了它的闭包都指向它在堆上*同一个*新位置。这样，变量一有改动，所有闭包都能看见。
 
-### Closing upvalues
+### 关闭上值 <!-- #closing-upvalues -->
 
-We know that local variables always start out on the stack. This is faster, and
-lets our single-pass compiler emit code before it discovers the variable has
-been captured. We also know that closed-over variables need to move to the heap
-if the closure outlives the function where the captured variable is declared.
+我们知道，局部变量一开始总在栈上。这样做速度快，也让单遍编译器能在发现变量会被捕获之前就开始生成代码。我们还知道，倘若闭包比声明变量的那次函数调用活得久，被捕获的变量就得搬到堆上。
 
-Following Lua, we'll use **open upvalue** to refer to an upvalue that points to
-a local variable still on the stack. When a variable moves to the heap, we are
-*closing* the upvalue and the result is, naturally, a **closed upvalue**. The
-two questions we need to answer are:
+沿用 Lua 的说法，我们把指向栈上局部变量的上值叫作**开放上值**（open upvalue）。把变量移到堆上时，我们就*关闭*了这个上值，得到的自然就是**已关闭的上值**（closed upvalue）。现在得回答两个问题。
 
-1.  Where on the heap does the closed-over variable go?
+1.  被捕获的变量要搬到堆上的什么地方？
 
-2.  When do we close the upvalue?
+2.  什么时候关闭上值？
 
-The answer to the first question is easy. We already have a convenient object on
-the heap that represents a reference to a variable -- ObjUpvalue itself. The
-closed-over variable will move into a new field right inside the ObjUpvalue
-struct. That way we don't need to do any additional heap allocation to close an
-upvalue.
+第一个问题好办。堆上已经有个现成的对象，表示对变量的引用，那就是 ObjUpvalue 自己。直接在 ObjUpvalue 结构体里加个字段，把捕获的变量搬进去就好。这样，关闭上值时，连额外的堆内存都不用分配。
 
-The second question is straightforward too. As long as the variable is on the
-stack, there may be code that refers to it there, and that code must work
-correctly. So the logical time to hoist the variable to the heap is as late as
-possible. If we move the local variable right when it goes out of scope, we are
-certain that no code after that point will try to access it from the stack.
-<span name="after">After</span> the variable is out of scope, the compiler will
-have reported an error if any code tried to use it.
+第二个问题也很直接。只要变量还在栈上，就可能有代码会去栈上引用它，必须保证那些代码能正常工作。所以，把变量移到堆上的时机越晚越好。如果就在局部变量离开作用域的那一刻搬走它，就能断定此后的代码不会再试图从栈上访问它。变量离开作用域<span name="after">之后</span>，就算再出现同名的标识符，编译器也不会把它解析成对这个局部变量栈槽的访问。
 
 <aside name="after">
 
-By "after" here, I mean in the lexical or textual sense -- code past the `}`
-for the block containing the declaration of the closed-over variable.
+我说的“之后”，是从词法上，也就是源代码的先后顺序上说的。找到声明被捕获变量的那个块，我指的是它的右花括号 `}` 之后的代码。
 
 </aside>
 
-The compiler already emits an `OP_POP` instruction when a local variable goes
-out of scope. If a variable is captured by a closure, we will instead emit a
-different instruction to hoist that variable out of the stack and into its
-corresponding upvalue. To do that, the compiler needs to know which <span
-name="param">locals</span> are closed over.
+局部变量离开作用域时，编译器本来就会生成一条 `OP_POP` 指令。现在，如果变量被闭包捕获，就改用另一条指令，把这个变量从栈上搬到对应的上值里。为此，编译器得知道哪些<span name="param">局部变量</span>被捕获了。
 
 <aside name="param">
 
-The compiler doesn't pop parameters and locals declared immediately inside the
-body of a function. We'll handle those too, in the runtime.
+对于形参和直接声明在函数体最外层的局部变量，编译器并不会生成弹栈指令。这些变量我们也会处理，留到运行时做。
 
 </aside>
 
-The compiler already maintains an array of Upvalue structs for each local
-variable in the function to track exactly that state. That array is good for
-answering "Which variables does this closure use?" But it's poorly suited for
-answering, "Does *any* function capture this local variable?" In particular,
-once the Compiler for some closure has finished, the Compiler for the enclosing
-function whose variable has been captured no longer has access to any of the
-upvalue state.
+编译器确实已经给每个函数维护了一个 Upvalue 结构体数组，记录它捕获了哪些变量。用这个数组回答“这个闭包用到了哪些变量”很合适。可要回答“*有没有哪个*函数捕获了这个局部变量”，它就不那么顺手了。麻烦的是，内层函数一编译完，负责它的 Compiler 就出栈了。外层函数的 Compiler 也就再也看不到那份上值数组了。
 
-In other words, the compiler maintains pointers from upvalues to the locals they
-capture, but not in the other direction. So we first need to add some extra
-tracking inside the existing Local struct so that we can tell if a given local
-is captured by a closure.
+换句话说，编译器记下了从上值到被捕获的局部变量的对应关系，却没有反过来记。所以，先在现有的 Local 结构体里添点儿信息，让我们能知道某个局部变量有没有被闭包捕获。
 
 ^code is-captured-field (1 before, 1 after)
 
-This field is `true` if the local is captured by any later nested function
-declaration. Initially, all locals are not captured.
+只要有一条后来出现的嵌套函数声明捕获了这个局部变量，该字段就是 `true`。最初，所有局部变量都还没被捕获。
 
 ^code init-is-captured (1 before, 1 after)
 
-<span name="zero">Likewise</span>, the special "slot zero local" that the
-compiler implicitly declares is not captured.
+<span name="zero">同样</span>，编译器隐式声明的那个特殊的“零号栈槽局部变量”，起初也没有被捕获。
 
 <aside name="zero">
 
-Later in the book, it *will* become possible for a user to capture this
-variable. Just building some anticipation here.
+等读到后面，用户还*真能*捕获这个变量。先卖个关子。
 
 </aside>
 
 ^code init-zero-local-is-captured (1 before, 1 after)
 
-When resolving an identifier, if we end up creating an upvalue for a local
-variable, we mark it as captured.
+解析标识符时，如果最后为某个局部变量创建了上值，就把这个变量标记为已捕获。
 
 ^code mark-local-captured (1 before, 1 after)
 
-Now, at the end of a block scope when the compiler emits code to free the stack
-slots for the locals, we can tell which ones need to get hoisted onto the heap.
-We'll use a new instruction for that.
+现在，到了块作用域的末尾，编译器生成代码来释放局部变量的栈槽时，就知道哪些变量得搬去堆上了。我们要用一条新指令来做这件事。
 
 ^code end-scope (3 before, 2 after)
 
-The instruction requires no operand. We know that the variable will always be
-right on top of the stack at the point that this instruction executes. We
-declare the instruction.
+这条指令不需要操作数。我们知道，执行到它的时候，要处理的变量一定正好在栈顶。先声明这条指令。
 
 ^code close-upvalue-op (1 before, 1 after)
 
-And add trivial disassembler support for it:
+反汇编器要支持它也简单得很。
 
 ^code disassemble-close-upvalue (1 before, 1 after)
 
-Excellent. Now the generated bytecode tells the runtime exactly when each
-captured local variable must move to the heap. Better, it does so only for the
-locals that *are* used by a closure and need this special treatment. This aligns
-with our general performance goal that we want users to pay only for
-functionality that they use. Variables that aren't used by closures live and die
-entirely on the stack just as they did before.
+好极了。现在，生成的字节码会准确告诉运行时，每个被捕获的局部变量该在什么时候搬到堆上。更棒的是，编译器只为*确实*被内层函数引用的局部变量生成这条指令。至于运行时到底有没有创建相应的闭包，虚拟机会去检查。这正合我们的性能目标，让用户只为用到的功能付出代价。没被闭包用到的变量，仍然跟以前一样，在栈上生，也在栈上灭。
 
-### Tracking open upvalues
+### 跟踪开放上值 <!-- #tracking-open-upvalues -->
 
-Let's move over to the runtime side. Before we can interpret `OP_CLOSE_UPVALUE`
-instructions, we have an issue to resolve. Earlier, when I talked about whether
-closures capture variables or values, I said it was important that if multiple
-closures access the same variable that they end up with a reference to the
-exact same storage location in memory. That way if one closure writes to the
-variable, the other closure sees the change.
+来看看运行时。要解释执行 `OP_CLOSE_UPVALUE` 指令，还得先解决一个问题。前面讨论闭包究竟捕获变量还是值时，我说过，如果好几个闭包访问同一个变量，有一点很重要。它们最终得引用内存中完全相同的存储位置。这样，一个闭包写入这个变量，另一个闭包才能看到改动。
 
-Right now, if two closures capture the same <span name="indirect">local</span>
-variable, the VM creates a separate Upvalue for each one. The necessary sharing
-is missing. When we move the variable off the stack, if we move it into only one
-of the upvalues, the other upvalue will have an orphaned value.
+按照目前的实现，如果两个闭包捕获了同一个<span name="indirect">局部</span>变量，虚拟机会为它们各自创建一个上值。该共享的东西没有共享。把变量移出栈时，如果只把它移进其中一个上值，另一个上值就还指着已被丢弃的旧位置。
 
 <aside name="indirect">
 
-The VM *does* share upvalues if one closure captures an *upvalue* from a
-surrounding function. The nested case works correctly. But if two *sibling*
-closures capture the same local variable, they each create a separate
-ObjUpvalue.
+如果一个闭包从外层函数里捕获了一个*上值*，虚拟机*确实*会让它们共享上值。嵌套的情形是正确的。可要是两个*同级*的闭包捕获了同一个局部变量，它们就会各自创建一个 ObjUpvalue。
 
 </aside>
 
-To fix that, whenever the VM needs an upvalue that captures a particular local
-variable slot, we will first search for an existing upvalue pointing to that
-slot. If found, we reuse that. The challenge is that all of the previously
-created upvalues are squirreled away inside the upvalue arrays of the various
-closures. Those closures could be anywhere in the VM's memory.
+要修好这一点，每当虚拟机需要一个捕获某个局部变量栈槽的上值，就先找找看，有没有现成的上值已经指着那个栈槽。有就复用。难处在于，先前创建的上值都藏在各个闭包的上值数组里。而那些闭包，可能散落在虚拟机内存中的任何角落。
 
-The first step is to give the VM its own list of all open upvalues that point to
-variables still on the stack. Searching a list each time the VM needs an upvalue
-sounds like it might be slow, but in practice, it's not bad. The number of
-variables on the stack that actually get closed over tends to be small. And
-function declarations that <span name="create">create</span> closures are rarely
-on performance critical execution paths in the user's program.
+第一步，让虚拟机自己维护一份列表，记下所有仍指向栈上变量的开放上值。每需要一个上值就查一遍列表，听起来可能很慢，实际倒还好。栈上真正被捕获的变量通常不多。而且，在用户程序里，那些会<span name="create">创建</span>闭包的函数声明，很少出现在对性能至关重要的执行路径上。
 
 <aside name="create">
 
-Closures are frequently *invoked* inside hot loops. Think about the closures
-passed to typical higher-order functions on collections like [`map()`][map] and
-[`filter()`][filter]. That should be fast. But the function declaration that
-*creates* the closure happens only once and is usually outside of the loop.
+在执行很频繁的循环中，闭包常常会被反复*调用*。想想处理集合时传给 [`map()`][map] 和 [`filter()`][filter] 这类常见高阶函数的闭包吧。调用当然要快。可是，*创建*闭包的那条函数声明，通常在循环外面，只执行一次。
 
 [map]: https://en.wikipedia.org/wiki/Map_(higher-order_function)
 [filter]: https://en.wikipedia.org/wiki/Filter_(higher-order_function)
 
 </aside>
 
-Even better, we can order the list of open upvalues by the stack slot index they
-point to. The common case is that a slot has *not* already been captured --
-sharing variables between closures is uncommon -- and closures tend to capture
-locals near the top of the stack. If we store the open upvalue array in stack
-slot order, as soon as we step past the slot where the local we're capturing
-lives, we know it won't be found. When that local is near the top of the stack,
-we can exit the loop pretty early.
+还能再进一步。把开放上值按它们指向的栈槽下标排好序。通常，要捕获的栈槽*还没有*被捕获过，毕竟闭包之间共享变量的情况并不多见。而闭包往往又会捕获靠近栈顶的局部变量。如果把开放上值按栈槽从高到低排列，那么一旦走过目标变量所在的栈槽，就可以断定找不到了。变量越靠近栈顶，我们就越早能退出查找循环。
 
-Maintaining a sorted list requires inserting elements in the middle efficiently.
-That suggests using a linked list instead of a dynamic array. Since we defined
-the ObjUpvalue struct ourselves, the easiest implementation is an intrusive list
-that puts the next pointer right inside the ObjUpvalue struct itself.
+要维持列表有序，得能高效地从中间插入元素。这就让人想到用链表来代替动态数组。ObjUpvalue 结构体是我们自己定义的，最简单的办法就是做成侵入式链表，直接把指向下一个节点的指针放进 ObjUpvalue 结构体里。
 
 ^code next-field (1 before, 1 after)
 
-When we allocate an upvalue, it is not attached to any list yet so the link is
-`NULL`.
+刚分配出来的上值还没接到任何链表上，所以链接指针是 `NULL`。
 
 ^code init-next (1 before, 1 after)
 
-The VM owns the list, so the head pointer goes right inside the main VM struct.
+这条链表归虚拟机所有，头指针直接放在 VM 结构体里。
 
 ^code open-upvalues-field (1 before, 1 after)
 
-The list starts out empty.
+链表起初为空。
 
 ^code init-open-upvalues (1 before, 1 after)
 
-Starting with the first upvalue pointed to by the VM, each open upvalue points
-to the next open upvalue that references a local variable farther down the
-stack. This script, for example,
+从虚拟机指向的第一个上值开始，每个开放上值都指向下一个开放上值，后者引用的局部变量在栈上更靠下。比如下面这个脚本。
 
 ```lox
 {
@@ -1271,228 +824,125 @@ stack. This script, for example,
 }
 ```
 
-should produce a series of linked upvalues like so:
+它应该生成这样一串连在一起的上值。
 
-<img src="image/closures/linked-list.png" alt="Three upvalues in a linked list."/>
+<img src="image/closures/linked-list.png" alt="三个上值组成一条链表，依次指向栈上的 c、b 和 a。"/>
 
-Whenever we close over a local variable, before creating a new upvalue, we look
-for an existing one in the list.
+每次捕获局部变量，在新建上值之前，都先到链表里找找有没有现成的。
 
 ^code look-for-existing-upvalue (1 before, 1 after)
 
-We start at the <span name="head">head</span> of the list, which is the upvalue
-closest to the top of the stack. We walk through the list, using a little
-pointer comparison to iterate past every upvalue pointing to slots above the one
-we're looking for. While we do that, we keep track of the preceding upvalue on
-the list. We'll need to update that node's `next` pointer if we end up inserting
-a node after it.
+从<span name="head">链表头</span>出发，那里是指向最靠近栈顶位置的上值。沿着链表往下走，做一点儿指针比较，跳过所有指向目标栈槽上方的上值。走的同时，记下链表里的前一个上值。万一最后要在它后面插入一个节点，就得更新它的 `next` 指针。（译注：如果编译器提醒你 `prevUpvalue` 赋了值却没用，先别删。下一段插入节点的代码就要用到它。）
 
 <aside name="head">
 
-It's a singly linked list. It's not like we have any other choice than to start
-at the head and go forward from there.
+这是一条单向链表，除了从头开始往后走，咱们好像也没别的选择。
 
 </aside>
 
-There are three reasons we can exit the loop:
+有三种情况会让我们退出循环。
 
-1.  **The local slot we stopped at *is* the slot we're looking for.** We found
-    an existing upvalue capturing the variable, so we reuse that upvalue.
+1.  **停下来时指向的局部变量栈槽，恰好*就是*要找的那一个。** 找到了已经捕获该变量的上值，复用它。
 
-2.  **We ran out of upvalues to search.** When `upvalue` is `NULL`, it means
-    every open upvalue in the list points to locals above the slot we're looking
-    for, or (more likely) the upvalue list is empty. Either way, we didn't find
-    an upvalue for our slot.
+2.  **上值全找完了。** 如果 `upvalue` 是 `NULL`，说明链表中所有开放上值指向的局部变量都在目标栈槽上方，或者更有可能，链表本来就是空的。无论哪种情况，都没找到指向目标栈槽的上值。
 
-3.  **We found an upvalue whose local slot is *below* the one we're looking
-    for.** Since the list is sorted, that means we've gone past the slot we are
-    closing over, and thus there must not be an existing upvalue for it.
+3.  **找到了一个上值，它指向的局部变量栈槽在目标栈槽*下方*。** 链表是有序的，这说明我们已经走过了要捕获的栈槽，所以它一定还没有对应的上值。
 
-In the first case, we're done and we've returned. Otherwise, we create a new
-upvalue for our local slot and insert it into the list at the right location.
+第一种情况已经处理完，函数也返回了。剩下两种情况，都得给我们的局部变量栈槽新建一个上值，把它插到链表里合适的位置上。
 
 ^code insert-upvalue-in-list (1 before, 1 after)
 
-The current incarnation of this function already creates the upvalue, so we only
-need to add code to insert the upvalue into the list. We exited the list
-traversal by either going past the end of the list, or by stopping on the first
-upvalue whose stack slot is below the one we're looking for. In either case,
-that means we need to insert the new upvalue *before* the object pointed at by
-`upvalue` (which may be `NULL` if we hit the end of the list).
+这个函数原本就会创建上值，现在只需补上把它插入链表的代码。遍历链表时，要么走过了链表末尾，要么停在了第一个指向目标栈槽下方的上值上。无论哪种情况，都得把新上值插到 `upvalue` 所指的那个对象*之前*。（要是走到了链表末尾，这个指针就可能是 `NULL`。）
 
-As you may have learned in Data Structures 101, to insert a node into a linked
-list, you set the `next` pointer of the previous node to point to your new one.
-We have been conveniently keeping track of that preceding node as we walked the
-list. We also need to handle the <span name="double">special</span> case where
-we are inserting a new upvalue at the head of the list, in which case the "next"
-pointer is the VM's head pointer.
+数据结构入门课上你大概学过，要往链表里插入一个节点，得让前一个节点的 `next` 指针指向新节点。正好，遍历链表时我们一直记着前一个节点。还得处理一种<span name="double">特殊</span>情况，也就是把新上值插到链表头。这时，扮演“下一个”指针这个角色的，就是虚拟机里的链表头指针。
 
 <aside name="double">
 
-There is a shorter implementation that handles updating either the head pointer
-or the previous upvalue's `next` pointer uniformly by using a pointer to a
-pointer, but that kind of code confuses almost everyone who hasn't reached some
-Zen master level of pointer expertise. I went with the basic `if` statement
-approach.
+用二级指针，能把更新头指针和更新前一个上值的 `next` 指针统一起来，代码还更短。不过，这种代码几乎能把所有还没参透指针奥义的人都绕晕。我还是选了最朴素的 `if` 语句。
 
 </aside>
 
-With this updated function, the VM now ensures that there is only ever a single
-ObjUpvalue for any given local slot. If two closures capture the same variable,
-they will get the same upvalue. We're ready to move those upvalues off the
-stack now.
+有了改好的这个函数，虚拟机就能保证，同一个局部变量栈槽在同一时刻只对应一个开放的 ObjUpvalue。两个闭包要是捕获了同一个变量，拿到的就是同一个上值。这下可以放心把上值指向的变量搬出栈了。
 
-### Closing upvalues at runtime
+### 在运行时关闭上值 <!-- #closing-upvalues-at-runtime -->
 
-The compiler helpfully emits an `OP_CLOSE_UPVALUE` instruction to tell the VM
-exactly when a local variable should be hoisted onto the heap. Executing that
-instruction is the interpreter's responsibility.
+编译器很贴心，专门生成了一条 `OP_CLOSE_UPVALUE` 指令，告诉虚拟机，局部变量究竟该在什么时候搬到堆上。执行这条指令，就是解释器的责任了。
 
 ^code interpret-close-upvalue (1 before, 1 after)
 
-When we reach the instruction, the variable we are hoisting is right on top of
-the stack. We call a helper function, passing the address of that stack slot.
-That function is responsible for closing the upvalue and moving the local from
-the stack to the heap. After that, the VM is free to discard the stack slot,
-which it does by calling `pop()`.
+执行到这条指令时，要搬的变量正好在栈顶。我们调用一个辅助函数，把那个栈槽的地址传进去。由这个函数负责关闭上值，把局部变量从栈上搬到堆上。做完之后，虚拟机就可以放心地调用 `pop()`，把那个栈槽丢掉了。
 
-The fun stuff happens here:
+有意思的地方在这里。
 
 ^code close-upvalues
 
-This function takes a pointer to a stack slot. It closes every open upvalue it
-can find that points to that slot or any slot above it on the stack. Right now,
-we pass a pointer only to the top slot on the stack, so the "or above it" part
-doesn't come into play, but it will soon.
+这个函数接收一个指向栈槽的指针。所有指向该栈槽或它上方任意栈槽的开放上值，统统都要关闭。现在传进来的指针只会指向栈顶，所以“或它上方”这半句暂时还派不上用场，不过马上就会用到了。
 
-To do this, we walk the VM's list of open upvalues, again from top to bottom. If
-an upvalue's location points into the range of slots we're closing, we close the
-upvalue. Otherwise, once we reach an upvalue outside of the range, we know the
-rest will be too, so we stop iterating.
+为此，我们再次按栈槽从高到低的顺序，遍历虚拟机的开放上值链表。如果某个上值的位置指针落在要关闭的栈槽范围内，就关闭这个上值。一旦碰到一个超出范围的上值，就知道余下的也都在范围之外，可以停止遍历了。
 
-The way an upvalue gets closed is pretty <span name="cool">cool</span>. First,
-we copy the variable's value into the `closed` field in the ObjUpvalue. That's
-where closed-over variables live on the heap. The `OP_GET_UPVALUE` and
-`OP_SET_UPVALUE` instructions need to look for the variable there after it's
-been moved. We could add some conditional logic in the interpreter code for
-those instructions to check some flag for whether the upvalue is open or closed.
+关闭一个上值的办法相当<span name="cool">巧妙</span>。先把变量的值复制进 ObjUpvalue 的 `closed` 字段。这就是被捕获的变量在堆上的新家。搬家之后，`OP_GET_UPVALUE` 和 `OP_SET_UPVALUE` 指令得去那里找这个变量了。可以在解释这两条指令的代码里加些条件判断，检查某个标志，看看上值是开放的还是已关闭的。
 
-But there is already a level of indirection in play -- those instructions
-dereference the `location` pointer to get to the variable's value. When the
-variable moves from the stack to the `closed` field, we simply update that
-`location` to the address of the ObjUpvalue's *own* `closed` field.
+不过，这里本来就有一层间接访问。这两条指令都通过 `location` 指针读写变量。变量从栈上搬到 `closed` 字段时，我们只需把 `location` 改成 ObjUpvalue *自己*的 `closed` 字段的地址。
 
 <aside name="cool">
 
-I'm not praising myself here. This is all the Lua dev team's innovation.
+我可不是在自夸。这些妙招全是 Lua 开发团队想出来的。
 
 </aside>
 
-<img src="image/closures/closing.png" alt="Moving a value from the stack to the upvalue's 'closed' field and then pointing the 'value' field to it."/>
+<img src="image/closures/closing.png" alt="把值从栈上移到上值自己的 closed 字段里，再让 location 指针指向这个字段。"/>
 
-We don't need to change how `OP_GET_UPVALUE` and `OP_SET_UPVALUE` are
-interpreted at all. That keeps them simple, which in turn keeps them fast. We do
-need to add the new field to ObjUpvalue, though.
+`OP_GET_UPVALUE` 和 `OP_SET_UPVALUE` 两条指令的解释执行方式，一个字也不用改。指令依旧简单，速度自然也依旧很快。不过，ObjUpvalue 里得添上那个新字段。
 
 ^code closed-field (1 before, 1 after)
 
-And we should zero it out when we create an ObjUpvalue so there's no
-uninitialized memory floating around.
+创建 ObjUpvalue 时，还应该把它初始化为空值，免得留下未经初始化的内存。
 
 ^code init-closed (1 before, 1 after)
 
-Whenever the compiler reaches the end of a block, it discards all local
-variables in that block and emits an `OP_CLOSE_UPVALUE` for each local variable
-that was closed over. The compiler <span name="close">does</span> *not* emit any
-instructions at the end of the outermost block scope that defines a function
-body. That scope contains the function's parameters and any locals declared
-immediately inside the function. Those need to get closed too.
+每当编译到一个块的末尾，编译器就丢弃块里的所有局部变量，每碰到一个被捕获的局部变量，就生成一条 `OP_CLOSE_UPVALUE` 指令。不过，对于构成函数体的最外层块作用域，<span name="close">编译器</span>在它的末尾*不会*生成任何清理栈槽的指令。这个作用域里有函数的形参，还有直接声明在函数体里的局部变量。指向它们的上值也得关闭。
 
 <aside name="close">
 
-There's nothing *preventing* us from closing the outermost function scope in the
-compiler and emitting `OP_POP` and `OP_CLOSE_UPVALUE` instructions. Doing so is
-just unnecessary because the runtime discards all of the stack slots used by the
-function implicitly when it pops the call frame.
+倒也没有什么*不许*我们在编译器里关闭函数最外层的作用域，生成 `OP_POP` 和 `OP_CLOSE_UPVALUE` 指令。只是没必要，因为运行时弹出调用帧的时候，本来就会把函数用过的所有栈槽一并丢弃。
 
 </aside>
 
-This is the reason `closeUpvalues()` accepts a pointer to a stack slot. When a
-function returns, we call that same helper and pass in the first stack slot
-owned by the function.
+这就是 `closeUpvalues()` 为什么接收一个指向栈槽的指针。函数返回时，我们调用同一个辅助函数，把这个函数占用的第一个栈槽的地址传进去。
 
 ^code return-close-upvalues (1 before, 1 after)
 
-By passing the first slot in the function's stack window, we close every
-remaining open upvalue owned by the returning function. And with that, we now
-have a fully functioning closure implementation. Closed-over variables live as
-long as they are needed by the functions that capture them.
+传入函数栈窗口里的第一个栈槽，就能关闭所有仍指向这次调用所用栈槽的开放上值。至此，闭包的实现终于完整了。只要捕获变量的函数还需要它们，这些变量就能一直活下去。
 
-This was a lot of work! In jlox, closures fell out naturally from our
-environment representation. In clox, we had to add a lot of code -- new bytecode
-instructions, more data structures in the compiler, and new runtime objects. The
-VM very much treats variables in closures as different from other variables.
+这一趟可真不轻松！在 jlox 里，闭包几乎是从环境的表示方式里自然而然长出来的。到了 clox，我们却得写一大堆代码。要有新的字节码指令，编译器里得多几种数据结构，运行时也得有新的对象。虚拟机对闭包里的变量和其他变量，待遇着实大不相同。
 
-There is a rationale for that. In terms of implementation complexity, jlox gave
-us closures "for free". But in terms of *performance*, jlox's closures are
-anything but. By allocating *all* environments on the heap, jlox pays a
-significant performance price for *all* local variables, even the majority which
-are never captured by closures.
+这样做是有缘由的。就实现的复杂度而言，jlox 的闭包算是“白送”的。可要说到*性能*，它们的代价一点儿也不小。由于*所有*环境都分配在堆上，jlox 给*每一个*局部变量都付出了相当大的性能代价，哪怕其中绝大多数从来不会被闭包捕获。
 
-With clox, we have a more complex system, but that allows us to tailor the
-implementation to fit the two use patterns we observe for local variables. For
-most variables which do have stack semantics, we allocate them entirely on the
-stack which is simple and fast. Then, for the few local variables where that
-doesn't work, we have a second slower path we can opt in to as needed.
+clox 的机制更复杂，却也能针对局部变量的两种实际用法，分别采取合适的实现策略。大多数变量都遵循栈的规则，就让它们从头到尾待在栈上，简单又快。剩下为数不多的那些变量，实在没法这么做时，才走另一条稍慢的路。
 
-Fortunately, users don't perceive the complexity. From their perspective, local
-variables in Lox are simple and uniform. The *language itself* is as simple as
-jlox's implementation. But under the hood, clox is watching what the user does
-and optimizing for their specific uses. As your language implementations grow in
-sophistication, you'll find yourself doing this more. A large fraction of
-"optimization" is about adding special case code that detects certain uses and
-provides a custom-built, faster path for code that fits that pattern.
+好在，用户感觉不到这背后的复杂性。在他们眼里，Lox 的局部变量简单又统一。*语言本身*就像 jlox 的实现一样简单。可在底下，clox 会留意用户怎样使用变量，针对具体用法做优化。随着你写的语言实现越来越成熟，这样的事也会越做越多。“优化”工作有很大一部分，就是给特定情形加上专门的处理代码，识别出某种用法，再让符合条件的代码走一条量身打造的快路。
 
-We have lexical scoping fully working in clox now, which is a major milestone.
-And, now that we have functions and variables with complex lifetimes, we also
-have a *lot* of objects floating around in clox's heap, with a web of pointers
-stringing them together. The [next step][] is figuring out how to manage that
-memory so that we can free some of those objects when they're no longer needed.
+现在 clox 已经完整支持了词法作用域，这是一个重要的里程碑。而且，有了函数和生命周期复杂的变量，clox 的堆里也多出了*一大堆*对象，指针在它们之间织成了一张网。[下一步][next step]，就得琢磨怎么管理这些内存，好在某些对象不再需要时把它们释放掉。
 
 [next step]: garbage-collection.html
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Wrapping every ObjFunction in an ObjClosure introduces a level of
-    indirection that has a performance cost. That cost isn't necessary for
-    functions that do not close over any variables, but it does let the runtime
-    treat all calls uniformly.
+1.  给每个 ObjFunction 都包一层 ObjClosure，多了一次间接访问，是要付出性能代价的。对于不捕获任何变量的函数，这笔开销原本可以省掉。不过，这样一来，运行时就能统一处理所有函数调用。
 
-    Change clox to only wrap functions in ObjClosures that need upvalues. How
-    does the code complexity and performance compare to always wrapping
-    functions? Take care to benchmark programs that do and do not use closures.
-    How should you weight the importance of each benchmark? If one gets slower
-    and one faster, how do you decide what trade-off to make to choose an
-    implementation strategy?
+    修改 clox，只给需要上值的函数包上 ObjClosure。跟一律包装的做法相比，代码复杂度和性能各有什么变化？做基准测试时，记得用到闭包和用不到闭包的程序都要测。应该给各项测试结果多大的权重？如果一项变慢了，另一项却变快了，你打算怎样权衡，决定采用哪种实现策略？
 
-2.  Read the design note below. I'll wait. Now, how do you think Lox *should*
-    behave? Change the implementation to create a new variable for each loop
-    iteration.
+2.  先读读下面的设计笔记。我等你。读完了吧？你觉得 Lox *应该*怎么做？修改实现，让循环的每轮迭代都创建一个新变量。
 
-3.  A [famous koan][koan] teaches us that "objects are a poor man's closure"
-    (and vice versa). Our VM doesn't support objects yet, but now that we have
-    closures we can approximate them. Using closures, write a Lox program that
-    models two-dimensional vector "objects". It should:
+3.  一则[有名的公案][koan]告诉我们，“对象是穷人的闭包”，反过来也一样。虚拟机还不支持用户定义的对象，不过有了闭包，已经能模仿个八九不离十了。请用闭包写个 Lox 程序，模拟二维向量“对象”。程序要具备以下功能。
 
-    *   Define a "constructor" function to create a new vector with the given
-        *x* and *y* coordinates.
+    *   定义一个“构造函数”，用给定的 *x* 和 *y* 坐标创建一个新向量。
 
-    *   Provide "methods" to access the *x* and *y* coordinates of values
-        returned from that constructor.
+    *   为构造函数返回的值提供读取 *x* 和 *y* 坐标的“方法”。
 
-    *   Define an addition "method" that adds two vectors and produces a third.
+    *   定义一个加法“方法”，把两个向量相加，得到第三个向量。
 
 
 [koan]: http://wiki.c2.com/?ClosuresAndObjectsAreEquivalent
@@ -1501,12 +951,9 @@ memory so that we can free some of those objects when they're no longer needed.
 
 <div class="design-note">
 
-## Design Note: Closing Over the Loop Variable
+## 设计笔记：闭包捕获循环变量时
 
-Closures capture variables. When two closures capture the same variable, they
-share a reference to the same underlying storage location. This fact is visible
-when new values are assigned to the variable. Obviously, if two closures capture
-*different* variables, there is no sharing.
+闭包捕获的是变量。当两个闭包捕获了同一个变量，它们就指向同一处存储位置。一旦给这个变量赋新值，就能看出这种共享。显然，要是两个闭包捕获了*不同*的变量，也就谈不上共享了。
 
 ```lox
 var globalOne;
@@ -1535,8 +982,7 @@ globalOne();
 globalTwo();
 ```
 
-This prints "one" then "two". In this example, it's pretty clear that the two
-`a` variables are different. But it's not always so obvious. Consider:
+这段程序先打印“one”，再打印“two”。这个例子里，两个 `a` 显然是不同的变量。不过，情况并不总是这么一目了然。再看这个例子。
 
 ```lox
 var globalOne;
@@ -1560,17 +1006,11 @@ globalOne();
 globalTwo();
 ```
 
-The code is convoluted because Lox has no collection types. The important part
-is that the `main()` function does two iterations of a `for` loop. Each time
-through the loop, it creates a closure that captures the loop variable. It
-stores the first closure in `globalOne` and the second in `globalTwo`.
+代码写得有点儿绕，因为 Lox 没有集合类型。关键在于，`main()` 函数里的 `for` 循环一共跑了两轮。每一轮都创建一个捕获循环变量的闭包。第一个闭包存进 `globalOne`，第二个存进 `globalTwo`。
 
-There are definitely two different closures. Do they close over two different
-variables? Is there only one `a` for the entire duration of the loop, or does
-each iteration get its own distinct `a` variable?
+闭包肯定是两个不同的闭包。可它们捕获的也是两个不同的变量吗？是整个循环从头到尾只有一个 `a`，还是每轮迭代各有一个独立的 `a` 变量？
 
-The script here is strange and contrived, but this does show up in real code
-in languages that aren't as minimal as clox. Here's a JavaScript example:
+这个脚本看着古怪，明显是为举例硬凑出来的。可在那些功能比 Lox 丰富的语言里，实际代码中还真会碰上这种情况。来看一个 JavaScript 例子。
 
 ```js
 var closures = [];
@@ -1582,23 +1022,15 @@ closures[0]();
 closures[1]();
 ```
 
-Does this print "1" then "2", or does it print <span name="three">"3"</span>
-twice? You may be surprised to hear that it prints "3" twice. In this JavaScript
-program, there is only a single `i` variable whose lifetime includes all
-iterations of the loop, including the final exit.
+它会先打印“1”再打印“2”，还是连打两次<span name="three">“3”</span>？答案可能出乎你的意料，打印的是两个“3”。这段 JavaScript 程序从头到尾只有一个 `i` 变量，它的生命周期涵盖了循环的每一轮迭代，直到最后退出循环。
 
 <aside name="three">
 
-You're wondering how *three* enters the picture? After the second iteration,
-`i++` is executed, which increments `i` to three. That's what causes `i <= 2` to
-evaluate to false and end the loop. If `i` never reached three, the loop would
-run forever.
+你是不是在纳闷，*三*又是从哪儿冒出来的？第二轮迭代结束后会执行 `i++`，把 `i` 增加到三。正是这一步使 `i <= 2` 的结果为假，循环才得以结束。要是 `i` 永远到不了三，循环就会一直跑下去。
 
 </aside>
 
-If you're familiar with JavaScript, you probably know that variables declared
-using `var` are implicitly *hoisted* to the surrounding function or top-level
-scope. It's as if you really wrote this:
+熟悉 JavaScript 的话，你大概知道，用 `var` 声明的变量，其声明会被隐式*提升*到所在函数或顶层作用域。相当于你实际写的是下面这段代码。
 
 ```js
 var closures = [];
@@ -1611,8 +1043,7 @@ closures[0]();
 closures[1]();
 ```
 
-At that point, it's clearer that there is only a single `i`. Now consider if
-you change the program to use the newer `let` keyword:
+这样一看，`i` 只有一个就很明显了。现在，试试把程序改用后来引入的 `let` 关键字。
 
 ```js
 var closures = [];
@@ -1624,12 +1055,9 @@ closures[0]();
 closures[1]();
 ```
 
-Does this new program behave the same? Nope. In this case, it prints "1" then
-"2". Each closure gets its own `i`. That's sort of strange when you think about
-it. The increment clause is `i++`. That looks very much like it is assigning to
-and mutating an existing variable, not creating a new one.
+新程序的行为还一样吗？不一样。这回先打印“1”，再打印“2”。每个闭包都有自己的 `i`。细想起来还真有点儿奇怪。递增子句写的是 `i++`，怎么看都像是在给已有的变量赋值、修改它，哪里像是在创建新变量呢？
 
-Let's try some other languages. Here's Python:
+再试试别的语言。先看 Python。
 
 ```python
 closures = []
@@ -1640,14 +1068,9 @@ closures[0]()
 closures[1]()
 ```
 
-Python doesn't really have block scope. Variables are implicitly declared and
-are automatically scoped to the surrounding function. Kind of like hoisting in
-JS, now that I think about it. So both closures capture the same variable.
-Unlike C, though, we don't exit the loop by incrementing `i` *past* the last
-value, so this prints "2" twice.
+Python 的普通循环没有自己的块作用域。要是把这段代码写在函数里，循环变量就属于那个函数的作用域。在这个例子里，它属于模块作用域。看起来倒有点儿像 JavaScript 的声明提升。这里的两个匿名函数调用时查找的是同一个 `i`。不过，跟前面 C 风格的循环不同，Python 无须等到 `i` 的值*超过*最后一个数才退出循环。所以，它打印了两次“2”。
 
-What about Ruby? Ruby has two typical ways to iterate numerically. Here's the
-classic imperative style:
+Ruby 呢？在 Ruby 里，按数值迭代有两种常见写法。下面是传统的命令式写法。
 
 ```ruby
 closures = []
@@ -1659,8 +1082,7 @@ closures[0].call
 closures[1].call
 ```
 
-This, like Python, prints "2" twice. But the more idiomatic Ruby style is using
-a higher-order `each()` method on range objects:
+跟 Python 一样，打印两次“2”。不过，更地道的 Ruby 写法，是调用范围对象上的高阶方法 `each()`。
 
 ```ruby
 closures = []
@@ -1672,39 +1094,16 @@ closures[0].call
 closures[1].call
 ```
 
-If you're not familiar with Ruby, the `do |i| ... end` part is basically a
-closure that gets created and passed to the `each()` method. The `|i|` is the
-parameter signature for the closure. The `each()` method invokes that closure
-twice, passing in 1 for `i` the first time and 2 the second time.
+如果你不熟悉 Ruby，可以把 `do |i| ... end` 这部分理解成创建一个闭包，传给 `each()` 方法。其中的 `|i|` 列出了闭包的形参。`each()` 方法会调用这个闭包两次，第一次给 `i` 传入 1，第二次传入 2。
 
-In this case, the "loop variable" is really a function parameter. And, since
-each iteration of the loop is a separate invocation of the function, those are
-definitely separate variables for each call. So this prints "1" then "2".
+这时，所谓的“循环变量”其实是个函数形参。每轮迭代都单独调用一次函数，所以每次调用里的形参当然都是不同的变量。于是，这段代码先打印“1”，再打印“2”。
 
-If a language has a higher-level iterator-based looping structure like `foreach`
-in C#, Java's "enhanced for", `for-of` in JavaScript, `for-in` in Dart, etc.,
-then I think it's natural to the reader to have each iteration create a new
-variable. The code *looks* like a new variable because the loop header looks
-like a variable declaration. And there's no increment expression that looks like
-it's mutating that variable to advance to the next step.
+如果语言提供了更高层的、基于迭代器的循环结构，比如 C# 的 `foreach`、Java 的增强型 for、JavaScript 的 `for-of`、Dart 的 `for-in` 等，我觉得对读代码的人来说，每轮迭代创建一个新变量很自然。光从代码上*看*，就像是个新变量，因为循环头看上去就是一条变量声明。也没有一个看起来像是在修改这个变量、好让循环进入下一轮的递增表达式。
 
-If you dig around StackOverflow and other places, you find evidence that this is
-what users expect, because they are very surprised when they *don't* get it. In
-particular, C# originally did *not* create a new loop variable for each
-iteration of a `foreach` loop. This was such a frequent source of user confusion
-that they took the very rare step of shipping a breaking change to the language.
-In C# 5, each iteration creates a fresh variable.
+去 Stack Overflow 之类的地方翻翻，就能找到证据，用户的确是这么期待的。因为一旦情况*不*是这样，他们就会大吃一惊。比如，最初的 C# *不会*在 `foreach` 循环的每轮迭代里创建新变量。为此犯迷糊的人实在太多了，语言设计者罕见地决定做一项不向后兼容的改动。从 C# 5 开始，每轮迭代都会创建一个全新的变量。
 
-Old C-style `for` loops are harder. The increment clause really does look like
-mutation. That implies there is a single variable that's getting updated each
-step. But it's almost never *useful* for each iteration to share a loop
-variable. The only time you can even detect this is when closures capture it.
-And it's rarely helpful to have a closure that references a variable whose value
-is whatever value caused you to exit the loop.
+老式的 C 风格 `for` 循环就难办多了。递增子句看起来确实是在修改变量。这就暗示，始终只有一个变量，每一步都更新它。可是让各轮迭代共享一个循环变量，几乎从来都*派不上用场*。只有闭包捕获了它，你才看得出这个区别。而让闭包引用一个变量，最后读出来的却是恰好导致循环退出的那个值，很少有什么实际用处。
 
-The pragmatically useful answer is probably to do what JavaScript does with
-`let` in `for` loops. Make it look like mutation but actually create a new
-variable each time, because that's what users want. It is kind of weird when you
-think about it, though.
+从实用的角度看，答案或许就是学 JavaScript 在 `for` 循环里处理 `let` 的办法。看着像修改变量，实际上每次都创建一个新变量。毕竟用户想要的就是这个。不过，细想起来，还是有点儿怪。
 
 </div>

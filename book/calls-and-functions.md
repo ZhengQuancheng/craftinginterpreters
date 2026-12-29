@@ -1,199 +1,128 @@
-> Any problem in computer science can be solved with another level of
-> indirection. Except for the problem of too many layers of indirection.
+> 计算机科学里的任何问题，都可以靠多加一个中间层来解决。只有一个例外，就是中间层太多。
 >
-> <cite>David Wheeler</cite>
+> <cite>戴维·惠勒</cite>
 
-This chapter is a beast. I try to break features into bite-sized pieces, but
-sometimes you gotta swallow the whole <span name="eat">meal</span>. Our next
-task is functions. We could start with only function declarations, but that's
-not very useful when you can't call them. We could do calls, but there's nothing
-to call. And all of the runtime support needed in the VM to support both of
-those isn't very rewarding if it isn't hooked up to anything you can see. So
-we're going to do it all. It's a lot, but we'll feel good when we're done.
+这一章的分量可不轻。我总想把语言特性切成一口就能吃下的小块，可有时你就得一口气吞下<span name="eat">一整桌菜</span>。下一个任务是函数。可以先只做函数声明，可光能声明不能调用，没什么用处。也可以先做调用，可又没东西可调。还可以先给虚拟机写好支持这两项功能的运行时代码，可没接上任何看得见的功能，写起来也没什么成就感。所以，咱们索性全做了吧。活儿是不少，干完一定痛快。
 
 <aside name="eat">
 
-Eating -- consumption -- is a weird metaphor for a creative act. But most of the
-biological processes that produce "output" are a little less, ahem, decorous.
+拿吃东西这种“消耗”的行为来比喻创作，说来也怪。不过，人体能产生“输出”的那些生理活动，多半就不那么……咳，文雅了。
 
 </aside>
 
-## Function Objects
+## 函数对象 <!-- #function-objects -->
 
-The most interesting structural change in the VM is around the stack. We already
-*have* a stack for local variables and temporaries, so we're partway there. But
-we have no notion of a *call* stack. Before we can make much progress, we'll
-have to fix that. But first, let's write some code. I always feel better once I
-start moving. We can't do much without having some kind of representation for
-functions, so we'll start there. From the VM's perspective, what is a function?
+虚拟机在结构上最有意思的变化，得数栈了。我们已经*有*了一个栈，用来存放局部变量和临时值，路算是走了一半。可我们还没有*调用*栈这个概念。要往下走，迟早得补上这一块。不过，先写点儿代码吧。只要一动手，我心里就踏实多了。没有表示函数的办法，别的事也干不了多少，就从这儿开始。在虚拟机眼里，函数到底是什么？
 
-A function has a body that can be executed, so that means some bytecode. We
-could compile the entire program and all of its function declarations into one
-big monolithic Chunk. Each function would have a pointer to the first
-instruction of its code inside the Chunk.
+函数有个可以执行的函数体，也就是一段字节码。我们可以把整个程序，连同里面的所有函数声明，一股脑儿编译到一个巨大的 Chunk 里。每个函数都用一个指针指向这个 Chunk 里属于自己的第一条指令。
 
-This is roughly how compilation to native code works where you end up with one
-solid blob of machine code. But for our bytecode VM, we can do something a
-little higher level. I think a cleaner model is to give each function its own
-Chunk. We'll want some other metadata too, so let's go ahead and stuff it all in
-a struct now.
+编译成本机代码大致就是这么回事，最后得到一整块机器码。不过，我们写的是字节码虚拟机，可以把抽象层次再提高一点儿。在我看来，让每个函数各有一个 Chunk，模型会更清爽。我们还需要一些元数据，干脆把这些东西都放进一个结构体里。
 
 ^code obj-function (2 before, 2 after)
 
-Functions are first class in Lox, so they need to be actual Lox objects. Thus
-ObjFunction has the same Obj header that all object types share. The `arity`
-field stores the number of parameters the function expects. Then, in addition to
-the chunk, we store the function's <span name="name">name</span>. That will be
-handy for reporting readable runtime errors.
+函数在 Lox 里是一等公民，得是货真价实的 Lox 对象。所以，ObjFunction 也有各种对象类型共用的 Obj 头部。`arity` 字段记录函数期望接收的实参个数，也就是函数的元数。除了字节码块，还要存下函数的<span name="name">名字</span>。要是运行时出了错，有了它，报错信息就好懂多了。
 
 <aside name="name">
 
-Humans don't seem to find numeric bytecode offsets particularly illuminating in
-crash dumps.
+看崩溃转储时，人类似乎很难从一串表示字节码偏移量的数字里得到多少启发。
 
 </aside>
 
-This is the first time the "object" module has needed to reference Chunk, so we
-get an include.
+这是 object 模块头一次需要用到 Chunk，所以要包含相应的头文件。
 
 ^code object-include-chunk (1 before, 1 after)
 
-Like we did with strings, we define some accessories to make Lox functions
-easier to work with in C. Sort of a poor man's object orientation. First, we'll
-declare a C function to create a new Lox function.
+跟处理字符串时一样，我们再配些辅助工具，方便在 C 里操作 Lox 函数。算是个简易版的面向对象吧。先声明一个用来创建 Lox 函数的 C 函数。
 
 ^code new-function-h (3 before, 1 after)
 
-The implementation is over here:
+实现在这里。
 
 ^code new-function
 
-We use our friend `ALLOCATE_OBJ()` to allocate memory and initialize the
-object's header so that the VM knows what type of object it is. Instead of
-passing in arguments to initialize the function like we did with ObjString, we
-set the function up in a sort of blank state -- zero arity, no name, and no
-code. That will get filled in later after the function is created.
+请出老朋友 `ALLOCATE_OBJ()`，分配内存，初始化对象头，让虚拟机知道对象是什么类型。创建 ObjString 时，我们传入实参来初始化对象。这里先给函数一个近乎空白的初始状态，元数为零，没有名字，也没有代码。等函数创建好了，再把这些信息填进去。
 
-Since we have a new kind of object, we need a new object type in the enum.
+既然有了新种类的对象，就得在枚举里添一种新的对象类型。
 
 ^code obj-type-function (1 before, 2 after)
 
-When we're done with a function object, we must return the bits it borrowed back
-to the operating system.
+用完函数对象，得把它借来的那些比特还给操作系统。
 
 ^code free-function (1 before, 1 after)
 
-This switch case is <span name="free-name">responsible</span> for freeing the
-ObjFunction itself as well as any other memory it owns. Functions own their
-chunk, so we call Chunk's destructor-like function.
+switch 里的这个分支<span name="free-name">负责</span>释放 ObjFunction 本身，以及归它所有的其他内存。函数有自己的字节码块，所以还要调用 Chunk 的“析构函数”。
 
 <aside name="free-name">
 
-We don't need to explicitly free the function's name because it's an ObjString.
-That means we can let the garbage collector manage its lifetime for us. Or, at
-least, we'll be able to once we [implement a garbage collector][gc].
+函数名是个 ObjString，不必显式释放。可以把它的生命周期交给垃圾回收器管理。好吧，起码等我们[实现了垃圾回收器][gc]之后就可以了。
 
 [gc]: garbage-collection.html
 
 </aside>
 
-Lox lets you print any object, and functions are first-class objects, so we
-need to handle them too.
+Lox 允许打印任何对象，函数又是一等对象，自然也得照顾到它。
 
 ^code print-function (1 before, 1 after)
 
-This calls out to:
+这里调用了下面这个函数。
 
 ^code print-function-helper
 
-Since a function knows its name, it may as well say it.
+函数既然知道自己叫什么，索性就让它报上名来。
 
-Finally, we have a couple of macros for converting values to functions. First,
-make sure your value actually *is* a function.
+最后，再添两个宏，方便检查一个值的类型，取出指向函数对象的指针。先确认手头这个值*确实是*个函数。
 
 ^code is-function (2 before, 1 after)
 
-Assuming that evaluates to true, you can then safely cast the Value to an
-ObjFunction pointer using this:
+如果结果为真，就可以放心地用下面这个宏把 Value 转换成 ObjFunction 指针。
 
 ^code as-function (2 before, 1 after)
 
-With that, our object model knows how to represent functions. I'm feeling warmed
-up now. You ready for something a little harder?
+这样一来，对象模型就知道怎么表示函数了。我的身子已经活动开了。准备好来点儿更难的了吗？
 
-## Compiling to Function Objects
+## 把代码编译成函数对象 <!-- #compiling-to-function-objects -->
 
-Right now, our compiler assumes it is always compiling to one single chunk. With
-each function's code living in separate chunks, that gets more complex. When the
-compiler reaches a function declaration, it needs to emit code into the
-function's chunk when compiling its body. At the end of the function body, the
-compiler needs to return to the previous chunk it was working with.
+到目前为止，编译器一直假定自己只会往同一个字节码块里写代码。现在每个函数的代码都放在各自的字节码块里，情况就复杂了。遇到函数声明，编译器要切换到这个函数的字节码块里，为函数体生成代码。到了函数体末尾，还得回到先前正在写的那个字节码块。
 
-That's fine for code inside function bodies, but what about code that isn't? The
-"top level" of a Lox program is also imperative code and we need a chunk to
-compile that into. We can simplify the compiler and VM by placing that top-level
-code inside an automatically defined function too. That way, the compiler is
-always within some kind of function body, and the VM always runs code by
-invoking a function. It's as if the entire program is <span
-name="wrap">wrapped</span> inside an implicit `main()` function.
+函数体里的代码好办了，那函数体之外的代码呢？Lox 程序的“顶层”也有要逐条执行的命令式代码，同样得有个字节码块来装它。为了简化编译器和虚拟机，可以让编译器自动定义一个函数，把顶层代码也放进去。这样，编译器始终在编译某个函数体，虚拟机也始终通过调用函数来运行代码。就好像整个程序都<span name="wrap">包在</span>一个隐含的 `main()` 函数里。
 
 <aside name="wrap">
 
-One semantic corner where that analogy breaks down is global variables. They
-have special scoping rules different from local variables, so in that way, the
-top level of a script isn't like a function body.
+说到全局变量，这个类比就有点儿不灵了。全局变量有一套不同于局部变量的特殊作用域规则。从这一点看，脚本顶层和函数体还是有区别的。
 
 </aside>
 
-Before we get to user-defined functions, then, let's do the reorganization to
-support that implicit top-level function. It starts with the Compiler struct.
-Instead of pointing directly to a Chunk that the compiler writes to, it instead
-has a reference to the function object being built.
+那么，在着手实现用户定义的函数之前，先整理一下代码，支持这个隐含的顶层函数。从 Compiler 结构体开始。原来编译器直接指向要写入的 Chunk，现在改为持有一个指针，指向正在构建的函数对象。
 
 ^code function-fields (1 before, 1 after)
 
-We also have a little FunctionType enum. This lets the compiler tell when it's
-compiling top-level code versus the body of a function. Most of the compiler
-doesn't care about this -- that's why it's a useful abstraction -- but in one or
-two places the distinction is meaningful. We'll get to one later.
+另外还有个小小的 FunctionType 枚举，让编译器能区分自己是在编译顶层代码，还是在编译函数体。编译器里绝大部分代码都不在乎这点区别，这也正是这层抽象的价值所在。可有那么一两处，这个区别还是有意义的。稍后就会遇到一处。
 
 ^code function-type-enum
 
-Every place in the compiler that was writing to the Chunk now needs to go
-through that `function` pointer. Fortunately, many <span
-name="current">chapters</span> ago, we encapsulated access to the chunk in the
-`currentChunk()` function. We only need to fix that and the rest of the compiler
-is happy.
+编译器里原先所有往 Chunk 写东西的地方，现在都得通过这个 `function` 指针来访问它。好在，早在许多<span name="current">章</span>之前，我们就把访问字节码块的操作封装在 `currentChunk()` 函数里了。只要改好这一个函数，编译器的其他部分就都能照常工作。
 
 <aside name="current">
 
-It's almost like I had a crystal ball that could see into the future and knew
-we'd need to change the code later. But, really, it's because I wrote all the
-code for the book before any of the text.
+简直像是我有个预知未来的水晶球，早就知道以后得改这里。其实呢，是因为这本书正文一个字还没写的时候，我就已经把所有代码都写完了。
 
 </aside>
 
 ^code current-chunk (1 before, 2 after)
 
-The current chunk is always the chunk owned by the function we're in the middle
-of compiling. Next, we need to actually create that function. Previously, the VM
-passed a Chunk to the compiler which filled it with code. Instead, the compiler
-will create and return a function that contains the compiled top-level code --
-which is all we support right now -- of the user's program.
+当前的字节码块，永远属于正在编译的那个函数。下一步，得真的把这个函数创建出来。以前，虚拟机把一个 Chunk 传给编译器，由编译器往里填代码。现在改由编译器创建并返回一个函数，里面装着从用户程序的顶层代码编译出来的字节码。眼下，我们也还只支持顶层代码。
 
-### Creating functions at compile time
+### 在编译时创建函数 <!-- #creating-functions-at-compile-time -->
 
-We start threading this through in `compile()`, which is the main entry point
-into the compiler.
+从编译器的主入口 `compile()` 开始，把这套改动串起来。
 
 ^code call-init-compiler (1 before, 2 after)
 
-There are a bunch of changes in how the compiler is initialized. First, we
-initialize the new Compiler fields.
+编译器的初始化过程有不少变化。先初始化 Compiler 的新字段。
 
 ^code init-compiler (1 after)
 
-Then we allocate a new function object to compile into.
+然后分配一个新函数对象，用来存放编译结果。
 
 ^code init-function (1 before, 1 after)
 
@@ -201,152 +130,97 @@ Then we allocate a new function object to compile into.
 
 <aside name="null">
 
-I know, it looks dumb to null the `function` field only to immediately assign it
-a value a few lines later. More garbage collection-related paranoia.
+我知道，先把 `function` 字段设为空指针，隔不了几行又给它赋值，看起来挺傻的。还是因为我对垃圾回收有点儿过分谨慎。
 
 </aside>
 
-Creating an ObjFunction in the compiler might seem a little strange. A function
-object is the *runtime* representation of a function, but here we are creating
-it at compile time. The way to think of it is that a function is similar to a
-string or number literal. It forms a bridge between the compile time and runtime
-worlds. When we get to function *declarations*, those really *are* literals
--- they are a notation that produces values of a built-in type. So the <span
-name="closure">compiler</span> creates function objects during compilation.
-Then, at runtime, they are simply invoked.
+在编译器里创建 ObjFunction，听着可能有点儿奇怪。函数对象是函数在*运行时*的表示，我们却在编译时就把它创建出来了。不妨把函数想成跟字符串字面量、数字字面量差不多的东西。它们在编译时和运行时两个世界之间架起了一座桥。仔细想想，函数*声明*还*真有点儿像*字面量。两者都有一套专门的语法，用来产生某种内置类型的值。所以，<span name="closure">编译器</span>在编译时创建函数对象。到了运行时，直接调用就好。
 
 <aside name="closure">
 
-We can create functions at compile time because they contain only data available
-at compile time. The function's code, name, and arity are all fixed. When we add
-closures in the [next chapter][closures], which capture variables at runtime,
-the story gets more complex.
+能在编译时创建函数，是因为它所包含的数据，编译时就能全部拿到。函数的代码、名字和元数都是固定的。到了[下一章][closures]，我们要引入能在运行时捕获变量的闭包，情况就复杂了。
 
 [closures]: closures.html
 
 </aside>
 
-Here is another strange piece of code:
+下面又是一段有点儿奇怪的代码。
 
 ^code init-function-slot (1 before, 1 after)
 
-Remember that the compiler's `locals` array keeps track of which stack slots are
-associated with which local variables or temporaries. From now on, the compiler
-implicitly claims stack slot zero for the VM's own internal use. We give it an
-empty name so that the user can't write an identifier that refers to it. I'll
-explain what this is about when it becomes useful.
+还记得吗？编译器的 `locals` 数组记录各个局部变量对应的栈槽，帮助我们掌握栈上局部变量和临时值的布局。从现在起，编译器会悄悄把零号栈槽预留给虚拟机内部使用。给它起个空名字，用户就写不出能引用它的标识符了。等这个栈槽派上用场，再来解释它是做什么的。
 
-That's the initialization side. We also need a couple of changes on the other
-end when we finish compiling some code.
+初始化这头就算改好了。在另一头，一段代码编译完毕时，也有几处要改。
 
 ^code end-compiler (1 after)
 
-Previously, when `interpret()` called into the compiler, it passed in a Chunk to
-be written to. Now that the compiler creates the function object itself, we
-return that function. We grab it from the current compiler here:
+以前，`interpret()` 调用编译器时，会传进一个 Chunk 供它写入。现在，函数对象由编译器自己创建，我们得把它返回去。在这里从当前编译器取出这个对象。
 
 ^code end-function (1 before, 1 after)
 
-And then return it to `compile()` like so:
+然后这样把它返回给 `compile()`。
 
 ^code return-function (1 before, 1 after)
 
-Now is a good time to make another tweak in this function. Earlier, we added
-some diagnostic code to have the VM dump the disassembled bytecode so we could
-debug the compiler. We should fix that to keep working now that the generated
-chunk is wrapped in a function.
+趁现在，再给这个函数做个小调整。先前我们加了一点儿诊断代码，让虚拟机把反汇编后的字节码打印出来，方便调试编译器。如今，生成的字节码块被包在函数里了，得改一改，好让那段诊断代码继续工作。
 
 ^code disassemble-end (2 before, 2 after)
 
-Notice the check in here to see if the function's name is `NULL`? User-defined
-functions have names, but the implicit function we create for the top-level code
-does not, and we need to handle that gracefully even in our own diagnostic code.
-Speaking of which:
+看到这里在检查函数名是不是 `NULL` 了吗？用户定义的函数都有名字，可我们为顶层代码创建的隐含函数没有名字。哪怕在自用的诊断代码里，也得妥善处理这种情况。说到这儿，还有一处。
 
 ^code print-script (1 before, 1 after)
 
-There's no way for a *user* to get a reference to the top-level function and try
-to print it, but our `DEBUG_TRACE_EXECUTION` <span
-name="debug">diagnostic</span> code that prints the entire stack can and does.
+*用户*没办法取得顶层函数的引用，自然也不会尝试打印它。但用来打印整个栈的 `DEBUG_TRACE_EXECUTION` <span name="debug">诊断</span>代码却做得到，而且确实会这么做。
 
 <aside name="debug">
 
-It is no fun if the diagnostic code we use to find bugs itself causes the VM to
-segfault!
+用来找 bug 的诊断代码自己倒先触发了段错误，把虚拟机弄崩了，那可一点儿都不好玩！
 
 </aside>
 
-Bumping up a level to `compile()`, we adjust its signature.
+往上走一层，来到 `compile()`，改一下函数签名。
 
 ^code compile-h (2 before, 2 after)
 
-Instead of taking a chunk, now it returns a function. Over in the
-implementation:
+原先它接收一个字节码块，现在改为返回一个函数。实现那边也要跟着改。
 
 ^code compile-signature (1 after)
 
-Finally we get to some actual code. We change the very end of the function to
-this:
+总算轮到实打实的代码了。把函数收尾的几行改成这样。
 
 ^code call-end-compiler (4 before, 1 after)
 
-We get the function object from the compiler. If there were no compile errors,
-we return it. Otherwise, we signal an error by returning `NULL`. This way, the
-VM doesn't try to execute a function that may contain invalid bytecode.
+从编译器拿到函数对象。如果没有发生编译错误，就返回这个对象。否则，返回 `NULL` 表示出错。这样，虚拟机就不会试图去执行一个可能含有无效字节码的函数。
 
-Eventually, we will update `interpret()` to handle the new declaration of
-`compile()`, but first we have some other changes to make.
+回头还得改 `interpret()`，让它适应 `compile()` 的新声明。不过在那之前，还有别的地方要改。
 
-## Call Frames
+## 调用帧 <!-- #call-frames -->
 
-It's time for a big conceptual leap. Before we can implement function
-declarations and calls, we need to get the VM ready to handle them. There are
-two main problems we need to worry about:
+接下来，思路得来个大跨越。要实现函数声明和调用，得先让虚拟机做好准备。主要有两个问题需要考虑。
 
-### Allocating local variables
+### 为局部变量分配空间 <!-- #allocating-local-variables -->
 
-The compiler allocates stack slots for local variables. How should that work
-when the set of local variables in a program is distributed across multiple
-functions?
+编译器会给局部变量分配栈槽。现在，一个程序的局部变量分散在许多个函数里，这件事该怎么办？
 
-One option would be to keep them totally separate. Each function would get its
-own dedicated set of slots in the VM stack that it would own <span
-name="static">forever</span>, even when the function isn't being called. Each
-local variable in the entire program would have a bit of memory in the VM that
-it keeps to itself.
+一种办法是让它们彻底分家。虚拟机在栈上给每个函数划出一组专用栈槽，归它<span name="static">永久</span>所有，哪怕没在调用这个函数也一样。这样一来，整个程序里的每个局部变量都在虚拟机里独占一小块内存。
 
 <aside name="static">
 
-It's basically what you'd get if you declared every local variable in a C
-program using `static`.
+这基本上就相当于给 C 程序里的每个局部变量声明都加上 `static`。
 
 </aside>
 
-Believe it or not, early programming language implementations worked this way.
-The first Fortran compilers statically allocated memory for each variable. The
-obvious problem is that it's really inefficient. Most functions are not in the
-middle of being called at any point in time, so sitting on unused memory for
-them is wasteful.
+信不信由你，早期的编程语言实现就是这么干的。最早的 Fortran 编译器会为每个变量静态分配内存。显而易见，这么做效率很低。任取一个时刻，大多数函数都不在调用中，空占着那些内存实在浪费。
 
-The more fundamental problem, though, is recursion. With recursion, you can be
-"in" multiple calls to the same function at the same time. Each needs its <span
-name="fortran">own</span> memory for its local variables. In jlox, we solved
-this by dynamically allocating memory for an environment each time a function
-was called or a block entered. In clox, we don't want that kind of performance
-cost on every function call.
+不过，更根本的问题在于递归。有了递归，你就可能同时“身处”同一个函数的多次调用之中。每次调用都需要有<span name="fortran">自己</span>的一块内存来存放局部变量。在 jlox 里，我们每次调用函数或进入一个块，都会动态分配内存来创建一个环境，解决了这个问题。到了 clox，我们可不愿意每次调用函数都付出这样的性能代价。
 
 <aside name="fortran">
 
-Fortran avoided this problem by disallowing recursion entirely. Recursion was
-considered an advanced, esoteric feature at the time.
+早期的 Fortran 干脆禁止递归，绕开了这个问题。那时候，递归还被看作一门高深莫测的绝技。
 
 </aside>
 
-Instead, our solution lies somewhere between Fortran's static allocation and
-jlox's dynamic approach. The value stack in the VM works on the observation that
-local variables and temporaries behave in a last-in first-out fashion.
-Fortunately for us, that's still true even when you add function calls into the
-mix. Here's an example:
+我们的办法介于 Fortran 的静态分配和 jlox 的动态分配之间。虚拟机之所以能用栈来存放值，是因为我们观察到，局部变量和临时值的用法符合后进先出的规律。幸运的是，把函数调用也算进来，这个规律依然成立。来看个例子。
 
 ```lox
 fun first() {
@@ -363,28 +237,17 @@ fun second() {
 first();
 ```
 
-Step through the program and look at which variables are in memory at each point
-in time:
+一步步执行这个程序，看看每个时刻内存里都有哪些变量。
 
-<img src="image/calls-and-functions/calls.png" alt="Tracing through the execution of the previous program, showing the stack of variables at each step." />
+<img src="image/calls-and-functions/calls.png" alt="first() 的 a 先入栈。调用 second() 时，c 和 d 依次入栈，返回时又依次弹出 d 和 c。接着 b 入栈，first() 返回时弹出 b 和 a。" />
 
-As execution flows through the two calls, every local variable obeys the
-principle that any variable declared after it will be discarded before the first
-variable needs to be. This is true even across calls. We know we'll be done with
-`c` and `d` before we are done with `a`. It seems we should be able to allocate
-local variables on the VM's value stack.
+顺着这两次调用走一遍，你会发现，每个局部变量都遵循同一个规律。在它还活着的时候，后来声明的变量一定先于它被丢弃。即使跨越了函数调用的边界，也不例外。我们知道，`c` 和 `d` 一定比 `a` 先用完。看来，虚拟机的值栈仍然可以用来分配局部变量。
 
-Ideally, we still determine *where* on the stack each variable will go at
-compile time. That keeps the bytecode instructions for working with variables
-simple and fast. In the above example, we could <span
-name="imagine">imagine</span> doing so in a straightforward way, but that
-doesn't always work out. Consider:
+理想的情况是，我们依然能在编译时确定每个变量会放在栈上的*哪个位置*。这样，读写变量的字节码指令就能保持简单高效。看上面的例子，我们似乎可以<span name="imagine">设想</span>一种很直接的办法来算出位置，可这办法并非总能奏效。再看下面这个程序。
 
 <aside name="imagine">
 
-I say "imagine" because the compiler can't actually figure this out. Because
-functions are first class in Lox, we can't determine which functions call which
-others at compile time.
+我说“设想”，是因为编译器实际上算不出来。Lox 里的函数是一等公民，编译时没法确定哪个函数会调用哪些别的函数。
 
 </aside>
 
@@ -404,412 +267,241 @@ fun second() {
 first();
 ```
 
-In the first call to `second()`, `c` and `d` would go into slots 1 and 2. But in
-the second call, we need to have made room for `b`, so `c` and `d` need to be in
-slots 2 and 3. Thus the compiler can't pin down an exact slot for each local
-variable across function calls. But *within* a given function, the *relative*
-locations of each local variable are fixed. Variable `d` is always in the slot
-right after `c`. This is the key insight.
+为了看得清楚，我们暂且只数局部变量占用的栈槽，从零开始编号。第一次调用 `second()` 时，`c` 和 `d` 会用到 1 号和 2 号栈槽。可到了第二次调用，得先给 `b` 腾出一个位置，`c` 和 `d` 就得挪到 2 号和 3 号栈槽了。所以，跨越函数调用，编译器没法为每个局部变量钉死一个绝对的栈槽编号。可在同一个函数*内部*，各个局部变量的*相对*位置是固定的。变量 `d` 总在紧挨着 `c` 的下一个栈槽。这就是关键。
 
-When a function is called, we don't know where the top of the stack will be
-because it can be called from different contexts. But, wherever that top happens
-to be, we do know where all of the function's local variables will be relative
-to that starting point. So, like many problems, we solve our allocation problem
-with a level of indirection.
+一个函数可以从许多不同的地方调用，所以在编译时，我们不知道调用它的那一刻栈顶会在哪儿。不过，无论栈顶在哪里，我们都知道以那里为起点，函数里的各个局部变量会排在什么位置。于是，跟解决许多别的问题一样，我们只要加个中间层，引入间接寻址，就能解决分配问题。
 
-At the beginning of each function call, the VM records the location of the first
-slot where that function's own locals begin. The instructions for working with
-local variables access them by a slot index relative to that, instead of
-relative to the bottom of the stack like they do today. At compile time, we
-calculate those relative slots. At runtime, we convert that relative slot to an
-absolute stack index by adding the function call's starting slot.
+每次函数调用开始时，虚拟机都记下分给这次调用的第一个栈槽的位置。读写局部变量的指令就以这个位置为起点来计算栈槽下标，不再像现在这样从整个栈的底部算起。编译时算出的是相对栈槽编号。运行时加上这次函数调用的起始栈槽编号，就得到了栈上的绝对下标。
 
-It's as if the function gets a "window" or "frame" within the larger stack where
-it can store its locals. The position of the **call frame** is determined at
-runtime, but within and relative to that region, we know where to find things.
+这就好比在整个栈上给每次函数调用划出一个“窗口”，供它存放局部变量。这个窗口也叫作“帧”。**调用帧**（call frame）在栈上的位置要到运行时才确定，但相对于这块区域的起点，各个变量放在哪儿，我们早就知道了。
 
-<img src="image/calls-and-functions/window.png" alt="The stack at the two points when second() is called, with a window hovering over each one showing the pair of stack slots used by the function." />
+<img src="image/calls-and-functions/window.png" alt="两次调用 second() 时，窗口的起点分别在栈的 1 号和 2 号位置。c 和 d 相对于窗口起点的下标始终是 0 和 1。" />
 
-The historical name for this recorded location where the function's locals start
-is a **frame pointer** because it points to the beginning of the function's call
-frame. Sometimes you hear **base pointer**, because it points to the base stack
-slot on top of which all of the function's variables live.
+<div class="figure-caption">这里仍然只数局部变量，所以在窗口内，c 和 d 的编号是 0 和 1。等我们把零号栈槽留给虚拟机，它们的编号就会变成 1 和 2。</div>
 
-That's the first piece of data we need to track. Every time we call a function,
-the VM determines the first stack slot where that function's variables begin.
+按惯例，把记录下来的这个局部变量起始位置叫作**帧指针**（frame pointer），因为它指向函数调用帧的开头。有时你也会听到**基址指针**（base pointer）这个叫法，因为它指向最底下的那个栈槽，函数的变量都放在它上面。
 
-### Return addresses
+这是我们要记录的第一项数据。每次调用函数，虚拟机都要确定这次调用的变量从哪个栈槽开始存放。
 
-Right now, the VM works its way through the instruction stream by incrementing
-the `ip` field. The only interesting behavior is around control flow
-instructions which offset the `ip` by larger amounts. *Calling* a function is
-pretty straightforward -- simply set `ip` to point to the first instruction in
-that function's chunk. But what about when the function is done?
+### 返回地址 <!-- #return-addresses -->
 
-The VM needs to <span name="return">return</span> back to the chunk where the
-function was called from and resume execution at the instruction immediately
-after the call. Thus, for each function call, we need to track where we jump
-back to when the call completes. This is called a **return address** because
-it's the address of the instruction that the VM returns to after the call.
+现在，虚拟机靠递增 `ip` 字段在指令流里一路向前走。只有遇到控制流指令时才有点儿变化，它们能把 `ip` 一下子挪出好远。*调用*函数倒是很简单，只要让 `ip` 指向函数的字节码块里的第一条指令就行。可等函数执行完了呢？
 
-Again, thanks to recursion, there may be multiple return addresses for a single
-function, so this is a property of each *invocation* and not the function
-itself.
+虚拟机得<span name="return">回到</span>发起调用的那个字节码块，紧接着调用指令往下执行。所以，每次函数调用都得记下，调用结束时要跳回哪儿。这个位置叫作**返回地址**（return address），也就是调用完毕后，虚拟机返回去继续执行的那条指令的地址。
+
+又是因为递归，同一个函数在同一时刻可能有多个返回地址。所以，返回地址属于每一次*调用*，不属于函数本身。
 
 <aside name="return">
 
-The authors of early Fortran compilers had a clever trick for implementing
-return addresses. Since they *didn't* support recursion, any given function
-needed only a single return address at any point in time. So when a function was
-called at runtime, the program would *modify its own code* to change a jump
-instruction at the end of the function to jump back to its caller. Sometimes the
-line between genius and madness is hair thin.
+早期 Fortran 编译器的作者们想出了一个实现返回地址的妙招。由于*不*支持递归，每个函数在任意时刻都只需要一个返回地址。于是，运行时每当有函数被调用，程序就会*修改自己的代码*，把函数末尾的一条跳转指令改成跳回当前调用者的指令。有时，天才和疯子之间，真就只有一线之隔。
 
 </aside>
 
-### The call stack
+### 调用栈 <!-- #the-call-stack -->
 
-So for each live function invocation -- each call that hasn't returned yet -- we
-need to track where on the stack that function's locals begin, and where the
-caller should resume. We'll put this, along with some other stuff, in a new
-struct.
+这样一来，对于每次尚未返回的函数调用，我们都得记下两件事。函数的局部变量从栈上的哪个位置开始存放，调用者又该从哪儿恢复执行。把这些信息连同别的一些东西一起放进一个新结构体里。
 
 ^code call-frame (1 before, 2 after)
 
-A CallFrame represents a single ongoing function call. The `slots` field points
-into the VM's value stack at the first slot that this function can use. I gave
-it a plural name because -- thanks to C's weird "pointers are sort of arrays"
-thing -- we'll treat it like an array.
+一个 CallFrame 代表一次正在进行的函数调用。`slots` 字段指向虚拟机值栈里这个函数能使用的第一个栈槽。一个指针，名字怎么用了复数？因为 C 有个挺特别的地方，指针也能像数组一样用下标访问。我们正打算这么用。
 
-The implementation of return addresses is a little different from what I
-described above. Instead of storing the return address in the callee's frame,
-the caller stores its own `ip`. When we return from a function, the VM will jump
-to the `ip` of the caller's CallFrame and resume from there.
+返回地址的实际存法跟上面说的稍有出入。我们不把返回地址存到被调用者的帧里，而让调用者保存自己的 `ip`。函数返回时，虚拟机就跳到调用者的 CallFrame 里 `ip` 所指的位置，从那里继续执行。
 
-I also stuffed a pointer to the function being called in here. We'll use that to
-look up constants and for a few other things.
+我还往里塞了一个指向被调用函数的指针。后面查找常量要用它，还有其他几处也能用上。
 
-Each time a function is called, we create one of these structs. We could <span
-name="heap">dynamically</span> allocate them on the heap, but that's slow.
-Function calls are a core operation, so they need to be as fast as possible.
-Fortunately, we can make the same observation we made for variables: function
-calls have stack semantics. If `first()` calls `second()`, the call to
-`second()` will complete before `first()` does.
+每次调用函数，都要创建这么一个结构体。可以在堆上<span name="heap">动态</span>分配，可那样太慢了。函数调用是核心操作，得尽可能快才行。好在，跟先前观察变量时一样，我们发现函数调用也有栈的特性。假如 `first()` 调用了 `second()`，那么对 `second()` 的调用一定会先于对 `first()` 的调用结束。
 
 <aside name="heap">
 
-Many Lisp implementations dynamically allocate stack frames because it
-simplifies implementing [continuations][cont]. If your language supports
-continuations, then function calls do *not* always have stack semantics.
+许多 Lisp 实现会动态分配栈帧，因为这样更容易实现[续延][cont]（continuation）。语言一旦支持续延，函数调用就*不一定*总是遵循后进先出的规律了。
 
 [cont]: https://en.wikipedia.org/wiki/Continuation
 
 </aside>
 
-So over in the VM, we create an array of these CallFrame structs up front and
-treat it as a stack, like we do with the value array.
+于是，我们在虚拟机里预先创建一个 CallFrame 结构体数组，像对待值数组一样，把它当成栈来用。
 
 ^code frame-array (1 before, 1 after)
 
-This array replaces the `chunk` and `ip` fields we used to have directly in the
-VM. Now each CallFrame has its own `ip` and its own pointer to the ObjFunction
-that it's executing. From there, we can get to the function's chunk.
+这个数组取代了原先直接放在虚拟机结构体里的 `chunk` 和 `ip` 字段。现在，每个 CallFrame 都有自己的 `ip`，也有自己的指针，指向正在执行的 ObjFunction。顺着它就能找到函数的字节码块。
 
-The new `frameCount` field in the VM stores the current height of the CallFrame
-stack -- the number of ongoing function calls. To keep clox simple, the array's
-capacity is fixed. This means, as in many language implementations, there is a
-maximum call depth we can handle. For clox, it's defined here:
+虚拟机里新增的 `frameCount` 字段记录 CallFrame 栈当前的高度，也就是正在进行的函数调用有多少个。为了让 clox 保持简单，数组容量是固定的。这就意味着，跟很多语言实现一样，我们能处理的调用深度有个上限。clox 的上限定义在这里。
 
 ^code frame-max (2 before, 2 after)
 
-We also redefine the value stack's <span name="plenty">size</span> in terms of
-that to make sure we have plenty of stack slots even in very deep call trees.
-When the VM starts up, the CallFrame stack is empty.
+我们还据此重新定义了值栈的<span name="plenty">大小</span>，让调用树长得很深时，也有充足的栈槽可用。虚拟机刚启动时，CallFrame 栈是空的。
 
 <aside name="plenty">
 
-It is still possible to overflow the stack if enough function calls use enough
-temporaries in addition to locals. A robust implementation would guard against
-this, but I'm trying to keep things simple.
+如果调用层数够深，而各次调用除了局部变量又用了足够多的临时值，值栈仍然可能溢出。健壮的实现应该对此加以防范。这里我还是想尽量简单些。
 
 </aside>
 
 ^code reset-frame-count (1 before, 1 after)
 
-The "vm.h" header needs access to ObjFunction, so we add an include.
+“vm.h”头文件需要用到 ObjFunction，所以得包含相应的头文件。
 
 ^code vm-include-object (2 before, 1 after)
 
-Now we're ready to move over to the VM's implementation file. We've got some
-grunt work ahead of us. We've moved `ip` out of the VM struct and into
-CallFrame. We need to fix every line of code in the VM that touches `ip` to
-handle that. Also, the instructions that access local variables by stack slot
-need to be updated to do so relative to the current CallFrame's `slots` field.
+现在可以转到虚拟机的实现文件了。接下来有些体力活。我们把 `ip` 从 VM 结构体搬进了 CallFrame，虚拟机里每一行用到 `ip` 的代码都得跟着改。另外，那些通过栈槽访问局部变量的指令，现在也得改成以当前 CallFrame 的 `slots` 字段为基准来寻址。
 
-We'll start at the top and plow through it.
+从头开始，一路改下去吧。
 
 ^code run (1 before, 1 after)
 
-First, we store the current topmost CallFrame in a <span
-name="local">local</span> variable inside the main bytecode execution function.
-Then we replace the bytecode access macros with versions that access `ip`
-through that variable.
+先在执行字节码的主函数里，用一个<span name="local">局部</span>变量保存指向当前栈顶 CallFrame 的指针。再把读取字节码的宏换成新版本，让它们通过这个变量来访问 `ip`。
 
 <aside name="local">
 
-We could access the current frame by going through the CallFrame array every
-time, but that's verbose. More importantly, storing the frame in a local
-variable encourages the C compiler to keep that pointer in a register. That
-speeds up access to the frame's `ip`. There's no *guarantee* that the compiler
-will do this, but there's a good chance it will.
+每次都到 CallFrame 数组里去找当前帧也行，就是写起来啰唆。更重要的是，把指向帧的指针放进局部变量，能促使 C 编译器把它留在寄存器里。这样访问帧里的 `ip` 就快了。没法*保证*编译器一定会这么做，不过很有希望。
 
 </aside>
 
-Now onto each instruction that needs a little tender loving care.
+接下来，挨个儿照顾一下那些需要改动的指令。
 
 ^code push-local (2 before, 1 after)
 
-Previously, `OP_GET_LOCAL` read the given local slot directly from the VM's
-stack array, which meant it indexed the slot starting from the bottom of the
-stack. Now, it accesses the current frame's `slots` array, which means it
-accesses the given numbered slot relative to the beginning of that frame.
+原先，`OP_GET_LOCAL` 直接从虚拟机的栈数组里读取指定的局部变量栈槽，也就是说，栈槽下标从栈底算起。现在，它访问的是当前帧的 `slots` 数组，栈槽编号就相对于这一帧的开头来算了。
 
-Setting a local variable works the same way.
+给局部变量赋值也一样。
 
 ^code set-local (2 before, 1 after)
 
-The jump instructions used to modify the VM's `ip` field. Now, they do the same
-for the current frame's `ip`.
+跳转指令以前修改虚拟机的 `ip` 字段，现在改为修改当前帧的 `ip`。
 
 ^code jump (2 before, 1 after)
 
-Same with the conditional jump:
+条件跳转也一样。
 
 ^code jump-if-false (2 before, 1 after)
 
-And our backward-jumping loop instruction:
+还有那条往回跳的循环指令。
 
 ^code loop (2 before, 1 after)
 
-We have some diagnostic code that prints each instruction as it executes to help
-us debug our VM. That needs to work with the new structure too.
+为了调试虚拟机，我们有一段诊断代码，能在执行每条指令时把它打印出来。它也得适应新的结构。
 
 ^code trace-execution (1 before, 1 after)
 
-Instead of passing in the VM's `chunk` and `ip` fields, now we read from the
-current CallFrame.
+原先传进去的是虚拟机的 `chunk` 和 `ip` 字段，现在改从当前 CallFrame 里取。
 
-You know, that wasn't too bad, actually. Most instructions just use the macros
-so didn't need to be touched. Next, we jump up a level to the code that calls
-`run()`.
+你瞧，其实还好嘛。大多数指令都只用到了那些宏，压根儿不用动。接下来，往上跳一层，看看调用 `run()` 的代码。
 
 ^code interpret-stub (1 before, 2 after)
 
-We finally get to wire up our earlier compiler changes to the back-end changes
-we just made. First, we pass the source code to the compiler. It returns us a
-new ObjFunction containing the compiled top-level code. If we get `NULL` back,
-it means there was some compile-time error which the compiler has already
-reported. In that case, we bail out since we can't run anything.
+终于可以把之前对编译器的改动和刚才对后端的改动接起来了。先把源代码传给编译器。它会返回一个新的 ObjFunction，里面装着编译好的顶层代码。如果拿到的是 `NULL`，说明编译时出了错，编译器已经报告过了。既然没法运行，就直接退出。
 
-Otherwise, we store the function on the stack and prepare an initial CallFrame
-to execute its code. Now you can see why the compiler sets aside stack slot zero
--- that stores the function being called. In the new CallFrame, we point to the
-function, initialize its `ip` to point to the beginning of the function's
-bytecode, and set up its stack window to start at the very bottom of the VM's
-value stack.
+否则，把函数压栈，准备好第一个 CallFrame 来执行它的代码。现在看出编译器为什么要留出零号栈槽了吧？那里存放的就是被调用的函数。在新的 CallFrame 里，我们记下指向函数的指针，把 `ip` 初始化为指向函数字节码的开头，再把这一帧的栈窗口起点设在虚拟机值栈的最底部。
 
-This gets the interpreter ready to start executing code. After finishing, the VM
-used to free the hardcoded chunk. Now that the ObjFunction owns that code, we
-don't need to do that anymore, so the end of `interpret()` is simply this:
+这下，解释器已经准备好开始执行代码了。以前执行完毕，虚拟机要释放那个写死在代码里的字节码块。现在这段字节码归 ObjFunction 所有，不用我们在这里操心了。所以，`interpret()` 的结尾就剩这么一点儿。
 
 ^code end-interpret (2 before, 1 after)
 
-The last piece of code referring to the old VM fields is `runtimeError()`. We'll
-revisit that later in the chapter, but for now let's change it to this:
+最后一处用到虚拟机旧字段的代码在 `runtimeError()` 里。这一章稍后还会回来看它，眼下先改成这样。
 
 ^code runtime-error-temp (2 before, 1 after)
 
-Instead of reading the chunk and `ip` directly from the VM, it pulls those from
-the topmost CallFrame on the stack. That should get the function working again
-and behaving as it did before.
+原先直接从虚拟机里读出的字节码块和 `ip`，现在都从栈顶的 CallFrame 里取。这样，这个函数应该就又能像原来那样工作了。
 
-Assuming we did all of that correctly, we got clox back to a runnable
-state. Fire it up and it does... exactly what it did before. We haven't added
-any new features yet, so this is kind of a let down. But all of the
-infrastructure is there and ready for us now. Let's take advantage of it.
+要是上面都没改错，clox 就又能跑起来了。启动一看，它干的事……跟以前一模一样。还没添任何新功能，难免有点儿扫兴。好在，该搭的架子全搭好了。来用用它吧。
 
-## Function Declarations
+## 函数声明 <!-- #function-declarations -->
 
-Before we can do call expressions, we need something to call, so we'll do
-function declarations first. The <span name="fun">fun</span> starts with a
-keyword.
+要做调用表达式，先得有东西可调，所以先做函数声明。有了 <span name="fun">fun</span> 这个关键字，好玩的就开始了。
 
 <aside name="fun">
 
-Yes, I am going to make a dumb joke about the `fun` keyword every time it
-comes up.
+没错，每回碰到 `fun` 这个关键字，我都要拿它在英语里“好玩”的意思开个冷笑话。
 
 </aside>
 
 ^code match-fun (1 before, 1 after)
 
-That passes control to here:
+接下来，控制权就交到了这里。
 
 ^code fun-declaration
 
-Functions are first-class values, and a function declaration simply creates and
-stores one in a newly declared variable. So we parse the name just like any
-other variable declaration. A function declaration at the top level will bind
-the function to a global variable. Inside a block or other function, a function
-declaration creates a local variable.
+函数是一等值，函数声明无非是创建这么一个值，把它存进一个新声明的变量里。所以解析函数名，跟解析别的变量声明里的变量名没什么两样。在顶层，函数声明把函数绑定到一个全局变量上。在块或其他函数里，函数声明创建的是一个局部变量。
 
-In an earlier chapter, I explained how variables [get defined in two
-stages][stage]. This ensures you can't access a variable's value inside the
-variable's own initializer. That would be bad because the variable doesn't
-*have* a value yet.
+前面有一章讲过，变量的[定义分两个阶段完成][stage]。这样可以保证，变量自己的初始化表达式读不到这个变量的值。要是能读就糟了，因为那时候它还*没有*值。
 
 [stage]: local-variables.html#another-scope-edge-case
 
-Functions don't suffer from this problem. It's safe for a function to refer to
-its own name inside its body. You can't *call* the function and execute the body
-until after it's fully defined, so you'll never see the variable in an
-uninitialized state. Practically speaking, it's useful to allow this in order to
-support recursive local functions.
+函数就没有这个问题。在函数体里引用函数自己的名字是安全的。得等整个函数定义完了，才能*调用*它，执行它的函数体，所以绝不会撞见变量还没初始化的状态。从实用的角度看，允许函数这样引用自己，才能支持递归的局部函数。
 
-To make that work, we mark the function declaration's variable "initialized" as
-soon as we compile the name, before we compile the body. That way the name can
-be referenced inside the body without generating an error.
+为此，刚编译完函数名，还没编译函数体，我们就把函数声明对应的变量标记为“已初始化”。这样，在函数体里引用这个名字就不会报错。
 
-We do need one check, though.
+不过，还得加一道检查。
 
 ^code check-depth (1 before, 1 after)
 
-Before, we called `markInitialized()` only when we already knew we were in a
-local scope. Now, a top-level function declaration will also call this function.
-When that happens, there is no local variable to mark initialized -- the
-function is bound to a global variable.
+以前，只有在确定身处局部作用域之后，我们才调用 `markInitialized()`。现在，顶层的函数声明也会调用它。这时，函数绑定的是全局变量，根本没有局部变量可标记。
 
-Next, we compile the function itself -- its parameter list and block body. For
-that, we use a separate helper function. That helper generates code that
-leaves the resulting function object on top of the stack. After that, we call
-`defineVariable()` to store that function back into the variable we declared for
-it.
+接着编译函数本身，也就是形参列表和由块构成的函数体。我们把这部分工作单独交给一个辅助函数。它生成的代码会把得到的函数对象留在栈顶。然后调用 `defineVariable()`，把这个函数存进刚才为它声明的变量里。
 
-I split out the code to compile the parameters and body because we'll reuse it
-later for parsing method declarations inside classes. Let's build it
-incrementally, starting with this:
+之所以把编译形参和函数体的代码单独抽出来，是因为以后分析类里的方法声明时还会用到。咱们一点点写，先写这些。
 
 ^code compile-function
 
 <aside name="no-end-scope">
 
-This `beginScope()` doesn't have a corresponding `endScope()` call. Because we
-end Compiler completely when we reach the end of the function body, there's no
-need to close the lingering outermost scope.
+这次调用 `beginScope()`，后面没有与之配对的 `endScope()`。因为一到函数体末尾，整个 Compiler 的工作就结束了，没必要再特意关闭剩下的那层最外层作用域。
 
 </aside>
 
-For now, we won't worry about parameters. We parse an empty pair of parentheses
-followed by the body. The body starts with a left curly brace, which we parse
-here. Then we call our existing `block()` function, which knows how to compile
-the rest of a block including the closing brace.
+暂时先不管形参。先分析一对空圆括号，接下来是函数体。函数体以左花括号开头，我们在这里就读掉它。然后调用已有的 `block()` 函数，它知道怎样编译块里剩下的部分，连最后的右花括号也会一起处理。
 
-### A stack of compilers
+### 编译器也要用栈 <!-- #a-stack-of-compilers -->
 
-The interesting parts are the compiler stuff at the top and bottom. The Compiler
-struct stores data like which slots are owned by which local variables, how many
-blocks of nesting we're currently in, etc. All of that is specific to a single
-function. But now the front end needs to handle compiling multiple functions
-<span name="nested">nested</span> within each other.
+有意思的部分是开头和结尾那几行跟编译器有关的代码。Compiler 结构体记录了哪些栈槽归哪些局部变量所有、当前嵌套在几层块里，等等。这些数据都只对某一个函数有效。可是现在，前端得能编译好几个互相<span name="nested">嵌套</span>的函数。
 
 <aside name="nested">
 
-Remember that the compiler treats top-level code as the body of an implicit
-function, so as soon as we add *any* function declarations, we're in a world of
-nested functions.
+别忘了，编译器把顶层代码也当成一个隐含的函数体，所以只要添了*任何一个*函数声明，我们就已经踏进了嵌套函数的天地。
 
 </aside>
 
-The trick for managing that is to create a separate Compiler for each function
-being compiled. When we start compiling a function declaration, we create a new
-Compiler on the C stack and initialize it. `initCompiler()` sets that Compiler
-to be the current one. Then, as we compile the body, all of the functions that
-emit bytecode write to the chunk owned by the new Compiler's function.
+诀窍在于，给每个正在编译的函数单独创建一个 Compiler。开始编译函数声明时，在 C 的栈上新建一个 Compiler，初始化它。`initCompiler()` 会把这个 Compiler 设为当前编译器。接下来编译函数体时，所有生成字节码的操作都会通过这个新 Compiler，把指令写进新函数的字节码块。
 
-After we reach the end of the function's block body, we call `endCompiler()`.
-That yields the newly compiled function object, which we store as a constant in
-the *surrounding* function's constant table. But, wait, how do we get back to
-the surrounding function? We lost it when `initCompiler()` overwrote the current
-compiler pointer.
+走到函数体这个块的末尾，就调用 `endCompiler()`。它会交出刚刚编译好的函数对象，我们把它作为常量存入*外层*函数的常量表。且慢，怎么回到外层函数？`initCompiler()` 改写当前编译器指针的时候，已经把原先那个编译器弄丢了。
 
-We fix that by treating the series of nested Compiler structs as a stack. Unlike
-the Value and CallFrame stacks in the VM, we won't use an array. Instead, we use
-a linked list. Each Compiler points back to the Compiler for the function that
-encloses it, all the way back to the root Compiler for the top-level code.
+解决办法是把这一连串嵌套的 Compiler 结构体组织成一个栈。虚拟机里的 Value 栈和 CallFrame 栈都用了数组，这次我们换用链表。每个 Compiler 都指回负责编译外层函数的 Compiler，一路指回负责编译顶层代码的根 Compiler。
 
 ^code enclosing-field (2 before, 1 after)
 
-Inside the Compiler struct, we can't reference the Compiler *typedef* since that
-declaration hasn't finished yet. Instead, we give a name to the struct itself
-and use that for the field's type. C is weird.
+在 Compiler 结构体内部，还不能引用叫作 Compiler 的那个 *typedef* 名字，因为它的声明还没写完。所以，我们给结构体本身起个名字，拿它来声明这个字段的类型。C 有时候就是这么怪。
 
-When initializing a new Compiler, we capture the about-to-no-longer-be-current
-one in that pointer.
+初始化新 Compiler 时，用这个指针记住那个眼看就要卸任的当前编译器。
 
 ^code store-enclosing (1 before, 1 after)
 
-Then when a Compiler finishes, it pops itself off the stack by restoring the
-previous compiler to be the new current one.
+一个 Compiler 工作结束时，就把前一个编译器恢复为当前编译器，自己也就出栈了。
 
 ^code restore-enclosing (2 before, 1 after)
 
-Note that we don't even need to <span name="compiler">dynamically</span>
-allocate the Compiler structs. Each is stored as a local variable in the C stack
--- either in `compile()` or `function()`. The linked list of Compilers threads
-through the C stack. The reason we can get an unbounded number of them is
-because our compiler uses recursive descent, so `function()` ends up calling
-itself recursively when you have nested function declarations.
+瞧，我们甚至用不着<span name="compiler">动态</span>分配这些 Compiler 结构体。它们都是 C 栈上的局部变量，不是在 `compile()` 里，就是在 `function()` 里。Compiler 链表就这么穿过一层层 C 调用栈。之所以无须预先限定 Compiler 的个数，是因为我们的编译器采用递归下降法。一旦出现嵌套函数声明，`function()` 最终就会递归调用自己。
 
 <aside name="compiler">
 
-Using the native stack for Compiler structs does mean our compiler has a
-practical limit on how deeply nested function declarations can be. Go too far
-and you could overflow the C stack. If we want the compiler to be more robust
-against pathological or even malicious code -- a real concern for tools like
-JavaScript VMs -- it would be good to have our compiler artificially limit the
-amount of function nesting it permits.
+把 Compiler 结构体放在本机栈上，意味着函数声明的嵌套深度实际上仍有上限。嵌套过深，就可能让 C 栈溢出。要是想让编译器面对极端乃至恶意的代码时更健壮，最好主动限制允许的函数嵌套深度。对 JavaScript 虚拟机之类的工具来说，这可是个很现实的问题。
 
 </aside>
 
-### Function parameters
+### 函数形参 <!-- #function-parameters -->
 
-Functions aren't very useful if you can't pass arguments to them, so let's do
-parameters next.
+函数要是不能传实参，用处就有限了。接下来做形参。
 
 ^code parameters (1 before, 1 after)
 
-Semantically, a parameter is simply a local variable declared in the outermost
-lexical scope of the function body. We get to use the existing compiler support
-for declaring named local variables to parse and compile parameters. Unlike
-local variables, which have initializers, there's no code here to initialize the
-parameter's value. We'll see how they are initialized later when we do argument
-passing in function calls.
+从语义上说，形参就是在函数体最外层的词法作用域里声明的局部变量。编译器已经会处理有名字的局部变量声明，正好借来分析和编译形参。普通的局部变量有初始化表达式，这里却没有给形参赋初值的代码。等讲到函数调用时怎样传递实参，就知道形参是怎么初始化的了。
 
-While we're at it, we note the function's arity by counting how many parameters
-we parse. The other piece of metadata we store with a function is its name. When
-compiling a function declaration, we call `initCompiler()` right after we parse
-the function's name. That means we can grab the name right then from the
-previous token.
+分析形参的同时，顺手数一数它们有几个，记下函数的元数。函数还要存另一项元数据，就是它的名字。编译函数声明时，刚解析完函数名就会调用 `initCompiler()`。所以这时候，直接从上一个词法单元里取名字就行。
 
 ^code init-function-name (1 before, 2 after)
 
-Note that we're careful to create a copy of the name string. Remember, the
-lexeme points directly into the original source code string. That string may get
-freed once the code is finished compiling. The function object we create in the
-compiler outlives the compiler and persists until runtime. So it needs its own
-heap-allocated name string that it can keep around.
+注意，这里特意复制了一份函数名字符串。还记得吗？词素指针直接指向源代码字符串内部。代码编译完，源字符串就有可能被释放。可编译器里创建的函数对象，比编译器本身活得久，一直要留到运行时。所以它得在堆上有一份自己的名字字符串，想留多久就留多久。
 
-Rad. Now we can compile function declarations, like this:
+漂亮！现在可以编译这样的函数声明了。
 
 ```lox
 fun areWeHavingItYet() {
@@ -819,66 +511,45 @@ fun areWeHavingItYet() {
 print areWeHavingItYet;
 ```
 
-We just can't do anything <span name="useful">useful</span> with them.
+只是，还没法拿它们干什么<span name="useful">正经事</span>。
 
 <aside name="useful">
 
-We can print them! I guess that's not very useful, though.
+能打印它们呀！不过，好像确实没多大用。
 
 </aside>
 
-## Function Calls
+## 函数调用 <!-- #function-calls -->
 
-By the end of this section, we'll start to see some interesting behavior. The
-next step is calling functions. We don't usually think of it this way, but a
-function call expression is kind of an infix `(` operator. You have a
-high-precedence expression on the left for the thing being called -- usually
-just a single identifier. Then the `(` in the middle, followed by the argument
-expressions separated by commas, and a final `)` to wrap it up at the end.
+读到这一节末尾，我们就能看到些有意思的行为了。接下来要做的，是调用函数。平时我们不大会这样想，其实函数调用表达式可以看成一种以 `(` 为中缀运算符的表达式。左边是个优先级很高的表达式，指定要调用的对象，通常就是一个标识符。中间是 `(`，后面接一串用逗号分隔的实参表达式，最后由 `)` 收尾。
 
-That odd grammatical perspective explains how to hook the syntax into our
-parsing table.
+从这个有点儿奇特的角度看语法，怎样把调用语法接到分析规则表里就清楚了。
 
 ^code infix-left-paren (1 before, 1 after)
 
-When the parser encounters a left parenthesis following an expression, it
-dispatches to a new parser function.
+语法分析器在一个表达式之后遇到左圆括号，就把工作交给一个新的分析函数。
 
 ^code compile-call
 
-We've already consumed the `(` token, so next we compile the arguments using a
-separate `argumentList()` helper. That function returns the number of arguments
-it compiled. Each argument expression generates code that leaves its value on
-the stack in preparation for the call. After that, we emit a new `OP_CALL`
-instruction to invoke the function, using the argument count as an operand.
+`(` 这个词法单元已经读掉了，接着用一个单独的辅助函数 `argumentList()` 编译实参。它会返回编译了几个实参。每个实参表达式生成的代码都会把自己的值留在栈上，为调用做好准备。最后，生成一条新的 `OP_CALL` 指令来调用函数，操作数就是实参个数。
 
-We compile the arguments using this friend:
+编译实参，靠的是这位朋友。
 
 ^code argument-list
 
-That code should look familiar from jlox. We chew through arguments as long as
-we find commas after each expression. Once we run out, we consume the final
-closing parenthesis and we're done.
+写过 jlox，你应该觉得这段代码挺眼熟。每分析完一个表达式，只要后面还有逗号，就继续往下读实参。读完了，再读掉末尾的右圆括号，就算完事。
 
-Well, almost. Back in jlox, we added a compile-time check that you don't pass
-more than 255 arguments to a call. At the time, I said that was because clox
-would need a similar limit. Now you can see why -- since we stuff the argument
-count into the bytecode as a single-byte operand, we can only go up to 255. We
-need to verify that in this compiler too.
+嗯，还差一点儿。当初写 jlox 时，我们加过一项编译时检查，规定一次调用最多传 255 个实参。当时我说，这是因为 clox 也会需要类似的限制。现在你看出缘由了吧。实参个数作为单字节的操作数写进字节码里，最多只能表示到 255。所以，这个编译器也得做同样的检查。
 
 ^code arg-limit (1 before, 1 after)
 
-That's the front end. Let's skip over to the back end, with a quick stop in the
-middle to declare the new instruction.
+前端就到这里。咱们跳到后端去，中途稍停一下，声明这条新指令。
 
 ^code op-call (1 before, 1 after)
 
-### Binding arguments to parameters
+### 把实参绑定到形参 <!-- #binding-arguments-to-parameters -->
 
-Before we get to the implementation, we should think about what the stack looks
-like at the point of a call and what we need to do from there. When we reach the
-call instruction, we have already executed the expression for the function being
-called, followed by its arguments. Say our program looks like this:
+在着手实现之前，先想一想，执行到一次函数调用时，栈是什么样子？接下来又要做什么？等走到调用指令，指定被调用函数的那个表达式已经求出了值，紧随其后的各个实参也都求值完毕了。假设程序是这样的。
 
 ```lox
 fun sum(a, b, c) {
@@ -888,195 +559,120 @@ fun sum(a, b, c) {
 print 4 + sum(5, 6, 7);
 ```
 
-If we pause the VM right on the `OP_CALL` instruction for that call to `sum()`,
-the stack looks like this:
+如果让虚拟机恰好停在调用 `sum()` 的那条 `OP_CALL` 指令上，栈看起来就是这样。
 
-<img src="image/calls-and-functions/argument-stack.png" alt="Stack: 4, fn sum, 5, 6, 7." />
+<img src="image/calls-and-functions/argument-stack.png" alt="从栈底到栈顶依次是脚本函数、4、函数 sum、5、6、7。" />
 
-Picture this from the perspective of `sum()` itself. When the compiler compiled
-`sum()`, it automatically allocated slot zero. Then, after that, it allocated
-local slots for the parameters `a`, `b`, and `c`, in order. To perform a call to
-`sum()`, we need a CallFrame initialized with the function being called and a
-region of stack slots that it can use. Then we need to collect the arguments
-passed to the function and get them into the corresponding slots for the
-parameters.
+现在站在 `sum()` 自己的角度想一想。编译 `sum()` 时，编译器自动分配了零号栈槽。接下来依次给形参 `a`、`b`、`c` 分配了局部变量栈槽。要调用 `sum()`，先得用被调用的函数和一段供它使用的栈空间初始化一个 CallFrame。接着，还得把传给函数的各个实参收集起来，分别放进对应的形参栈槽。
 
-When the VM starts executing the body of `sum()`, we want its stack window to
-look like this:
+虚拟机开始执行 `sum()` 的函数体时，我们希望它的栈窗口是这样的。
 
-<img src="image/calls-and-functions/parameter-window.png" alt="The same stack with the sum() function's call frame window surrounding fn sum, 5, 6, and 7." />
+<img src="image/calls-and-functions/parameter-window.png" alt="在 sum() 的窗口里，零号栈槽放着函数 sum，1 到 3 号栈槽分别放着形参 a、b、c 的值 5、6、7。" />
 
-Do you notice how the argument slots that the caller sets up and the parameter
-slots the callee needs are both in exactly the right order? How convenient! This
-is no coincidence. When I talked about each CallFrame having its own window into
-the stack, I never said those windows must be *disjoint*. There's nothing
-preventing us from overlapping them, like this:
+看出门道了吗？调用者准备的实参栈槽，和被调用者所需的形参栈槽，顺序恰好完全一致。真方便！这可不是巧合。我说每个 CallFrame 在栈上都有自己的窗口时，可从没说过这些窗口一定要*互不相交*。完全可以让它们像这样重叠起来。
 
-<img src="image/calls-and-functions/overlapping-windows.png" alt="The same stack with the top-level call frame covering the entire stack and the sum() function's call frame window surrounding fn sum, 5, 6, and 7." />
+<img src="image/calls-and-functions/overlapping-windows.png" alt="顶层调用帧覆盖整个栈，sum() 的调用帧窗口圈住其中的函数 sum 以及 5、6、7。" />
 
-<span name="lua">The</span> top of the caller's stack contains the function
-being called followed by the arguments in order. We know the caller doesn't have
-any other slots above those in use because any temporaries needed when
-evaluating argument expressions have been discarded by now. The bottom of the
-callee's stack overlaps so that the parameter slots exactly line up with where
-the argument values already live.
+<div class="figure-caption">上方的窗口属于调用者，也就是顶层脚本，下方的窗口属于被调用者 sum()。实参 5、6、7 和形参 a、b、c 共用同一组栈槽。</div>
+
+<span name="lua">调用者</span>的栈顶那一段，从下往上依次放着被调用的函数和各个实参。我们知道，调用者在这些值上面没再占用别的栈槽，因为给实参表达式求值时所需的临时值，到这会儿全都丢掉了。让被调用者的栈底和这段栈顶重叠，形参栈槽就跟实参值所在的位置严丝合缝地对齐了。
 
 <aside name="lua">
 
-Different bytecode VMs and real CPU architectures have different *calling
-conventions*, which is the specific mechanism they use to pass arguments, store
-the return address, etc. The mechanism I use here is based on Lua's clean, fast
-virtual machine.
+不同的字节码虚拟机和真实的 CPU 体系结构，有着不同的*调用约定*（calling convention），规定了传递实参、保存返回地址等操作的具体做法。我这里借鉴的是 Lua 那台简洁又高效的虚拟机。
 
 </aside>
 
-This means that we don't need to do *any* work to "bind an argument to a
-parameter". There's no copying values between slots or across environments. The
-arguments are already exactly where they need to be. It's hard to beat that for
-performance.
+这就意味着，为了“把实参绑定到形参”，我们*什么*都不用做。无须在栈槽之间复制值，也不用把值从一个环境搬到另一个环境。实参已经各就各位。要想在性能上胜过这种办法，恐怕很难。
 
-Time to implement the call instruction.
+该实现调用指令了。
 
 ^code interpret-call (1 before, 1 after)
 
-We need to know the function being called and the number of arguments passed to
-it. We get the latter from the instruction's operand. That also tells us where
-to find the function on the stack by counting past the argument slots from the
-top of the stack. We hand that data off to a separate `callValue()` function. If
-that returns `false`, it means the call caused some sort of runtime error. When
-that happens, we abort the interpreter.
+我们需要知道调用的是哪个函数，传了几个实参。后一个问题，指令的操作数就能回答。它还告诉我们去栈上的哪里找函数。从栈顶往下数，越过实参占用的那几个栈槽就到了。我们把这两项数据交给单独的 `callValue()` 函数。如果它返回 `false`，说明这次调用引发了某种运行时错误。这时就终止本次解释执行。
 
-If `callValue()` is successful, there will be a new frame on the CallFrame stack
-for the called function. The `run()` function has its own cached pointer to the
-current frame, so we need to update that.
+如果 `callValue()` 成功，CallFrame 栈上就多了一帧，对应刚刚调用的函数。`run()` 函数自己缓存了一份指向当前帧的指针，得更新它。
 
 ^code update-frame-after-call (2 before, 1 after)
 
-Since the bytecode dispatch loop reads from that `frame` variable, when the VM
-goes to execute the next instruction, it will read the `ip` from the newly
-called function's CallFrame and jump to its code. The work for executing that
-call begins here:
+字节码分派循环通过这个 `frame` 变量读取指令。因此，等虚拟机要执行下一条指令时，读到的就是新调用的函数的 CallFrame 里的 `ip`，自然就转去执行那个函数的代码了。这次调用的具体工作从这里开始。
 
 ^code call-value
 
 <aside name="switch">
 
-Using a `switch` statement to check a single type is overkill now, but will make
-sense when we add cases to handle other callable types.
+只检查一种类型就用 `switch` 语句，眼下是有点儿小题大做。等我们加上处理其他可调用类型的分支时，这么写就合理了。
 
 </aside>
 
-There's more going on here than just initializing a new CallFrame. Because Lox
-is dynamically typed, there's nothing to prevent a user from writing bad code
-like:
+这里的工作可不止初始化一个新 CallFrame。因为 Lox 是动态类型语言，用户完全可以写出下面这样的错误代码。
 
 ```lox
 var notAFunction = 123;
 notAFunction();
 ```
 
-If that happens, the runtime needs to safely report an error and halt. So the
-first thing we do is check the type of the value that we're trying to call. If
-it's not a function, we error out. Otherwise, the actual call happens here:
+遇上这种情况，运行时得稳稳当当地报告错误，停止执行。所以第一步是检查试图调用的值是什么类型。不是函数，就报错退出。是函数，才到这里来真正发起调用。
 
 ^code call
 
-This simply initializes the next CallFrame on the stack. It stores a pointer to
-the function being called and points the frame's `ip` to the beginning of the
-function's bytecode. Finally, it sets up the `slots` pointer to give the frame
-its window into the stack. The arithmetic there ensures that the arguments
-already on the stack line up with the function's parameters:
+这里只是初始化栈上的下一个 CallFrame。先存下指向被调用函数的指针，让这一帧的 `ip` 指向函数字节码的开头。最后，设置 `slots` 指针，在栈上为这一帧开出一扇窗口。这里的指针运算保证了栈上已有的实参恰好跟函数的各个形参对齐。
 
-<img src="image/calls-and-functions/arithmetic.png" alt="The arithmetic to calculate frame-&gt;slots from stackTop and argCount." />
+<img src="image/calls-and-functions/arithmetic.png" alt="stackTop 指向下标 6。往回数三个实参，再往回数一个函数，frame-&gt;slots 就指向下标 2 处的 sum。" />
 
-The funny little `- 1` is to account for stack slot zero which the compiler set
-aside for when we add methods later. The parameters start at slot one so we
-make the window start one slot earlier to align them with the arguments.
+那个有点儿奇怪的 `- 1`，是为了把零号栈槽也算进去。编译器专门留出这个位置，等以后添加方法时还要用。形参从一号栈槽开始排，所以窗口得往前多开一格，才能让形参跟实参对齐。
 
-Before we move on, let's add the new instruction to our disassembler.
+接着往下走之前，先让反汇编器认识这条新指令。
 
 ^code disassemble-call (1 before, 1 after)
 
-And one more quick side trip. Now that we have a handy function for initiating a
-CallFrame, we may as well use it to set up the first frame for executing the
-top-level code.
+顺道再做件小事。既然已经有了一个初始化 CallFrame 的现成函数，何不也用它来设置执行顶层代码的第一帧呢？
 
 ^code interpret (1 before, 2 after)
 
-OK, now back to calls...
+好，回到函数调用上来……
 
-### Runtime error checking
+### 检查运行时错误 <!-- #runtime-error-checking -->
 
-The overlapping stack windows work based on the assumption that a call passes
-exactly one argument for each of the function's parameters. But, again, because
-Lox ain't statically typed, a foolish user could pass too many or too few
-arguments. In Lox, we've defined that to be a runtime error, which we report
-like so:
+栈窗口可以这样重叠，有个前提。函数有几个形参，调用时就得恰好传几个实参。可话又说回来，Lox 并不是静态类型语言，用户一犯迷糊，就可能多传或少传实参。Lox 规定这是运行时错误，我们这样报告它。
 
 ^code check-arity (1 before, 1 after)
 
-Pretty straightforward. This is why we store the arity of each function inside
-the ObjFunction for it.
+很直白吧？这就是为什么每个函数都要把元数记在自己的 ObjFunction 里。
 
-There's another error we need to report that's less to do with the user's
-foolishness than our own. Because the CallFrame array has a fixed size, we need
-to ensure a deep call chain doesn't overflow it.
+还有一种错误需要报告。这一回，与其说是用户犯迷糊，倒不如说怪我们自己。CallFrame 数组的大小是固定的，得当心调用链太深，把数组撑爆了。
 
 ^code check-overflow (2 before, 1 after)
 
-In practice, if a program gets anywhere close to this limit, there's most likely
-a bug in some runaway recursive code.
+在实际程序里，如果调用深度已经快要逼近这个上限，多半是哪段递归代码出了毛病，收不住了。
 
-### Printing stack traces
+### 打印栈跟踪信息 <!-- #printing-stack-traces -->
 
-While we're on the subject of runtime errors, let's spend a little time making
-them more useful. Stopping on a runtime error is important to prevent the VM
-from crashing and burning in some ill-defined way. But simply aborting doesn't
-help the user fix their code that *caused* that error.
+既然说到运行时错误，咱们花点儿时间，让报错信息更有用些。遇到运行时错误就停下来很重要，免得虚拟机以某种难以预料的方式崩溃。可光是停下来，帮不了用户找出并改正*引发*错误的代码。
 
-The classic tool to aid debugging runtime failures is a **stack trace** -- a
-print out of each function that was still executing when the program died, and
-where the execution was at the point that it died. Now that we have a call stack
-and we've conveniently stored each function's name, we can show that entire
-stack when a runtime error disrupts the harmony of the user's existence. It
-looks like this:
+排查运行时故障有个经典工具，叫作**栈跟踪**（stack trace）。它把程序出错时所有尚未执行完毕的函数，以及各个函数执行到了哪里，都打印出来。现在我们有了调用栈，又恰好存下了每个函数的名字。下回运行时错误打破用户生活的宁静时，我们就能把整个调用栈展示给他看。代码如下。
 
 ^code runtime-error-stack (2 before, 2 after)
 
 <aside name="minus">
 
-The `- 1` is because the IP is already sitting on the next instruction to be
-executed but we want the stack trace to point to the previous failed
-instruction.
+这里要 `- 1`，是因为指令指针已经指向下一条指令了。往回退一个字节，就落在刚执行的那条指令的最后一个字节上。查这个字节对应的行号，就能找到出错或发起调用的那一行。
 
 </aside>
 
-After printing the error message itself, we walk the call stack from <span
-name="top">top</span> (the most recently called function) to bottom (the
-top-level code). For each frame, we find the line number that corresponds to the
-current `ip` inside that frame's function. Then we print that line number along
-with the function name.
+打印完错误消息本身，我们从栈<span name="top">顶</span>（最近调用的函数）一路走到栈底（顶层代码）。每走到一帧，就根据该帧当前的 `ip`，在相应的函数里找到对应的源代码行号，再把行号和函数名一起打印出来。
 
 <aside name="top">
 
-There is some disagreement on which order stack frames should be shown in a
-trace. Most put the innermost function as the first line and work their way
-towards the bottom of the stack. Python prints them out in the opposite order.
-So reading from top to bottom tells you how your program got to where it is, and
-the last line is where the error actually occurred.
+栈跟踪该按什么顺序展示各帧，大家的意见并不一致。大多数实现先把最内层函数印在第一行，然后一路印到栈底。Python 的顺序刚好相反。从上往下读，你就知道程序是怎样一步步走到这里的，最后一行才是真正出错的地方。
 
-There's a logic to that style. It ensures you can always see the innermost
-function even if the stack trace is too long to fit on one screen. On the other
-hand, the "[inverted pyramid][]" from journalism tells us we should put the most
-important information *first* in a block of text. In a stack trace, that's the
-function where the error actually occurred. Most other language implementations
-do that.
+这种排法自有它的道理。哪怕栈跟踪长到一屏都装不下，也总能看见最内层的函数。另一方面，新闻写作里的“[倒金字塔][inverted pyramid]”原则又告诉我们，一段文字里最重要的信息应该放在*最前面*。在栈跟踪里，最重要的就是实际出错的函数。其他大多数语言实现都这么排。
 
 [inverted pyramid]: https://en.wikipedia.org/wiki/Inverted_pyramid_(journalism)
 
 </aside>
 
-For example, if you run this broken program:
+比如，跑一下这段有错误的程序。
 
 ```lox
 fun a() { b(); }
@@ -1088,7 +684,7 @@ fun c() {
 a();
 ```
 
-It prints out:
+打印出的信息如下。
 
 ```text
 Expected 0 arguments but got 2.
@@ -1098,95 +694,58 @@ Expected 0 arguments but got 2.
 [line 7] in script
 ```
 
-That doesn't look too bad, does it?
+看起来还不错吧？
 
-### Returning from functions
+### 从函数返回 <!-- #returning-from-functions -->
 
-We're getting close. We can call functions, and the VM will execute them. But we
-can't *return* from them yet. We've had an `OP_RETURN` instruction for quite
-some time, but it's always had some kind of temporary code hanging out in it
-just to get us out of the bytecode loop. The time has arrived for a real
-implementation.
+快了快了。我们已经可以调用函数，虚拟机也会执行它们。可我们还没法从函数里*返回*。`OP_RETURN` 指令早就有了，只是里面一直塞着些临时代码，帮我们跳出字节码循环。现在，终于该给它一个正经的实现了。
 
 ^code interpret-return (1 before, 1 after)
 
-When a function returns a value, that value will be on top of the stack. We're
-about to discard the called function's entire stack window, so we pop that
-return value off and hang on to it. Then we discard the CallFrame for the
-returning function. If that was the very last CallFrame, it means we've finished
-executing the top-level code. The entire program is done, so we pop the main
-script function from the stack and then exit the interpreter.
+函数返回一个值时，那个值会在栈顶。眼看就要把被调用函数的整个栈窗口丢掉了，先把返回值弹出来，暂时保管好。接着丢弃正在返回的函数的 CallFrame。如果这是最后一个 CallFrame，说明顶层代码已经执行完毕。整个程序都结束了，就把脚本的主函数弹出栈，退出解释器。
 
-Otherwise, we discard all of the slots the callee was using for its parameters
-and local variables. That includes the same slots the caller used to pass the
-arguments. Now that the call is done, the caller doesn't need them anymore. This
-means the top of the stack ends up right at the beginning of the returning
-function's stack window.
+否则，就把被调用者这一帧占用的栈槽全部撤掉，包括存放函数本身的零号栈槽。用来存放形参的那些栈槽，原本也是调用者传递实参的地方。现在调用结束了，调用者也用不着它们了。这时，栈顶指针就退回到刚刚返回的函数的栈窗口起点。
 
-We push the return value back onto the stack at that new, lower location. Then
-we update the `run()` function's cached pointer to the current frame. Just like
-when we began a call, on the next iteration of the bytecode dispatch loop, the
-VM will read `ip` from that frame, and execution will jump back to the caller,
-right where it left off, immediately after the `OP_CALL` instruction.
+在这个更低的新位置上，把返回值重新压栈。然后，更新 `run()` 函数里缓存的当前帧指针。跟发起调用时一样，等字节码分派循环进入下一轮，虚拟机就会从这一帧读取 `ip`，跳回调用者，接着刚才停下来的地方往下执行。那里恰好是 `OP_CALL` 指令之后。
 
-<img src="image/calls-and-functions/return.png" alt="Each step of the return process: popping the return value, discarding the call frame, pushing the return value." />
+<img src="image/calls-and-functions/return.png" alt="先弹出返回值 18，再撤掉 sum() 的调用帧，最后把 18 压回栈上。现在栈上只剩脚本函数、4 和 18。" />
 
-Note that we assume here that the function *did* actually return a value, but
-a function can implicitly return by reaching the end of its body:
+<div class="figure-caption">看图中的 18。弹出返回值，撤掉调用帧，再把返回值压回去。这样，原先放着 sum 的位置就换成了这次调用的结果。</div>
+
+注意，这里假定函数*确实*返回了一个值。可函数也可以一路执行到函数体末尾，隐式返回。
 
 ```lox
 fun noReturn() {
   print "Do stuff";
-  // No return here.
+  // 这里没有 return 语句。
 }
 
 print noReturn(); // ???
 ```
 
-We need to handle that correctly too. The language is specified to implicitly
-return `nil` in that case. To make that happen, we add this:
+这种情况也得正确处理。语言规定，这时隐式返回 `nil`。为此，加上这一行。
 
 ^code return-nil (1 before, 2 after)
 
-The compiler calls `emitReturn()` to write the `OP_RETURN` instruction at the
-end of a function body. Now, before that, it emits an instruction to push `nil`
-onto the stack. And with that, we have working function calls! They can even
-take parameters! It almost looks like we know what we're doing here.
+在函数体末尾，编译器会调用 `emitReturn()` 写出 `OP_RETURN` 指令。现在，在它之前还会先生成一条把 `nil` 压栈的指令。这下，函数调用能用了！居然连参数也能传！看上去我们好像还真挺在行的。
 
-## Return Statements
+## return 语句 <!-- #return-statements -->
 
-If you want a function that returns something other than the implicit `nil`, you
-need a `return` statement. Let's get that working.
+想让函数返回点儿别的东西，光靠隐含的 `nil` 可不行，得用 `return` 语句。咱们把它做出来吧。
 
 ^code match-return (1 before, 1 after)
 
-When the compiler sees a `return` keyword, it goes here:
+编译器一遇到 `return` 关键字，就转到这里。
 
 ^code return-statement
 
-The return value expression is optional, so the parser looks for a semicolon
-token to tell if a value was provided. If there is no return value, the
-statement implicitly returns `nil`. We implement that by calling `emitReturn()`,
-which emits an `OP_NIL` instruction. Otherwise, we compile the return value
-expression and return it with an `OP_RETURN` instruction.
+返回值表达式可以省略，所以语法分析器先看看下一个词法单元是不是分号，以此判断有没有提供返回值。没写返回值，就隐式返回 `nil`。我们调用 `emitReturn()` 来实现，它会先生成一条 `OP_NIL` 指令。否则，就编译返回值表达式，再用一条 `OP_RETURN` 指令返回它的值。
 
-This is the same `OP_RETURN` instruction we've already implemented -- we don't
-need any new runtime code. This is quite a difference from jlox. There, we had
-to use exceptions to unwind the stack when a `return` statement was executed.
-That was because you could return from deep inside some nested blocks. Since
-jlox recursively walks the AST, that meant there were a bunch of Java method
-calls we needed to escape out of.
+用的还是已经实现好的那条 `OP_RETURN` 指令，运行时一行新代码都不用写。这跟 jlox 很不一样。在 jlox 里，执行 `return` 语句时，我们得借助异常逐层退出调用栈。因为函数有可能从层层嵌套的块深处返回，而 jlox 又是递归遍历 AST 的，于是一下子就得跳出好几层 Java 方法调用。
 
-Our bytecode compiler flattens that all out. We do recursive descent during
-parsing, but at runtime, the VM's bytecode dispatch loop is completely flat.
-There is no recursion going on at the C level at all. So returning, even from
-within some nested blocks, is as straightforward as returning from the end of
-the function's body.
+字节码编译器把这些全铺平了。虽然语法分析时用的是递归下降，到了运行时，虚拟机的字节码分派循环却是平平的一层。在 C 这一层，根本没有递归。所以，哪怕从好几层嵌套的块里面返回，也跟从函数体末尾返回一样简单。
 
-We're not totally done, though. The new `return` statement gives us a new
-compile error to worry about. Returns are useful for returning from functions
-but the top level of a Lox program is imperative code too. You shouldn't be able
-to <span name="worst">return</span> from there.
+不过，事情还没全做完。新添的 `return` 语句带来了一种需要检查的编译错误。从函数里返回当然有用，可 Lox 程序的顶层也能写命令式代码。用户不应该能从那里<span name="worst">返回</span>。
 
 ```lox
 return "What?!";
@@ -1194,156 +753,99 @@ return "What?!";
 
 <aside name="worst">
 
-Allowing `return` at the top level isn't the worst idea in the world. It would
-give you a natural way to terminate a script early. You could maybe even use a
-returned number to indicate the process's exit code.
+允许在顶层使用 `return` 也不算什么坏主意。那样一来，想让脚本提前结束，就有了个很自然的办法。说不定还能用返回的数字来指定进程的退出码。
 
 </aside>
 
-We've specified that it's a compile error to have a `return` statement outside
-of any function, which we implement like so:
+我们已经规定了，在函数之外出现 `return` 语句是编译错误。用下面的代码来检查。
 
 ^code return-from-script (1 before, 1 after)
 
-This is one of the reasons we added that FunctionType enum to the compiler.
+这就是当初给编译器添上 FunctionType 枚举的原因之一。
 
-## Native Functions
+## 原生函数 <!-- #native-functions -->
 
-Our VM is getting more powerful. We've got functions, calls, parameters,
-returns. You can define lots of different functions that can call each other in
-interesting ways. But, ultimately, they can't really *do* anything. The only
-user-visible thing a Lox program can do, regardless of its complexity, is print.
-To add more capabilities, we need to expose them to the user.
+虚拟机越来越强大了。有了函数、调用、形参和返回，想定义多少种不同的函数就能定义多少种，还能让它们以各种有趣的方式互相调用。可归根结底，它们还真*干不了*什么事。无论程序写得多复杂，Lox 能做的、用户看得见的事，只有打印。想让它多干些事，就得给用户开放更多能力。
 
-A programming language implementation reaches out and touches the material world
-through **native functions**. If you want to be able to write programs that
-check the time, read user input, or access the file system, we need to add
-native functions -- callable from Lox but implemented in C -- that expose those
-capabilities.
+编程语言的实现靠**原生函数**接触外面的现实世界。要让用户写出能查看时间、读取用户输入或访问文件系统的程序，我们就得添加原生函数。这些函数用 C 实现，可以从 Lox 里调用，借此把那些能力提供给用户。
 
-At the language level, Lox is fairly complete -- it's got closures, classes,
-inheritance, and other fun stuff. One reason it feels like a toy language is
-because it has almost no native capabilities. We could turn it into a real
-language by adding a long list of them.
+单看语言本身，Lox 已经相当完整了。它有闭包、类、继承，还有其他种种好玩的东西。之所以让人觉得像门玩具语言，一个原因就是它几乎没有什么原生功能。要是补上一长串原生函数，就能把它变成一门正经实用的语言。
 
-However, grinding through a pile of OS operations isn't actually very
-educational. Once you've seen how to bind one piece of C code to Lox, you get
-the idea. But you do need to see *one*, and even a single native function
-requires us to build out all the machinery for interfacing Lox with C. So we'll
-go through that and do all the hard work. Then, when that's done, we'll add one
-tiny native function just to prove that it works.
+不过，埋头把操作系统的一大堆操作逐一接进来，其实学不到多少东西。看过怎样把一段 C 代码绑定到 Lox 上，你就明白是怎么回事了。可总得亲眼看过*一个*例子。即便只加一个原生函数，也得把 Lox 跟 C 打交道的整套机制搭起来。那就把这些费工夫的活儿都做一遍吧。做完之后，再添一个小小的原生函数，证明这套机制确实管用。
 
-The reason we need new machinery is because, from the implementation's
-perspective, native functions are different from Lox functions. When they are
-called, they don't push a CallFrame, because there's no bytecode code for that
-frame to point to. They have no bytecode chunk. Instead, they somehow reference
-a piece of native C code.
+之所以需要一套新机制，是因为从实现的角度看，原生函数跟 Lox 函数并不一样。调用原生函数时，不会压入新的 CallFrame，因为根本没有字节码可供这一帧去指。它们没有字节码块，得想办法引用一段原生的 C 代码。
 
-We handle this in clox by defining native functions as an entirely different
-object type.
+在 clox 里，我们把原生函数定义成一种全新的对象类型，来处理这个区别。
 
 ^code obj-native (1 before, 2 after)
 
-The representation is simpler than ObjFunction -- merely an Obj header and a
-pointer to the C function that implements the native behavior. The native
-function takes the argument count and a pointer to the first argument on the
-stack. It accesses the arguments through that pointer. Once it's done, it
-returns the result value.
+它的表示比 ObjFunction 还简单，只有一个 Obj 头部和一个函数指针，指向实现相应功能的 C 函数。原生函数接收实参个数，以及一个指向栈上第一个实参的指针。通过这个指针就能访问各个实参。干完活儿，返回结果值。
 
-As always, a new object type carries some accoutrements with it. To create an
-ObjNative, we declare a constructor-like function.
+照例，新对象类型也有一套配套工具。要创建 ObjNative，先声明一个充当构造器的函数。
 
 ^code new-native-h (1 before, 1 after)
 
-We implement that like so:
+实现如下。
 
 ^code new-native
 
-The constructor takes a C function pointer to wrap in an ObjNative. It sets up
-the object header and stores the function. For the header, we need a new object
-type.
+这个构造器接收一个 C 函数指针，把它包装在 ObjNative 里。它设置好对象头，再把函数指针存起来。为此，对象头得有个新的对象类型可填。
 
 ^code obj-type-native (2 before, 2 after)
 
-The VM also needs to know how to deallocate a native function object.
+虚拟机也得知道怎样释放一个原生函数对象。
 
 ^code free-native (1 before, 1 after)
 
-There isn't much here since ObjNative doesn't own any extra memory. The other
-capability all Lox objects support is being printed.
+ObjNative 不另外占有别的内存，所以这里没多少事可做。还有一样所有 Lox 对象都支持的操作，那就是打印。
 
 ^code print-native (1 before, 1 after)
 
-In order to support dynamic typing, we have a macro to see if a value is a
-native function.
+为了支持动态类型，我们用一个宏来判断一个值是不是原生函数。
 
 ^code is-native (1 before, 1 after)
 
-Assuming that returns true, this macro extracts the C function pointer from a
-Value representing a native function:
+如果判断结果为真，就可以用下面这个宏，从表示原生函数的 Value 里取出 C 函数指针。
 
 ^code as-native (1 before, 1 after)
 
-All of this baggage lets the VM treat native functions like any other object.
-You can store them in variables, pass them around, throw them birthday parties,
-etc. Of course, the operation we actually care about is *calling* them -- using
-one as the left-hand operand in a call expression.
+带上这一大堆家当，虚拟机就能像对待其他对象一样对待原生函数了。你可以把它们存进变量里，传来传去，给它们办生日会，等等。当然，我们真正关心的操作是*调用*它们，也就是让它们出现在调用表达式的左操作数位置上。
 
-Over in `callValue()` we add another type case.
+在 `callValue()` 里再加一个处理新类型的分支。
 
 ^code call-native (2 before, 1 after)
 
-If the object being called is a native function, we invoke the C function right
-then and there. There's no need to muck with CallFrames or anything. We just
-hand off to C, get the result, and stuff it back in the stack. This makes native
-functions as fast as we can get.
+如果被调用的对象是原生函数，我们当场就调用相应的 C 函数。不必折腾 CallFrame 之类的东西。把工作交给 C，拿到结果，塞回栈里就行。这样，调用原生函数就能尽量快了。
 
-With this, users should be able to call native functions, but there aren't any
-to call. Without something like a foreign function interface, users can't define
-their own native functions. That's our job as VM implementers. We'll start with
-a helper to define a new native function exposed to Lox programs.
+这样一来，用户应该已经能调用原生函数了。可眼下一个能调的都没有。没有外部函数接口之类的机制，用户没法自己定义原生函数。这是我们这些虚拟机实现者的工作。先写个辅助函数，用来定义一个能从 Lox 程序里访问的新原生函数。
 
 ^code define-native
 
-It takes a pointer to a C function and the name it will be known as in Lox.
-We wrap the function in an ObjNative and then store that in a global variable
-with the given name.
+它接收一个 C 函数指针，以及这个函数在 Lox 里要用的名字。我们把函数包装成一个 ObjNative，再把它存进指定名字的全局变量里。
 
-You're probably wondering why we push and pop the name and function on the
-stack. That looks weird, right? This is the kind of stuff you have to worry
-about when <span name="worry">garbage</span> collection gets involved. Both
-`copyString()` and `newNative()` dynamically allocate memory. That means once we
-have a GC, they can potentially trigger a collection. If that happens, we need
-to ensure the collector knows we're not done with the name and ObjFunction so
-that it doesn't free them out from under us. Storing them on the value stack
-accomplishes that.
+你大概正纳闷，为什么要把名字和函数压栈，又弹出来？看起来怪怪的，对吧？一旦牵涉到<span name="worry">垃圾</span>回收，就得操心这种事。`copyString()` 和 `newNative()` 都可能动态分配内存，往全局变量表里添加条目时也可能要扩容。也就是说，等有了垃圾回收器，它们就都有可能触发一次回收。万一分配过程中真的触发了回收，得确保回收器知道我们手里已有的名字字符串和 ObjNative 对象还要用，别趁我们不留神就把它们释放了。把它们放在值栈上，就能达到这个目的。
 
 <aside name="worry">
 
-Don't worry if you didn't follow all that. It will make a lot more sense once we
-get around to [implementing the GC][gc].
+没跟上也别担心。等我们[实现垃圾回收器][gc]时，这些事就好懂多了。
 
 [gc]: garbage-collection.html
 
 </aside>
 
-It feels silly, but after all of that work, we're going to add only one
-little native function.
+忙活了这么半天，最后只打算添这么一个小小的原生函数，想想还挺滑稽的。
 
 ^code clock-native
 
-This returns the elapsed time since the program started running, in seconds. It's
-handy for benchmarking Lox programs. In Lox, we'll name it `clock()`.
+它以秒为单位，返回程序运行以来消耗的 CPU 时间。用它给 Lox 程序做基准测试很方便。在 Lox 里，就叫它 `clock()`。
 
 ^code define-native-clock (1 before, 1 after)
 
-To get to the C standard library `clock()` function, the "vm" module needs an
-include.
+要用到 C 标准库的 `clock()` 函数，vm 模块还得包含一个头文件。
 
 ^code vm-include-time (1 before, 2 after)
 
-That was a lot of material to work through, but we did it! Type this in and try
-it out:
+这一大堆内容，总算都啃下来了！把这段程序敲进去试试。
 
 ```lox
 fun fib(n) {
@@ -1356,58 +858,30 @@ print fib(35);
 print clock() - start;
 ```
 
-We can write a really inefficient recursive Fibonacci function. Even better, we
-can measure just <span name="faster">*how*</span> inefficient it is. This is, of
-course, not the smartest way to calculate a Fibonacci number. But it is a good
-way to stress test a language implementation's support for function calls. On my
-machine, running this in clox is about five times faster than in jlox. That's
-quite an improvement.
+现在我们能写出一个效率低得惊人的递归函数，用来计算斐波那契数。更妙的是，还能测一测它的效率<span name="faster">*到底*</span>有多低。当然，算斐波那契数还有聪明得多的办法。不过，要给一门语言实现里的函数调用机制做压力测试，这倒是个好办法。在我的机器上，这段程序用 clox 跑，速度大约是用 jlox 跑的五倍。进步可不小。
 
 <aside name="faster">
 
-It's a little slower than a comparable Ruby program run in Ruby 2.4.3p205, and
-about 3x faster than one run in Python 3.7.3. And we still have a lot of simple
-optimizations we can do in our VM.
+跟相应的 Ruby 程序在 Ruby 2.4.3p205 上的表现相比，稍微慢一点儿。跟 Python 3.7.3 相比，速度大约是它的三倍。而我们的虚拟机还有许多简单的优化可以做。
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Reading and writing the `ip` field is one of the most frequent operations
-    inside the bytecode loop. Right now, we access it through a pointer to the
-    current CallFrame. That requires a pointer indirection which may force the
-    CPU to bypass the cache and hit main memory. That can be a real performance
-    sink.
+1.  读写 `ip` 字段是字节码循环里最频繁的操作之一。目前，我们通过一个指向当前 CallFrame 的指针访问它。这就多了一次间接访问。万一缓存没有命中，CPU 就可能得去读主存，性能损失可不小。
 
-    Ideally, we'd keep the `ip` in a native CPU register. C doesn't let us
-    *require* that without dropping into inline assembly, but we can structure
-    the code to encourage the compiler to make that optimization. If we store
-    the `ip` directly in a C local variable and mark it `register`, there's a
-    good chance the C compiler will accede to our polite request.
+    理想的情况是把 `ip` 一直放在 CPU 寄存器里。在 C 里，除非用上内联汇编，否则没法*硬性要求*编译器这样做。不过，我们可以调整代码写法，促使编译器做这项优化。要是把 `ip` 直接放进一个 C 局部变量，再给它加上 `register` 修饰符，C 编译器说不定就会欣然接受这份客气的请求。
 
-    This does mean we need to be careful to load and store the local `ip` back
-    into the correct CallFrame when starting and ending function calls.
-    Implement this optimization. Write a couple of benchmarks and see how it
-    affects the performance. Do you think the extra code complexity is worth it?
+    这也意味着，在开始和结束函数调用时，得格外小心，确保把局部变量 `ip` 的值写回正确的 CallFrame，又从正确的 CallFrame 里读出新值。实现这项优化。写几个基准测试，看看它对性能有什么影响。你觉得值得为此增加代码的复杂性吗？
 
-2.  Native function calls are fast in part because we don't validate that the
-    call passes as many arguments as the function expects. We really should, or
-    an incorrect call to a native function without enough arguments could cause
-    the function to read uninitialized memory. Add arity checking.
+2.  原生函数调用之所以快，一部分原因是我们没有检查传入的实参个数是否符合函数的要求。其实还是应该检查的。要是调用原生函数时少传了实参，函数就可能读到未初始化的内存。请加上元数检查。
 
-3.  Right now, there's no way for a native function to signal a runtime error.
-    In a real implementation, this is something we'd need to support because
-    native functions live in the statically typed world of C but are called
-    from dynamically typed Lox land. If a user, say, tries to pass a string to
-    `sqrt()`, that native function needs to report a runtime error.
+3.  目前，原生函数没办法报告运行时错误。真正的语言实现需要支持这一点，因为原生函数生活在静态类型的 C 世界里，调用它们的却是动态类型的 Lox 代码。比如，用户要是试图给 `sqrt()` 传一个字符串，这个原生函数就得报告运行时错误。
 
-    Extend the native function system to support that. How does this capability
-    affect the performance of native calls?
+    扩展原生函数机制，让它能报告这类错误。这项能力对原生函数的调用性能有何影响？
 
-4.  Add some more native functions to do things you find useful. Write some
-    programs using those. What did you add? How do they affect the feel of the
-    language and how practical it is?
+4.  再添几个你觉得有用的原生函数，用它们写一些程序。你加了哪些函数？它们给这门语言的使用感受和实用性带来了什么变化？
 
 </div>

@@ -1,694 +1,438 @@
-> When you are a Bear of Very Little Brain, and you Think of Things, you find
-> sometimes that a Thing which seemed very Thingish inside you is quite
-> different when it gets out into the open and has other people looking at it.
+> 你要是一只脑瓜子不大灵光的小熊，又偏偏爱琢磨事情，有时就会发现，一件事情待在自己脑袋里时，明明挺像那么回事儿的，等把它拿到外面来，让别人一瞧，竟完全成了另一回事儿。
 >
-> <cite>A. A. Milne, <em>Winnie-the-Pooh</em></cite>
+> <cite>A. A. 米尔恩，<em>《小熊维尼》</em></cite>
 
-The past few chapters were huge, packed full of complex techniques and pages of
-code. In this chapter, there's only one new concept to learn and a scattering of
-straightforward code. You've earned a respite.
+前几章可真够长的，塞满了复杂的技术和一页又一页的代码。这一章只有一个新概念要学，再加上零零星星几段直白的代码。你也该喘口气了。
 
-Lox is <span name="unityped">dynamically</span> typed. A single variable can
-hold a Boolean, number, or string at different points in time. At least, that's
-the idea. Right now, in clox, all values are numbers. By the end of the chapter,
-it will also support Booleans and `nil`. While those aren't super interesting,
-they force us to figure out how our value representation can dynamically handle
-different types.
+Lox 采用<span name="unityped">动态</span>类型。同一个变量，在不同的时候可以装布尔值、数字或字符串。至少，设计上是这么打算的。目前在 clox 里，所有值都还是数字。到这一章结束时，它也能支持布尔值和 `nil` 了。这两种值本身倒没多大意思，可它们逼着我们想清楚，怎样设计值的表示方式，才能在运行时应付不同的类型。
 
 <aside name="unityped">
 
-There is a third category next to statically typed and dynamically typed:
-**unityped**. In that paradigm, all variables have a single type, usually a
-machine register integer. Unityped languages aren't common today, but some
-Forths and BCPL, the language that inspired C, worked like this.
+说到静态类型和动态类型，还有一种有趣的情形值得一提，叫作**单类型**（unityped）。在这类语言里，所有变量都属于同一种类型，通常是能放进一个机器寄存器的整数。单类型语言今天已经不多见了，不过，某些 Forth 方言和启发了 C 语言的 BCPL 就是这么做的。
 
-As of this moment, clox is unityped.
+截至此刻，clox 还是单类型的。
 
 </aside>
 
-## Tagged Unions
+## 带标签的联合体 <!-- #tagged-unions -->
 
-The nice thing about working in C is that we can build our data structures from
-the raw bits up. The bad thing is that we *have* to do that. C doesn't give you
-much for free at compile time and even less at runtime. As far as C is
-concerned, the universe is an undifferentiated array of bytes. It's up to us to
-decide how many of those bytes to use and what they mean.
+用 C 的好处是，可以从最底层的比特开始，亲手搭出自己的数据结构。坏处是，你*非得*这么做不可。编译时，C 免费送你的东西就不多，到了运行时更是寥寥无几。在 C 眼里，整个世界就是一片浑然无别的字节。要用多少字节，每个字节代表什么，都得我们自己说了算。
 
-In order to choose a value representation, we need to answer two key questions:
+要为值选一种表示方式，先得回答两个关键问题。
 
-1.  **How do we represent the type of a value?** If you try to, say, multiply a
-    number by `true`, we need to detect that error at runtime and report it. In
-    order to do that, we need to be able to tell what a value's type is.
+1.  **怎样表示值的类型？** 比如，用户试图拿一个数字乘以 `true`，我们得在运行时发现这个错误并报告给用户。要做到这一点，就得有办法判明一个值是什么类型。
 
-2.  **How do we store the value itself?** We need to not only be able to tell
-    that three is a number, but that it's different from the number four. I
-    know, seems obvious, right? But we're operating at a level where it's good
-    to spell these things out.
+2.  **怎样存放值本身？** 我们得知道三是个数，还得知道它跟四是两个不同的数。我知道，听上去这不就是废话吗？可手头的工作已经深入到了这个层次，还是把话说清楚为好。
 
-Since we're not just designing this language but building it ourselves, when
-answering these two questions we also have to keep in mind the implementer's
-eternal quest: to do it *efficiently*.
+这门语言既要我们设计，又要我们亲手实现。所以，回答这两个问题时，还得惦记着实现者永恒的追求，怎样才能做得*高效*？
 
-Language hackers over the years have come up with a variety of clever ways to
-pack the above information into as few bits as possible. For now, we'll start
-with the simplest, classic solution: a **tagged union**. A value contains two
-parts: a type "tag", and a payload for the actual value. To store the value's
-type, we define an enum for each kind of value the VM supports.
+这些年来，设计编程语言的人想出了许多巧妙的办法，把上面这些信息塞进尽可能少的比特里。我们先从最简单的经典方案开始，叫作**带标签的联合体**（tagged union）。一个值由两部分组成，一部分是标明类型的“标签”，另一部分是存放实际数据的载荷。为了记录值的类型，我们定义一个枚举，虚拟机支持的每种值各占一项。
 
 ^code value-type (2 before, 1 after)
 
 <aside name="user-types">
 
-The cases here cover each kind of value that has *built-in support in the VM*.
-When we get to adding classes to the language, each class the user defines
-doesn't need its own entry in this enum. As far as the VM is concerned, every
-instance of a class is the same type: "instance".
+这里的枚举项对应的是虚拟机*内置支持*的各种值。以后给语言加入类的时候，用不着每遇到一个用户定义的类，就往这个枚举里添一项。在虚拟机看来，各种类的实例都属于同一个类型，叫作“实例”。
 
-In other words, this is the VM's notion of "type", not the user's.
+换句话说，这里说的“类型”是虚拟机眼里的类型，跟用户眼里的类型不一定是同一回事。
 
 </aside>
 
-For now, we have only a couple of cases, but this will grow as we add strings,
-functions, and classes to clox. In addition to the type, we also need to store
-the data for the value -- the `double` for a number, `true` or `false` for a
-Boolean. We could define a struct with fields for each possible type.
+目前只有三项，不过等 clox 支持字符串、函数和类时，我们还要给这个枚举加上一项，用来表示对象。除了类型，还得存下值的数据本身。数字要存一个 `double`，布尔值要存 `true` 或 `false`。可以定义一个结构体，为每种可能的类型都留一个字段。
 
-<img src="image/types-of-values/struct.png" alt="A struct with two fields laid next to each other in memory." />
+<img src="image/types-of-values/struct.png" alt="示意图中，结构体的 double 字段占 8 字节，bool 字段另占 1 字节，未画出可能的尾部填充。" />
 
-But this is a waste of memory. A value can't simultaneously be both a number and
-a Boolean. So at any point in time, only one of those fields will be used. C
-lets you optimize this by defining a <span name="sum">union</span>. A union
-looks like a struct except that all of its fields overlap in memory.
+可这样很浪费内存。一个值不可能既是数字，又是布尔值。任一时刻，这些字段里只会用到一个。C 允许我们定义一个<span name="sum">联合体</span>（union）来省下这部分空间。联合体看起来很像结构体，只是它的所有字段在内存中都从同一位置开始，彼此重叠。
 
 <aside name="sum">
 
-If you're familiar with a language in the ML family, structs and unions in C
-roughly mirror the difference between product and sum types, between tuples
-and algebraic data types.
+如果你熟悉 ML 家族的语言，可以打个比方。C 的结构体像元组，所有字段都在，这是积类型。带标签的联合体像有多个构造分支的代数数据类型，每次只选一个分支，这是和类型。
 
 </aside>
 
-<img src="image/types-of-values/union.png" alt="A union with two fields overlapping in memory." />
+<img src="image/types-of-values/union.png" alt="联合体的两个成员从同一个地址开始，8 字节的 double 和 1 字节的 bool 共用这片内存。" />
 
-The size of a union is the size of its largest field. Since the fields all reuse
-the same bits, you have to be very careful when working with them. If you store
-data using one field and then access it using <span
-name="reinterpret">another</span>, you will reinterpret what the underlying bits
-mean.
+联合体的大小由它最大的字段决定（必要时还要加上满足对齐要求的填充）。所有字段都复用同一批比特，所以操作时得十分小心。要是通过一个字段存入数据，却通过<span name="reinterpret">另一个</span>字段读取，那些底层比特就会被赋予全然不同的含义。
 
 <aside name="reinterpret">
 
-Using a union to interpret bits as different types is the quintessence of C. It
-opens up a number of clever optimizations and lets you slice and dice each byte
-of memory in ways that memory-safe languages disallow. But it is also wildly
-unsafe and will happily saw your fingers off if you don't watch out.
+用联合体把一批比特按不同类型来解释，堪称 C 的精髓。这既为许多巧妙的优化开了门，也让你能对每个字节切来切去，做出许多内存安全语言不允许的操作。可这招也危险得很，一个不留神，连手指头都能给你锯下来。
 
 </aside>
 
-As the name "tagged union" implies, our new value representation combines these
-two parts into a single struct.
+正如“带标签的联合体”这个名字所说，我们的新表示把这两部分合进同一个结构体里。
 
 ^code value (2 before, 2 after)
 
-There's a field for the type tag, and then a second field containing the union
-of all of the underlying values. On a 64-bit machine with a typical C compiler,
-the layout looks like this:
+第一个字段存放类型标签，第二个字段是一个联合体，容纳各种可能的底层数据。在 64 位机器上，用常见的 C 编译器编译出来，布局大致如下。
 
 <aside name="as">
 
-A smart language hacker gave me the idea to use "as" for the name of the union
-field because it reads nicely, almost like a cast, when you pull the various
-values out.
+一位聪明的语言开发者给我出了个主意，把这个联合体字段取名叫“as”。这样，取出不同类型的值时，代码读起来很顺口，几乎就像在做类型转换。
 
 </aside>
 
-<img src="image/types-of-values/value.png" alt="The full value struct, with the type and as fields next to each other in memory." />
+<img src="image/types-of-values/value.png" alt="图中的 Value 共占 16 字节，4 字节的 type 之后是 4 字节的填充，再往后是 8 字节的联合体 as。" />
 
-The four-byte type tag comes first, then the union. Most architectures prefer
-values be aligned to their size. Since the union field contains an eight-byte
-double, the compiler adds four bytes of <span name="pad">padding</span> after
-the type field to keep that double on the nearest eight-byte boundary. That
-means we're effectively spending eight bytes on the type tag, which only needs
-to represent a number between zero and three. We could stuff the enum in a
-smaller size, but all that would do is increase the padding.
+开头是四字节的类型标签，后面是联合体。多数架构都希望数据按一定的字节边界对齐。这里，联合体中有一个八字节的 double，所以编译器在类型字段后加了四字节的<span name="pad">填充</span>，让 double 落在下一个八字节边界上。这样算下来，光类型标签就花掉了八个字节。可它要表示的，眼下不过是 0、1、2 这三个小整数中的一个。即便让枚举少占几字节，省下的空间也只会变成更多填充。
 
 <aside name="pad">
 
-We could move the tag field *after* the union, but that doesn't help much
-either. Whenever we create an array of Values -- which is where most of our
-memory usage for Values will be -- the C compiler will insert that same padding
-*between* each Value to keep the doubles aligned.
+也可以把标签字段挪到联合体*后面*，可那样也好不了多少。每当创建 Value 数组时，为了让里面的 double 保持对齐，C 编译器照样得在相邻元素*之间*留出那么多填充空间。而 Value 占用的大部分内存，恰恰就在这些数组里。
 
 </aside>
 
-So our Values are 16 bytes, which seems a little large. We'll improve it
-[later][optimization]. In the meantime, they're still small enough to store on
-the C stack and pass around by value. Lox's semantics allow that because the
-only types we support so far are **immutable**. If we pass a copy of a Value
-containing the number three to some function, we don't need to worry about the
-caller seeing modifications to the value. You can't "modify" three. It's three
-forever.
+这样，每个 Value 占 16 字节，似乎有点儿大。[后面][optimization]我们会改进它。眼下，这个个头仍然小到能放在 C 的栈上，按值传来传去。从 Lox 的语义上说，这么做也没问题，因为目前支持的几种类型，其值都是**不可变的**。把一个装着数字三的 Value 复制一份传给某个函数，我们无须操心调用者能否看到函数对这个值所做的修改。你压根儿就没法“修改”三。三永远是三。
 
 [optimization]: optimization.html
 
-## Lox Values and C Values
+## Lox 的值与 C 的值 <!-- #lox-values-and-c-values -->
 
-That's our new value representation, but we aren't done. Right now, the rest of
-clox assumes Value is an alias for `double`. We have code that does a straight C
-cast from one to the other. That code is all broken now. So sad.
+值的新表示方式就这么定了，可我们还没完工。clox 里的其他代码仍然假定 Value 是 `double` 的别名。有些地方直接用 C 的强制类型转换在两者之间转来转去。现在，这些代码全坏了。真伤心。
 
-With our new representation, a Value can *contain* a double, but it's not
-*equivalent* to it. There is a mandatory conversion step to get from one to the
-other. We need to go through the code and insert those conversions to get clox
-working again.
+采用新表示之后，Value 可以*包含*一个 double，却不再跟它*等价*了。从一边到另一边，都少不了一次显式转换。要让 clox 恢复运转，得通读代码，在该转换的地方把转换加上。
 
-We'll implement these conversions as a handful of macros, one for each type and
-operation. First, to promote a native C value to a clox Value:
+我们用几个宏来实现这些转换，每种类型、每种操作各有相应的宏。先看怎么把 C 原生的值包装成 clox 的 Value。
 
 ^code value-macros (1 before, 2 after)
 
-Each one of these takes a C value of the appropriate type and produces a Value
-that has the correct type tag and contains the underlying value. This hoists
-statically typed values up into clox's dynamically typed universe. In order to
-*do* anything with a Value, though, we need to unpack it and get the C value
-back out.
+这些宏负责构造 Value。对布尔值和数值来说，宏接收一个相应类型的 C 值，打上正确的类型标签，把底层值装在里面。空值只有一种，直接用 `NIL_VAL` 就行，不用传实参。这样，就把静态类型的值带进了 clox 的动态类型世界。不过，真要用 Value *做*点儿什么，我们还得拆开包装，把里面的 C 值取出来。
 
 ^code as-macros (1 before, 2 after)
 
 <aside name="as-null">
 
-There's no `AS_NIL` macro because there is only one `nil` value, so a Value with
-type `VAL_NIL` doesn't carry any extra data.
+这里没有 `AS_NIL` 宏。`nil` 只有一个可能的值，类型为 `VAL_NIL` 的 Value 无须携带额外数据。
 
 </aside>
 
-<span name="as-null">These</span> macros go in the opposite direction. Given a
-Value of the right type, they unwrap it and return the corresponding raw C
-value. The "right type" part is important! These macros directly access the
-union fields. If we were to do something like:
+<span name="as-null">这几个</span>宏走的是反方向。给它们一个类型正确的 Value，它们就拆开包装，返回相应的原始 C 值。“类型正确”这几个字很要紧！这些宏直接访问联合体的字段。要是这么写……
 
 ```c
 Value value = BOOL_VAL(true);
 double number = AS_NUMBER(value);
 ```
 
-Then we may open a smoldering portal to the Shadow Realm. It's not safe to use
-any of the `AS_` macros unless we know the Value contains the appropriate type.
-To that end, we define a last few macros to check a Value's type.
+……我们恐怕会打开一道冒着黑烟、直通暗影世界的大门。除非已经知道 Value 里装的是什么类型，否则贸然用任何一个 `AS_` 宏都不安全。为此，最后再定义几个宏，专门检查 Value 的类型。
 
 ^code is-macros (1 before, 2 after)
 
-<span name="universe">These</span> macros return `true` if the Value has that
-type. Any time we call one of the `AS_` macros, we need to guard it behind a
-call to one of these first. With these eight macros, we can now safely shuttle
-data between Lox's dynamic world and C's static one.
+如果 Value 恰好具有相应类型，<span name="universe">这些</span>宏就返回 `true`。每次调用某个 `AS_` 宏之前，都要先用相应的检查宏把好关。有了这八个宏，我们就能在 Lox 的动态类型世界和 C 的静态类型世界之间安全地传递数据了。
 
 <aside name="universe">
 
-<img src="image/types-of-values/universe.png" alt="The earthly C firmament with the Lox heavens above." />
+<img src="image/types-of-values/universe.png" alt="下方是 C 的凡间，有 bool、double 等类型，上方是 Lox 的天界，只有统一的 Value。" />
 
-The `_VAL` macros lift a C value into the heavens. The `AS_` macros bring it
-back down.
+`_VAL` 宏让 C 的值升上天去，`AS_` 宏再把它带回人间。
 
 </aside>
 
-## Dynamically Typed Numbers
+## 动态类型下的数字 <!-- #dynamically-typed-numbers -->
 
-We've got our value representation and the tools to convert to and from it. All
-that's left to get clox running again is to grind through the code and fix every
-place where data moves across that boundary. This is one of those sections of
-the book that isn't exactly mind-blowing, but I promised I'd show you every
-single line of code, so here we are.
+值的表示方式有了，来回转换的工具也有了。要让 clox 重新跑起来，只剩下一件细活，挨个儿检查代码，修好每个让数据跨越这道边界的地方。这一节大概不会让你大开眼界，可我答应过，代码一行不落全给你看，所以，来吧。
 
-The first values we create are the constants generated when we compile number
-literals. After we convert the lexeme to a C double, we simply wrap it in a
-Value before storing it in the constant table.
+最先创建出来的值，是编译数字字面量时生成的常量。把词素转换成 C 的 double 后，先把它包成一个 Value，再存进常量表就行。
 
 ^code const-number-val (1 before, 1 after)
 
-Over in the runtime, we have a function to print values.
+运行时系统里还有个打印值的函数。
 
 ^code print-number-value (1 before, 1 after)
 
-Right before we send the Value to `printf()`, we unwrap it and extract the
-double value. We'll revisit this function shortly to add the other types, but
-let's get our existing code working first.
+就在把值交给 `printf()` 之前，我们拆开 Value，取出里面的 double。很快还要回到这个函数，添加对其他类型的支持。不过，先让现有代码跑起来。
 
-### Unary negation and runtime errors
+### 一元取负与运行时错误 <!-- #unary-negation-and-runtime-errors -->
 
-The next simplest operation is unary negation. It pops a value off the stack,
-negates it, and pushes the result. Now that we have other types of values, we
-can't assume the operand is a number anymore. The user could just as well do:
+接下来最简单的操作是一元取负。从栈上弹出一个值，取负，再把结果压回去。现在有了其他类型的值，就不能再想当然地认定操作数一定是数字。用户完全可能这么写。
 
 ```lox
-print -false; // Uh...
+print -false; // 呃……
 ```
 
-We need to handle that gracefully, which means it's time for *runtime errors*.
-Before performing an operation that requires a certain type, we need to make
-sure the Value *is* that type.
+我们得妥善处理这种情况。这就轮到*运行时错误*登场了。某项操作对类型有要求，执行之前就得确认，手里的 Value *确实*是那种类型。
 
-For unary negation, the check looks like this:
+对于一元取负，检查如下。
 
 ^code op-negate (1 before, 1 after)
 
-First, we check to see if the Value on top of the stack is a number. If it's
-not, we report the runtime error and <span name="halt">stop</span> the
-interpreter. Otherwise, we keep going. Only after this validation do we unwrap
-the operand, negate it, wrap the result and push it.
+先检查栈顶的 Value 是不是数字。如果不是，就报告运行时错误，<span name="halt">停止</span>本次解释执行。否则就继续。只有通过这道检查，才会拆开操作数，取负，把结果重新包起来并压栈。
 
 <aside name="halt">
 
-Lox's approach to error-handling is rather... *spare*. All errors are fatal and
-immediately halt the interpreter. There's no way for user code to recover from
-an error. If Lox were a real language, this is one of the first things I would
-remedy.
+Lox 处理错误的方式颇为……*简朴*。一出错，当次解释执行就会立即终止。用户代码没法自己从错误中恢复。如果真要把 Lox 做成一门实用的语言，这是我最先想补上的功能之一。
 
 </aside>
 
-To access the Value, we use a new little function.
+为了查看这个 Value，我们新写了个小函数。
 
 ^code peek
 
-It returns a Value from the stack but doesn't <span name="peek">pop</span> it.
-The `distance` argument is how far down from the top of the stack to look: zero
-is the top, one is one slot down, etc.
+它返回栈上的一个 Value，却不把它<span name="peek">弹出</span>。参数 `distance` 表示从栈顶往下看多远。零就是栈顶，一就是栈顶往下一格，以此类推。
 
 <aside name="peek">
 
-Why not just pop the operand and then validate it? We could do that. In later
-chapters, it will be important to leave operands on the stack to ensure the
-garbage collector can find them if a collection is triggered in the middle of
-the operation. I do the same thing here mostly out of habit.
+为什么不先把操作数弹出来再检查呢？这里当然可以。可到了后面几章，把操作数留在栈上就很重要了。万一操作进行到一半触发垃圾回收，得保证垃圾回收器能找到它们。这里也这么写，主要是出于习惯。
 
 </aside>
 
-We report the runtime error using a new function that we'll get a lot of mileage
-out of over the remainder of the book.
+报告运行时错误用的是下面这个新函数。接下来的章节会经常用到它。
 
 ^code runtime-error
 
-You've certainly *called* variadic functions -- ones that take a varying number
-of arguments -- in C before: `printf()` is one. But you may not have *defined*
-your own. This book isn't a C <span name="tutorial">tutorial</span>, so I'll
-skim over it here, but basically the `...` and `va_list` stuff let us pass an
-arbitrary number of arguments to `runtimeError()`. It forwards those on to
-`vfprintf()`, which is the flavor of `printf()` that takes an explicit
-`va_list`.
+你写 C 程序时肯定*调用*过可变参数函数，也就是可以接收不同数量实参的函数。`printf()` 就是一个。不过，你未必亲手*定义*过。这本书并非 C 语言<span name="tutorial">教程</span>，这里就一笔带过。简单说，靠着 `...` 和 `va_list` 这套机制，我们可以把任意多个实参传给 `runtimeError()`。它再把这些实参转交给 `vfprintf()`，也就是显式接收 `va_list` 参数的 `printf()` 家族成员。
 
 <aside name="tutorial">
 
-If you are looking for a C tutorial, I love *[The C Programming Language][kr]*,
-usually called "K&R" in honor of its authors. It's not entirely up to date, but
-the quality of the writing more than makes up for it.
+如果你正在找一本 C 语言教程，我很喜欢《[C 程序设计语言][kr]》（The C Programming Language）。大家常用两位作者姓氏的首字母，简称它为“K&R”。书里的内容并非全都跟得上今天的标准，但光凭写得好，就足以弥补这一点。
 
 [kr]: https://www.cs.princeton.edu/~bwk/cbook.html
 
 </aside>
 
-Callers can pass a format string to `runtimeError()` followed by a number of
-arguments, just like they can when calling `printf()` directly. `runtimeError()`
-then formats and prints those arguments. We won't take advantage of that in this
-chapter, but later chapters will produce formatted runtime error messages that
-contain other data.
+调用者可以给 `runtimeError()` 传一个格式字符串，后面跟上若干实参，跟直接调用 `printf()` 完全一样。接着，`runtimeError()` 按照格式打印出这些实参。这一章还用不上这份灵活性，后面几章则会用它把其他数据嵌进运行时错误消息里。
 
-After we show the hopefully helpful error message, we tell the user which <span
-name="stack">line</span> of their code was being executed when the error
-occurred. Since we left the tokens behind in the compiler, we look up the line
-in the debug information compiled into the chunk. If our compiler did its job
-right, that corresponds to the line of source code that the bytecode was
-compiled from.
+显示完那条但愿能帮上忙的错误消息，我们再告诉用户，出错时程序正在执行源码的哪一<span name="stack">行</span>。词法单元早就留在编译器那边了，所以，我们要从编译进字节码块的调试信息里查行号。只要编译器没出岔子，查到的就是这段字节码所对应的源码行。
 
-We look into the chunk's debug line array using the current bytecode instruction
-index *minus one*. That's because the interpreter advances past each instruction
-before executing it. So, at the point that we call `runtimeError()`, the failed
-instruction is the previous one.
+查字节码块里的调试行号数组时，我们用当前指令指针所指的字节下标*减一*。这是因为解释器在执行指令时已经向前读过了它。等调用 `runtimeError()` 时，指针刚刚越过的那个字节属于出错的指令。
 
 <aside name="stack">
 
-Just showing the immediate line where the error occurred doesn't provide much
-context. Better would be a full stack trace. But we don't even have functions to
-call yet, so there is no call stack to trace.
+光显示直接出错的那一行，能给出的上下文太少。最好能有完整的栈跟踪信息。可我们连函数调用都还没实现，哪来的调用栈呢？
 
 </aside>
 
-In order to use `va_list` and the macros for working with it, we need to bring
-in a standard header.
+要使用 `va_list` 和配套的宏，得包含一个标准头文件。
 
 ^code include-stdarg (1 after)
 
-With this, our VM can not only do the right thing when we negate numbers (like
-it used to before we broke it), but it also gracefully handles erroneous
-attempts to negate other types (which we don't have yet, but still).
+现在，对数字取负时，虚拟机又能像被我们改坏之前一样给出正确结果了。哪怕有人试图给其他类型的值取负，它也能妥善应对（好吧，眼下我们甚至还生成不了那些值）。
 
-### Binary arithmetic operators
+### 二元算术运算符 <!-- #binary-arithmetic-operators -->
 
-We have our runtime error machinery in place now, so fixing the binary operators
-is easier even though they're more complex. We support four binary operators
-today: `+`, `-`, `*`, and `/`. The only difference between them is which
-underlying C operator they use. To minimize redundant code between the four
-operators, we wrapped up the commonality in a big preprocessor macro that takes
-the operator token as a parameter.
+有了报告运行时错误的机制，接下来修复二元运算符，事情虽复杂些，做起来倒更容易了。目前我们支持四个二元运算符，`+`、`-`、`*` 和 `/`。它们之间唯一的区别，是底下用的 C 运算符不同。为了尽量少写重复代码，我们把四者的共同逻辑包进了一个大大的预处理器宏，把运算符本身作为参数传进去。
 
-That macro seemed like overkill a [few chapters ago][], but we get the benefit
-from it today. It lets us add the necessary type checking and conversions in one
-place.
+[几章之前][few chapters ago]，那个宏看起来也许有点儿小题大做，今天就尝到甜头了。所需的类型检查和转换，只需在一个地方加上就行。
 
 [few chapters ago]: a-virtual-machine.html#binary-operators
 
 ^code binary-op (1 before, 2 after)
 
-Yeah, I realize that's a monster of a macro. It's not what I'd normally consider
-good C practice, but let's roll with it. The changes are similar to what we did
-for unary negate. First, we check that the two operands are both numbers. If
-either isn't, we report a runtime error and yank the ejection seat lever.
+是，我知道，这宏长得像个怪物。平时我可不会把它当成好 C 代码的典范，不过这里就先这么着吧。要改的地方跟一元取负差不多。先检查两个操作数是不是都是数字。只要有一个不是，就报告运行时错误，拉下弹射座椅的把手，紧急脱身。
 
-If the operands are fine, we pop them both and unwrap them. Then we apply the
-given operator, wrap the result, and push it back on the stack. Note that we
-don't wrap the result by directly using `NUMBER_VAL()`. Instead, the wrapper to
-use is passed in as a macro <span name="macro">parameter</span>. For our
-existing arithmetic operators, the result is a number, so we pass in the
-`NUMBER_VAL` macro.
+如果操作数没问题，就把两个都弹出来，拆开包装。接着用指定的运算符做运算，包好结果，再压回栈里。注意，这里没有直接用 `NUMBER_VAL()` 包装结果。用哪个宏来包装，本身也是个宏<span name="macro">参数</span>。现有的算术运算符都产生数字，所以我们传入 `NUMBER_VAL` 宏。
 
 <aside name="macro">
 
-Did you know you can pass macros as parameters to macros? Now you do!
+你知道宏还可以作为参数传给另一个宏吗？现在知道了！
 
 </aside>
 
 ^code op-arithmetic (1 before, 1 after)
 
-Soon, I'll show you why we made the wrapping macro an argument.
+很快你就会看到，为什么要把负责包装结果的宏也作为实参传进来。
 
-## Two New Types
+## 两种新类型 <!-- #two-new-types -->
 
-All of our existing clox code is back in working order. Finally, it's time to
-add some new types. We've got a running numeric calculator that now does a
-number of pointless paranoid runtime type checks. We can represent other types
-internally, but there's no way for a user's program to ever create a Value of
-one of those types.
+clox 原有的代码总算都能正常工作了。终于轮到添加新类型了。眼下，我们有一台能跑的数值计算器，多了一堆疑神疑鬼、毫无用处的运行时类型检查。内部倒是已经能表示其他类型了，用户的程序却没有任何办法创建那些类型的 Value。
 
-Not until now, that is. We'll start by adding compiler support for the three new
-literals: `true`, `false`, and `nil`. They're all pretty simple, so we'll do all
-three in a single batch.
+这就给他们一个办法。先让编译器支持三个新的字面量，`true`、`false` 和 `nil`。它们都挺简单，索性三个一起来。
 
-With number literals, we had to deal with the fact that there are billions of
-possible numeric values. We attended to that by storing the literal's value in
-the chunk's constant table and emitting a bytecode instruction that simply
-loaded that constant. We could do the same thing for the new types. We'd store,
-say, `true`, in the constant table, and use an `OP_CONSTANT` to read it out.
+处理数字字面量时，得考虑可能出现的数值有千千万万种。我们的办法是把字面量的值存进块的常量表，再生成一条加载这个常量的字节码指令。新类型也完全可以照办。比如，把 `true` 存进常量表，用 `OP_CONSTANT` 把它读出来。
 
-But given that there are literally (heh) only three possible values we need to
-worry about with these new types, it's gratuitous -- and <span
-name="small">slow!</span> -- to waste a two-byte instruction and a constant
-table entry on them. Instead, we'll define three dedicated instructions to push
-each of these literals on the stack.
+可这两种新类型，数来数去也就只有三个可能的字面量值。每次都为它们花上两个字节存指令，还得在常量表里占一个位置，实在多余，<span name="small">还慢！</span>不如专门定义三条指令，分别把这三个字面量的值压栈。
 
 <aside name="small" class="bottom">
 
-I'm not kidding about dedicated operations for certain constant values being
-faster. A bytecode VM spends much of its execution time reading and decoding
-instructions. The fewer, simpler instructions you need for a given piece of
-behavior, the faster it goes. Short instructions dedicated to common operations
-are a classic optimization.
+我说给某些常量配上专用指令会更快，可不是开玩笑。字节码虚拟机有很大一部分执行时间花在读取和解码指令上。实现一段行为所需的指令越少、越简单，跑起来就越快。为常见操作设置短小的专用指令，是一种经典的优化手段。
 
-For example, the Java bytecode instruction set has dedicated instructions for
-loading 0.0, 1.0, 2.0, and the integer values from -1 through 5. (This ends up
-being a vestigial optimization given that most mature JVMs now JIT-compile the
-bytecode to machine code before execution anyway.)
+比如，Java 字节码指令集就用专门的指令来加载 0.0、1.0、2.0，以及从 −1 到 5 的整数。（如今，成熟的 JVM 大多会用即时编译器把热点字节码编译成机器码再执行，这项优化也就多少有点儿历史遗迹的味道了。）
 
 </aside>
 
 ^code literal-ops (1 before, 1 after)
 
-Our scanner already treats `true`, `false`, and `nil` as keywords, so we can
-skip right to the parser. With our table-based Pratt parser, we just need to
-slot parser functions into the rows associated with those keyword token types.
-We'll use the same function in all three slots. Here:
+扫描器早就把 `true`、`false` 和 `nil` 当作关键字处理了，所以我们可以直接跳到语法分析器。用表驱动的普拉特语法分析器，只需在对应这几种关键字的行里填上分析函数。这三处，我们用的都是同一个函数。先填这里。
 
 ^code table-false (1 before, 1 after)
 
-Here:
+这里。
 
 ^code table-true (1 before, 1 after)
 
-And here:
+还有这里。
 
 ^code table-nil (1 before, 1 after)
 
-When the parser encounters `false`, `nil`, or `true`, in prefix position, it
-calls this new parser function:
+语法分析器在前缀位置遇到 `false`、`nil` 或 `true` 时，会调用这个新的分析函数。
 
 ^code parse-literal
 
-Since `parsePrecedence()` has already consumed the keyword token, all we need to
-do is output the proper instruction. We <span name="switch">figure</span> that
-out based on the type of token we parsed. Our front end can now compile Boolean
-and nil literals to bytecode. Moving down the execution pipeline, we reach the
-interpreter.
+既然 `parsePrecedence()` 已经读掉了关键字词法单元，我们只需输出相应的指令。根据刚才读掉的词法单元的类型，就能<span name="switch">判断</span>该选哪一条。前端现在能把布尔字面量和 nil 字面量编译成字节码了。顺着执行流程往下走，接下来是解释器。
 
 <aside name="switch">
 
-We could have used separate parser functions for each literal and saved
-ourselves a switch but that felt needlessly verbose to me. I think it's mostly a
-matter of taste.
+也可以给每个字面量单独写个分析函数，省下一条 switch 语句。不过我觉得那样有点儿啰唆。多半还是个喜好问题。
 
 </aside>
 
 ^code interpret-literals (5 before, 1 after)
 
-This is pretty self-explanatory. Each instruction summons the appropriate value
-and pushes it onto the stack. We shouldn't forget our disassembler either.
+这几行代码一看就懂。每条指令都召唤出相应的值，压进栈里。也别忘了我们的反汇编器。
 
 ^code disassemble-literals (2 before, 1 after)
 
-With this in place, we can run this Earth-shattering program:
+这些都装好之后，就能运行下面这个惊天动地的程序了。
 
 ```lox
 true
 ```
 
-Except that when the interpreter tries to print the result, it blows up. We need
-to extend `printValue()` to handle the new types too:
+只可惜，解释器一打算打印结果，就要出岔子了。`printValue()` 也得扩充一下，让它能处理新类型。
 
 ^code print-value (1 before, 1 after)
 
-There we go! Now we have some new types. They just aren't very useful yet. Aside
-from the literals, you can't really *do* anything with them. It will be a while
-before `nil` comes into play, but we can start putting Booleans to work in the
-logical operators.
+这就好了！新类型终于有了，只是暂时还派不上多大用场。除了能写出字面量，你还真没法拿它们*做*什么。`nil` 要再过一阵子才有用武之地，布尔值倒是现在就能请出来，给逻辑运算符帮忙。
 
-### Logical not and falsiness
+### 逻辑非与假值 <!-- #logical-not-and-falsiness -->
 
-The simplest logical operator is our old exclamatory friend unary not.
+最简单的逻辑运算符，是那位顶着个感叹号的老朋友，一元逻辑非。
 
 ```lox
-print !true; // "false"
+print !true; // 打印 "false"。
 ```
 
-This new operation gets a new instruction.
+新操作，配一条新指令。
 
 ^code not-op (1 before, 1 after)
 
-We can reuse the `unary()` parser function we wrote for unary negation to
-compile a not expression. We just need to slot it into the parsing table.
+编译逻辑非表达式，可以复用我们为一元取负写的 `unary()` 分析函数。只需把它填进分析表。
 
 ^code table-not (1 before, 1 after)
 
-Because I knew we were going to do this, the `unary()` function already has a
-switch on the token type to figure out which bytecode instruction to output. We
-merely add another case.
+我早就知道会有今天，所以 `unary()` 函数里已经写好一条 switch 语句，根据词法单元类型选择要输出的字节码指令。再添一个分支就行。
 
 ^code compile-not (1 before, 3 after)
 
-That's it for the front end. Let's head over to the VM and conjure this
-instruction into life.
+前端就改这些。现在到虚拟机里去，给这条指令注入生命。
 
 ^code op-not (1 before, 1 after)
 
-Like our previous unary operator, it pops the one operand, performs the
-operation, and pushes the result. And, as we did there, we have to worry about
-dynamic typing. Taking the logical not of `true` is easy, but there's nothing
-preventing an unruly programmer from writing something like this:
+跟之前那个一元运算符一样，弹出唯一的操作数，做运算，然后把结果压回栈里。跟上次一样，还要考虑动态类型。对 `true` 取逻辑非很容易，可谁也拦不住一个不按常理出牌的程序员这么写。
 
 ```lox
 print !nil;
 ```
 
-For unary minus, we made it an error to negate anything that isn't a <span
-name="negate">number</span>. But Lox, like most scripting languages, is more
-permissive when it comes to `!` and other contexts where a Boolean is expected.
-The rule for how other types are handled is called "falsiness", and we implement
-it here:
+处理一元负号时，我们规定，对<span name="negate">数字</span>以外的值取负一律报错。不过，跟大多数脚本语言一样，Lox 对 `!` 以及其他需要布尔值的地方宽容多了。其他类型的值，哪些算假呢？决定这一点的就是“假值规则”（falsiness）。我们在这里实现它。
 
 <aside name="negate">
 
-Now I can't help but try to figure out what it would mean to negate other types
-of values. `nil` is probably its own negation, sort of like a weird pseudo-zero.
-Negating a string could, uh, reverse it?
+现在我倒忍不住想了，给其他类型的值取负，该是什么意思呢？`nil` 的相反数，大概还是它自己，有点儿像个古怪的准零。给字符串取负嘛，嗯，把它倒过来写？
 
 </aside>
 
 ^code is-falsey
 
-Lox follows Ruby in that `nil` and `false` are falsey and every other value
-behaves like `true`. We've got a new instruction we can generate, so we also
-need to be able to *un*generate it in the disassembler.
+Lox 沿用 Ruby 的规则，`nil` 和 `false` 是假值，其他所有值都按 `true` 对待。既然能生成一条新指令，就还得让反汇编器能把它*反过来*读懂。
 
 ^code disassemble-not (2 before, 1 after)
 
-### Equality and comparison operators
+### 判等与比较运算符 <!-- #equality-and-comparison-operators -->
 
-That wasn't too bad. Let's keep the momentum going and knock out the equality
-and comparison operators too: `==`, `!=`, `<`, `>`, `<=`, and `>=`. That covers
-all of the operators that return Boolean results except the logical operators
-`and` and `or`. Since those need to short-circuit (basically do a little
-control flow) we aren't ready for them yet.
+还算轻松。趁热打铁，把判等和比较运算符也一并拿下吧，它们是 `==`、`!=`、`<`、`>`、`<=` 和 `>=`。这样，需要处理布尔结果的运算就差不多齐了。另外两个逻辑运算符 `and` 和 `or` 还得支持短路求值（说到底，要用一点控制流），我们暂时还没准备好。
 
-Here are the new instructions for those operators:
+为这些运算符添加的新指令如下。
 
 ^code comparison-ops (1 before, 1 after)
 
-Wait, only three? What about `!=`, `<=`, and `>=`? We could create instructions
-for those too. Honestly, the VM would execute faster if we did, so we *should*
-do that if the goal is performance.
+等等，怎么只有三条？那 `!=`、`<=` 和 `>=` 呢？当然也可以给它们各配一条指令。老实说，这样做虚拟机会跑得更快。要是把性能放在首位，我们就*应该*这么做。
 
-But my main goal is to teach you about bytecode compilers. I want you to start
-internalizing the idea that the bytecode instructions don't need to closely
-follow the user's source code. The VM has total freedom to use whatever
-instruction set and code sequences it wants as long as they have the right
-user-visible behavior.
+不过，我的主要目的是教你写字节码编译器。我希望你逐渐习惯这样一个想法，字节码指令无须跟用户写的源码一一对应。只要在用户看来，程序的行为正确无误，虚拟机想用哪套指令集、想怎么组合指令，都有充分的自由。
 
-The expression `a != b` has the same semantics as `!(a == b)`, so the compiler
-is free to compile the former as if it were the latter. Instead of a dedicated
-`OP_NOT_EQUAL` instruction, it can output an `OP_EQUAL` followed by an `OP_NOT`.
-Likewise, `a <= b` is the <span name="same">same</span> as `!(a > b)` and `a >=
-b` is `!(a < b)`. Thus, we only need three new instructions.
+表达式 `a != b` 跟 `!(a == b)` 的语义相同，所以编译器完全可以把前者当成后者来编译。无须专门设置 `OP_NOT_EQUAL` 指令，先输出一条 `OP_EQUAL`，再跟一条 `OP_NOT` 就行。类似地，只要操作数里没有 NaN，`a <= b` 跟 `!(a > b)` <span name="same">等价</span>，`a >= b` 跟 `!(a < b)` 等价。这样，我们就只需增加三条指令。
 
 <aside name="same" class="bottom">
 
-*Is* `a <= b` always the same as `!(a > b)`? According to [IEEE 754][], all
-comparison operators return false when an operand is NaN. That means `NaN <= 1`
-is false and `NaN > 1` is also false. But our desugaring assumes the latter is
-always the negation of the former.
+`a <= b` 跟 `!(a > b)` *总是*等价吗？根据 [IEEE 754][ieee 754]，如果操作数中有 NaN，比较大小的几个运算符都会返回假。于是 `NaN <= 1` 为假，`NaN > 1` 也为假。可按照我们的脱糖办法，先算后者再取反，结果就变成了真。
 
-For the book, we won't get hung up on this, but these kinds of details will
-matter in your real language implementations.
+这本书里，就先不纠缠这个问题了。不过，真要实现一门语言，这样的细节就很要紧。
 
 [ieee 754]: https://en.wikipedia.org/wiki/IEEE_754
 
 </aside>
 
-Over in the parser, though, we do have six new operators to slot into the parse
-table. We use the same `binary()` parser function from before. Here's the row
-for `!=`:
+回到语法分析器，分析表里可是实打实地要填进六个新运算符。沿用之前的 `binary()` 分析函数。先看 `!=` 这一行。
 
 ^code table-equal (1 before, 1 after)
 
-The remaining five operators are a little farther down in the table.
+余下五个运算符在表里稍靠后一点儿的位置。
 
 ^code table-comparisons (1 before, 1 after)
 
-Inside `binary()` we already have a switch to generate the right bytecode for
-each token type. We add cases for the six new operators.
+在 `binary()` 里，我们已经有一条 switch 语句，根据词法单元类型生成正确的字节码。给六个新运算符各加一个分支。
 
 ^code comparison-operators (1 before, 1 after)
 
-The `==`, `<`, and `>` operators output a single instruction. The others output
-a pair of instructions, one to evalute the inverse operation, and then an
-`OP_NOT` to flip the result. Six operators for the price of three instructions!
+`==`、`<` 和 `>` 各输出一条指令。其他运算符各输出两条，先计算反过来的条件，再用一条 `OP_NOT` 把结果翻转。只付了三种指令的价钱，买回六个运算符！
 
-That means over in the VM, our job is simpler. Equality is the most general
-operation.
+这样，虚拟机里的工作就简单多了。其中适用范围最广的是相等判断。
 
 ^code interpret-equal (1 before, 1 after)
 
-You can evaluate `==` on any pair of objects, even objects of different types.
-There's enough complexity that it makes sense to shunt that logic over to a
-separate function. That function always returns a C `bool`, so we can safely
-wrap the result in a `BOOL_VAL`. The function relates to Values, so it lives
-over in the "value" module.
+任意两个值都可以用 `==` 来比较，即使它们的类型不同也行。这套逻辑稍微有点儿复杂，值得单独写成一个函数。这个函数总是返回 C 的 `bool`，所以可以放心地用 `BOOL_VAL` 把结果包起来。既然处理的是 Value，函数自然放进“value”模块。
 
 ^code values-equal-h (2 before, 1 after)
 
-And here's the implementation:
+实现如下。
 
 ^code values-equal
 
-First, we check the types. If the Values have <span
-name="equal">different</span> types, they are definitely not equal. Otherwise,
-we unwrap the two Values and compare them directly.
+先检查类型。如果两个 Value 的类型<span name="equal">不同</span>，那就一定不相等。否则，拆开两个 Value 的包装，直接比较里面的值。
 
 <aside name="equal">
 
-Some languages have "implicit conversions" where values of different types may
-be considered equal if one can be converted to the other's type. For example,
-the number 0 is equivalent to the string "0" in JavaScript. This looseness was a
-large enough source of pain that JS added a separate "strict equality" operator,
-`===`.
+有些语言会做“隐式转换”。两个值即使类型不同，只要其中一个能转换成另一个的类型，转换后也可能被判定为相等。例如，在 JavaScript 的宽松相等比较中，数字 0 等于字符串“0”。这种宽松的做法让人吃够了苦头，JS 为此又加了一个单独的“严格相等”运算符 `===`。
 
-PHP considers the strings "1" and "01" to be equivalent because both can be
-converted to equivalent numbers, though the ultimate reason is because PHP was
-designed by a Lovecraftian eldritch god to destroy the mind.
+在 PHP 的宽松比较里，字符串“1”和“01”相等，因为两者转换成数值后相等。当然，追根究底，真正的原因是 PHP 出自洛夫克拉夫特笔下某位不可名状的邪神之手，专为摧毁人类的心智而设计。
 
-Most dynamically typed languages that have separate integer and floating-point
-number types consider values of different number types equal if the numeric
-values are the same (so, say, 1.0 is equal to 1), though even that seemingly
-innocuous convenience can bite the unwary.
+许多动态类型语言分设整数和浮点数两种类型。在这些语言里，哪怕类型不同，只要数值相同，通常也会判为相等（比如 1.0 等于 1）。不过，就连这种看似无害的便利，偶尔也会给疏忽的人挖个坑。
 
 </aside>
 
-For each value type, we have a separate case that handles comparing the value
-itself. Given how similar the cases are, you might wonder why we can't simply
-`memcmp()` the two Value structs and be done with it. The problem is that
-because of padding and different-sized union fields, a Value contains unused
-bits. C gives no guarantee about what is in those, so it's possible that two
-equal Values actually differ in memory that isn't used.
+每种值的类型都有一个单独的分支，负责比较值本身。几个分支长得那么像，你也许会问，为什么不直接对两个 Value 结构体调用一次 `memcmp()` 就完事呢？问题在于，结构体里可能有填充，联合体的各个字段大小也不一样，所以 Value 里可能有些没用上的比特。C 不保证这些位置放的是什么。两个相等的 Value，没用到的那部分内存完全可能各不相同。
 
-<img src="image/types-of-values/memcmp.png" alt="The memory respresentations of two equal values that differ in unused bytes." />
+<img src="image/types-of-values/memcmp.png" alt="两个 Value 表示的都是布尔值 true，填充区中却有一个字节不同，分别是 E0 和 E2。" />
 
-(You wouldn't believe how much pain I went through before learning this fact.)
+<div class="figure-caption">译注　图中的两个值都是真值，差别仅在填充区。左下角的类型标签应为 VAL_BOOL，代码里的 BOOL_VAL 是构造布尔值的宏。</div>
 
-Anyway, as we add more types to clox, this function will grow new cases. For
-now, these three are sufficient. The other comparison operators are easier since
-they work only on numbers.
+（你绝对想象不到，我吃了多少苦头才明白这个道理。）
+
+总之，随着 clox 支持的类型越来越多，这个函数里的分支也会跟着增加。目前这三个就够了。其他比较运算符反而更容易处理，因为它们只接受数字。
 
 ^code interpret-comparison (3 before, 1 after)
 
-We already extended the `BINARY_OP` macro to handle operators that return
-non-numeric types. Now we get to use that. We pass in `BOOL_VAL` since the
-result value type is Boolean. Otherwise, it's no different from plus or minus.
+我们先前已经扩充过 `BINARY_OP` 宏，让它也能处理返回非数字类型的运算符。现在正好用上。结果的类型是布尔值，所以传入 `BOOL_VAL`。除此之外，处理起来跟加减法没什么区别。
 
-As always, the coda to today's aria is disassembling the new instructions.
+照例，今天这首咏叹调的尾声，是给新指令加上反汇编支持。
 
 ^code disassemble-comparison (2 before, 1 after)
 
-With that, our numeric calculator has become something closer to a general
-expression evaluator. Fire up clox and type in:
+现在，数值计算器已经越来越像一个通用的表达式求值器了。启动 clox，输入下面的表达式。
 
 ```lox
 !(5 - 4 > 3 * 2 == !nil)
 ```
 
-OK, I'll admit that's maybe not the most *useful* expression, but we're making
-progress. We have one missing built-in type with its own literal form: strings.
-Those are much more complex because strings can vary in size. That tiny
-difference turns out to have implications so large that we give strings [their
-very own chapter][strings].
+好吧，我承认，这个表达式也许没多大*实用价值*，不过我们确实又往前走了一步。有专门字面量写法的内置类型，还缺最后一种，字符串。它要复杂得多，因为字符串的长度可以变化。就这么一点儿小小的差别，牵动的地方竟然多到值得给字符串[单开一章][strings]。
 
 [strings]: strings.html
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1. We could reduce our binary operators even further than we did here. Which
-   other instructions can you eliminate, and how would the compiler cope with
-   their absence?
+1. 二元运算符对应的指令还可以比这里精简得更彻底。你还能去掉哪些指令？少了它们，编译器该怎么应对？
 
-2. Conversely, we can improve the speed of our bytecode VM by adding more
-   specific instructions that correspond to higher-level operations. What
-   instructions would you define to speed up the kind of user code we added
-   support for in this chapter?
+2. 换个方向想，给字节码虚拟机加一些更专门、能直接对应较高层次操作的指令，可以加快执行速度。对于这一章刚刚支持的那类用户代码，你会设计哪些指令来提速？
 
 </div>

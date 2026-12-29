@@ -1,42 +1,22 @@
-> One has no right to love or hate anything if one has not acquired a thorough
-> knowledge of its nature. Great love springs from great knowledge of the
-> beloved object, and if you know it but little you will be able to love it only
-> a little or not at all.
+> 若未曾透彻了解一件事物的本性，便无从谈起对它的爱与恨。对所爱之物了解得越深，爱也越深。所知甚少，便只能爱得浅薄，甚至无从去爱。
 >
-> <cite>Leonardo da Vinci</cite>
+> <cite>列奥纳多·达·芬奇</cite>
 
-We're eleven chapters in, and the interpreter sitting on your machine is nearly
-a complete scripting language. It could use a couple of built-in data structures
-like lists and maps, and it certainly needs a core library for file I/O, user
-input, etc. But the language itself is sufficient. We've got a little procedural
-language in the same vein as BASIC, Tcl, Scheme (minus macros), and early
-versions of Python and Lua.
+走过十一章，你电脑上的解释器已经实现了一门近乎完整的脚本语言。要是能再内置几种数据结构，比如列表和映射，当然更好。文件读写、用户输入之类的功能，也确实需要有个核心库来提供。不过，语言本身已经够用了。我们有了一门小巧的过程式语言，跟 BASIC、Tcl、去掉宏的 Scheme，以及早期版本的 Python 和 Lua 一脉相承。
 
-If this were the '80s, we'd stop here. But today, many popular languages support
-"object-oriented programming". Adding that to Lox will give users a familiar set
-of tools for writing larger programs. Even if you personally don't <span
-name="hate">like</span> OOP, this chapter and [the next][inheritance] will help
-you understand how others design and build object systems.
+要是搁在 20 世纪 80 年代，我们大概就此收工了。可如今，许多流行语言都支持“面向对象编程”。给 Lox 也加上这个功能，用户在编写大型程序时，就有了一套用着顺手的工具。即便你个人并不<span name="hate">喜欢</span>面向对象编程（OOP），这一章和[下一章][inheritance]也能帮你弄懂，别人是怎样设计和构建对象系统的。
 
 [inheritance]: inheritance.html
 
 <aside name="hate">
 
-If you *really* hate classes, though, you can skip these two chapters. They are
-fairly isolated from the rest of the book. Personally, I find it's good to learn
-more about the things I dislike. Things look simple at a distance, but as I get
-closer, details emerge and I gain a more nuanced perspective.
+不过，如果你*实在*讨厌类，也可以跳过这两章。它们跟书中其他部分相对独立。就我个人而言，多了解一下自己不喜欢的东西，往往很有好处。远远看去，事情似乎都很简单，可走近了，看清了细节，我的看法往往也不再那么非黑即白了。
 
 </aside>
 
-## OOP and Classes
+## 面向对象编程与类 <!-- #oop-and-classes -->
 
-There are three broad paths to object-oriented programming: classes,
-[prototypes][], and <span name="multimethods">[multimethods][]</span>. Classes
-came first and are the most popular style. With the rise of JavaScript (and to a
-lesser extent [Lua][]), prototypes are more widely known than they used to be.
-I'll talk more about those [later][]. For Lox, we're taking the, ahem, classic
-approach.
+面向对象编程大致有三条路可走，分别是类、[原型][prototypes]和<span name="multimethods">[多重方法][multimethods]</span>。类出现得最早，也最流行。随着 JavaScript 的兴起（[Lua][lua] 也出了一份力），原型也比过去更广为人知。[稍后][later]我会多聊聊原型。至于 Lox，咱们就走那条最“经典”的路，用类（class）。
 
 [prototypes]: http://gameprogrammingpatterns.com/prototype.html
 [multimethods]: https://en.wikipedia.org/wiki/Multiple_dispatch
@@ -45,11 +25,7 @@ approach.
 
 <aside name="multimethods">
 
-Multimethods are the approach you're least likely to be familiar with. I'd love
-to talk more about them -- I designed [a hobby language][magpie] around them
-once and they are *super rad* -- but there are only so many pages I can fit in.
-If you'd like to learn more, take a look at [CLOS][] (the object system in
-Common Lisp), [Dylan][], [Julia][], or [Raku][].
+三者之中，你最陌生的恐怕是多重方法。它让系统根据多个实参的类型来决定调用哪个方法。我很想多聊聊它们。以前我出于兴趣，专门围绕多重方法设计过[一门语言][magpie]，那感觉简直*棒极了*。可惜一本书能装下的内容终归有限。如果想进一步了解，可以看看 [CLOS][clos]（Common Lisp 的对象系统）、[Dylan][dylan]、[Julia][julia] 或 [Raku][raku]。
 
 [clos]: https://en.wikipedia.org/wiki/Common_Lisp_Object_System
 [magpie]: http://magpie-lang.org/
@@ -59,41 +35,31 @@ Common Lisp), [Dylan][], [Julia][], or [Raku][].
 
 </aside>
 
-Since you've written about a thousand lines of Java code with me already, I'm
-assuming you don't need a detailed introduction to object orientation. The main
-goal is to bundle data with the code that acts on it. Users do that by declaring
-a *class* that:
+你已经跟我一起写了上千行 Java 代码，我就当你不需要我详细介绍什么是面向对象了。它的主要目标，是把数据和操作这些数据的代码打包放在一起。为此，用户要声明一个*类*，由它完成下面几件事。
 
 <span name="circle"></span>
 
-1. Exposes a *constructor* to create and initialize new *instances* of the
-   class
+1. 对外提供*构造器*，用来创建并初始化这个类的新*实例*。
 
-1. Provides a way to store and access *fields* on instances
+2. 提供存储和访问实例*字段*的途径。
 
-1. Defines a set of *methods* shared by all instances of the class that
-   operate on each instances' state.
+3. 定义一组由这个类的所有实例共享的*方法*，对各个实例自身的状态进行操作。
 
-That's about as minimal as it gets. Most object-oriented languages, all the way
-back to Simula, also do inheritance to reuse behavior across classes. We'll add
-that in the [next chapter][inheritance]. Even kicking that out, we still have a
-lot to get through. This is a big chapter and everything doesn't quite come
-together until we have all of the above pieces, so gather your stamina.
+这差不多是能精简到的极限了。从 Simula 开始，大多数面向对象语言都支持通过继承在类之间复用行为。我们到[下一章][inheritance]再加继承。即使暂且搁下这一项，眼前的工作也不少。这一章很长，等上面几样东西差不多都备齐了，才能看清它们是怎么配合的。攒足精神，咱们开工。
 
 <aside name="circle">
 
-<img src="image/classes/circle.png" alt="The relationships between classes, methods, instances, constructors, and fields." />
+<img src="image/classes/circle.png" alt="类定义方法，也提供构造器。构造器创建实例，实例存放字段，方法访问字段。" />
 
-It's like the circle of life, *sans* Sir Elton John.
+好一幅《生生不息》（Circle of Life），就差埃尔顿·约翰爵士来献唱了。
 
 </aside>
 
 [inheritance]: inheritance.html
 
-## Class Declarations
+## 类声明 <!-- #class-declarations -->
 
-Like we do, we're gonna start with syntax. A `class` statement introduces a new
-name, so it lives in the `declaration` grammar rule.
+老规矩，从语法开始。`class` 语句会引入一个新名字，所以它归入文法中的 `declaration` 规则。
 
 ```ebnf
 declaration    → classDecl
@@ -104,8 +70,7 @@ declaration    → classDecl
 classDecl      → "class" IDENTIFIER "{" function* "}" ;
 ```
 
-The new `classDecl` rule relies on the `function` rule we defined
-[earlier][function rule]. To refresh your memory:
+新的 `classDecl` 规则用到了我们[先前][function rule]定义的 `function` 规则。再看一眼，温习一下。
 
 [function rule]: functions.html#function-declarations
 
@@ -114,15 +79,11 @@ function       → IDENTIFIER "(" parameters? ")" block ;
 parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 ```
 
-In plain English, a class declaration is the `class` keyword, followed by the
-class's name, then a curly-braced body. Inside that body is a list of method
-declarations. Unlike function declarations, methods don't have a leading <span
-name="fun">`fun`</span> keyword. Each method is a name, parameter list, and
-body. Here's an example:
+用大白话说，类声明以关键字 `class` 开头，接下来是类名，最后是用花括号括起来的类体。类体里是一系列方法声明。方法声明与函数声明的区别在于，方法前面不用写关键字 <span name="fun">`fun`</span>。每个方法都由名字、形参列表和方法体组成。举个例子。
 
 <aside name="fun">
 
-Not that I'm trying to say methods aren't fun or anything.
+方法前面没写 fun（乐趣），可不代表方法就没意思。
 
 </aside>
 
@@ -138,81 +99,53 @@ class Breakfast {
 }
 ```
 
-Like most dynamically typed languages, fields are not explicitly listed in the
-class declaration. Instances are loose bags of data and you can freely add
-fields to them as you see fit using normal imperative code.
+跟大多数动态类型语言一样，Lox 不在类声明里显式列出字段。实例就像一个随手装东西的袋子，你觉得需要什么字段，写几行普通的命令式代码就能添上。
 
-Over in our AST generator, the `classDecl` grammar rule gets its own statement
-<span name="class-ast">node</span>.
+回到 AST 生成器，给文法规则 `classDecl` 加一个专门的语句<span name="class-ast">节点</span>。
 
 ^code class-ast (1 before, 1 after)
 
 <aside name="class-ast">
 
-The generated code for the new node is in [Appendix II][appendix-class].
+新节点的生成代码见[附录二][appendix-class]。
 
 [appendix-class]: appendix-ii.html#class-statement
 
 </aside>
 
-It stores the class's name and the methods inside its body. Methods are
-represented by the existing Stmt.Function class that we use for function
-declaration AST nodes. That gives us all the bits of state that we need for a
-method: name, parameter list, and body.
+这个节点存放类名和类体里的方法。表示方法时，我们直接用现成的 Stmt.Function 类，原先函数声明的 AST 节点用的就是它。方法所需的名字、形参列表和方法体，它全都有。
 
-A class can appear anywhere a named declaration is allowed, triggered by the
-leading `class` keyword.
+凡是允许声明名字的地方，都可以声明类。识别类声明靠的是开头的关键字 `class`。
 
 ^code match-class (1 before, 1 after)
 
-That calls out to:
+接着，调用这个方法。
 
 ^code parse-class-declaration
 
-There's more meat to this than most of the other parsing methods, but it roughly
-follows the grammar. We've already consumed the `class` keyword, so we look for
-the expected class name next, followed by the opening curly brace. Once inside
-the body, we keep parsing method declarations until we hit the closing brace.
-Each method declaration is parsed by a call to `function()`, which we defined
-back in the [chapter where functions were introduced][functions].
+跟大多数语法分析方法相比，这一个内容多些，不过大体上还是照着文法来的。既然关键字 `class` 已经读掉了，接下来就找类名，然后是左花括号。一进入类体，就不断分析方法声明，直到遇到右花括号。每条方法声明都交给 `function()` 分析。我们在[介绍函数的那一章][functions]定义过这个方法。
 
 [functions]: functions.html
 
-Like we do in any open-ended loop in the parser, we also check for hitting the
-end of the file. That won't happen in correct code since a class should have a
-closing brace at the end, but it ensures the parser doesn't get stuck in an
-infinite loop if the user has a syntax error and forgets to correctly end the
-class body.
+跟语法分析器里其他次数不定的循环一样，这里也要检查是否到了文件末尾。正确的代码不会遇到这种情况，因为类声明末尾应该有个右花括号。可万一用户写错语法，忘了给类体收尾，这一检查就能保证语法分析器不会陷入死循环。
 
-We wrap the name and list of methods into a Stmt.Class node and we're done.
-Previously, we would jump straight into the interpreter, but now we need to
-plumb the node through the resolver first.
+最后，把类名和方法列表装进一个 Stmt.Class 节点，语法分析就完成了。搁在以前，下一步就该直奔解释器了。现在，我们得先让这个节点在名称解析器里走一趟。
 
 ^code resolver-visit-class
 
-We aren't going to worry about resolving the methods themselves yet, so for now
-all we need to do is declare the class using its name. It's not common to
-declare a class as a local variable, but Lox permits it, so we need to handle it
-correctly.
+暂时先不管怎么解析方法本身，眼下只要声明并定义类名就好。把类声明成局部变量并不常见，但既然 Lox 允许，我们就得正确处理。
 
-Now we interpret the class declaration.
+现在来解释执行类声明。
 
 ^code interpreter-visit-class
 
-This looks similar to how we execute function declarations. We declare the
-class's name in the current environment. Then we turn the class *syntax node*
-into a LoxClass, the *runtime* representation of a class. We circle back and
-store the class object in the variable we previously declared. That two-stage
-variable binding process allows references to the class inside its own methods.
+这跟执行函数声明很相似。先在当前环境里声明类名，再把类的*语法节点*转换成 LoxClass 对象，也就是类在*运行时*的表示。然后回过头来，把这个类对象存进刚刚声明的变量。把变量绑定分成这两步，类就可以在自己的方法里引用自己了。
 
-We will refine it throughout the chapter, but the first draft of LoxClass looks
-like this:
+在这一章余下的篇幅里，我们还会不断完善 LoxClass。第一版先写成这样。
 
 ^code lox-class
 
-Literally a wrapper around a name. We don't even store the methods yet. Not
-super useful, but it does have a `toString()` method so we can write a trivial
-script and test that class objects are actually being parsed and executed.
+还真就是把名字包了一层。连方法都还没存呢。用处暂时不大，好在它有个 `toString()` 方法，我们可以写一小段脚本，验证类声明确实经过了语法分析和解释执行。
 
 ```lox
 class DevonshireCream {
@@ -221,101 +154,65 @@ class DevonshireCream {
   }
 }
 
-print DevonshireCream; // Prints "DevonshireCream".
+print DevonshireCream; // 打印 "DevonshireCream"。
 ```
 
-## Creating Instances
+## 创建实例 <!-- #creating-instances -->
 
-We have classes, but they don't do anything yet. Lox doesn't have "static"
-methods that you can call right on the class itself, so without actual
-instances, classes are useless. Thus instances are the next step.
+类有了，可它还干不了什么。Lox 没有可以直接通过类本身调用的“静态”方法，所以没有实实在在的实例，类就派不上用场。下一步自然是创建实例。
 
-While some syntax and semantics are fairly standard across OOP languages, the
-way you create new instances isn't. Ruby, following Smalltalk, creates instances
-by calling a method on the class object itself, a <span
-name="turtles">recursively</span> graceful approach. Some, like C++ and Java,
-have a `new` keyword dedicated to birthing a new object. Python has you "call"
-the class itself like a function. (JavaScript, ever weird, sort of does both.)
+面向对象语言在不少语法和语义上已经颇有共识，创建实例的方式却五花八门。Ruby 沿袭 Smalltalk 的做法，在类对象本身上调用一个方法来创建实例，透着一种<span name="turtles">递归</span>的优雅。C++ 和 Java 等语言专门设了个 `new` 关键字来让新对象降生。Python 则要你像调用函数一样“调用”类本身。（一向特立独行的 JavaScript，两种做法多少都沾一点儿。）
 
 <aside name="turtles">
 
-In Smalltalk, even *classes* are created by calling methods on an existing
-object, usually the desired superclass. It's sort of a turtles-all-the-way-down
-thing. It ultimately bottoms out on a few magical classes like Object and
-Metaclass that the runtime conjures into being *ex nihilo*.
+在 Smalltalk 里，连*类*都是通过在已有对象上调用方法来创建的。那个对象通常就是新类想要的超类。颇有点儿“大乌龟底下还驮着一只大乌龟”的味道。一直追到最底下，才碰到 Object 和 Metaclass 等几个神奇的类。它们是运行时系统*凭空*变出来的。
 
 </aside>
 
-I took a minimal approach with Lox. We already have class objects, and we
-already have function calls, so we'll use call expressions on class objects to
-create new instances. It's as if a class is a factory function that generates
-instances of itself. This feels elegant to me, and also spares us the need to
-introduce syntax like `new`. Therefore, we can skip past the front end straight
-into the runtime.
+我给 Lox 挑了个最省事的办法。类对象和函数调用都已经有了，那就把调用表达式用在类对象上，以此创建新实例。这样一来，类就像个工厂函数，专门生产自己的实例。我觉得这很优雅，还省得引入 `new` 之类的新语法。所以，我们可以跳过前端，直接去改运行时的代码。
 
-Right now, if you try this:
+目前，如果你试着这样写……
 
 ```lox
 class Bagel {}
 Bagel();
 ```
 
-You get a runtime error. `visitCallExpr()` checks to see if the called object
-implements `LoxCallable` and reports an error since LoxClass doesn't. Not *yet*,
-that is.
+得到的会是一个运行时错误。`visitCallExpr()` 会检查被调用的对象是否实现了 `LoxCallable` 接口。LoxClass 没有实现，所以会报错。我是说，*暂时*还没实现。
 
 ^code lox-class-callable (2 before, 1 after)
 
-Implementing that interface requires two methods.
+实现这个接口需要两个方法。
 
 ^code lox-class-call-arity
 
-The interesting one is `call()`. When you "call" a class, it instantiates a new
-LoxInstance for the called class and returns it. The `arity()` method is how the
-interpreter validates that you passed the right number of arguments to a
-callable. For now, we'll say you can't pass any. When we get to user-defined
-constructors, we'll revisit this.
+有意思的是 `call()`。“调用”一个类时，它会为这个类创建一个新的 LoxInstance 对象并返回。解释器通过 `arity()` 方法来检查传给可调用对象的实参数量是否正确。暂时先规定一个实参也不能传。等讲到用户自定义的构造器，我们再回头改。
 
-That leads us to LoxInstance, the runtime representation of an instance of a Lox
-class. Again, our first implementation starts small.
+这就轮到 LoxInstance 上场了。它是 Lox 类的实例在运行时的表示。照旧，第一版先从小处着手。
 
 ^code lox-instance
 
-Like LoxClass, it's pretty bare bones, but we're only getting started. If you
-want to give it a try, here's a script to run:
+跟 LoxClass 一样，它现在也就搭了个架子，不过我们才刚刚起步。想试试的话，可以跑一下这段脚本。
 
 ```lox
 class Bagel {}
 var bagel = Bagel();
-print bagel; // Prints "Bagel instance".
+print bagel; // 打印 "Bagel instance"。
 ```
 
-This program doesn't do much, but it's starting to do *something*.
+这段程序做的事不多，好歹已经能做*点儿什么*了。
 
-## Properties on Instances
+## 实例的属性 <!-- #properties-on-instances -->
 
-We have instances, so we should make them useful. We're at a fork in the road.
-We could add behavior first -- methods -- or we could start with state --
-properties. We're going to take the latter because, as we'll see, the two get
-entangled in an interesting way and it will be easier to make sense of them if
-we get properties working first.
+有了实例，就该让它派上用场了。现在面前有个岔路口。可以先加行为，也就是方法。也可以从状态入手，先加属性。我们走后一条路。你很快就会看到，这两样东西会以一种有趣的方式交织在一起，先把属性做出来，理解起来会容易些。
 
-Lox follows JavaScript and Python in how it handles state. Every instance is an
-open collection of named values. Methods on the instance's class can access and
-modify properties, but so can <span name="outside">outside</span> code.
-Properties are accessed using a `.` syntax.
+处理状态时，Lox 沿用 JavaScript 和 Python 的做法。每个实例都是一组可随时扩充的、带名字的值。实例所属类的方法能访问和修改属性，类<span name="outside">外面</span>的代码也可以。访问属性用的是 `.` 语法。
 
 <aside name="outside">
 
-Allowing code outside of the class to directly modify an object's fields goes
-against the object-oriented credo that a class *encapsulates* state. Some
-languages take a more principled stance. In Smalltalk, fields are accessed using
-simple identifiers -- essentially, variables that are only in scope inside a
-class's methods. Ruby uses `@` followed by a name to access a field in an
-object. That syntax is only meaningful inside a method and always accesses state
-on the current object.
+允许类外的代码直接修改对象的字段，违背了面向对象编程的一项信条，即类应当*封装*状态。有些语言在这个问题上更讲原则。Smalltalk 用普通的标识符访问字段。说白了，字段就是些仅在类的方法里可见的变量。Ruby 用 `@` 后跟名字的方式访问对象的字段。这种写法在方法里访问的总是当前对象的状态。
 
-Lox, for better or worse, isn't quite so pious about its OOP faith.
+不管你觉得是好是坏，Lox 对面向对象这套信条，倒没那么虔诚。
 
 </aside>
 
@@ -323,242 +220,173 @@ Lox, for better or worse, isn't quite so pious about its OOP faith.
 someObject.someProperty
 ```
 
-An expression followed by `.` and an identifier reads the property with that
-name from the object the expression evaluates to. That dot has the same
-precedence as the parentheses in a function call expression, so we slot it into
-the grammar by replacing the existing `call` rule with:
+在表达式后面接上 `.` 和一个标识符，就可以读取对象的属性。点号前的表达式算出要访问的对象，点号后的标识符给出属性名。这个点号跟函数调用表达式里的圆括号优先级相同。要把它放进文法，只需把原先的 `call` 规则换成下面这样。
 
 ```ebnf
 call           → primary ( "(" arguments? ")" | "." IDENTIFIER )* ;
 ```
 
-After a primary expression, we allow a series of any mixture of parenthesized
-calls and dotted property accesses. "Property access" is a mouthful, so from
-here on out, we'll call these "get expressions".
+在一个基本表达式之后，括号表示的调用和点号表示的属性访问可以任意混搭，连成一串。“属性访问表达式”叫起来有点儿长，从这里起，我们就叫它“取值表达式”（get expression）。
 
-### Get expressions
+### 取值表达式 <!-- #get-expressions -->
 
-The <span name="get-ast">syntax tree node</span> is:
+相应的<span name="get-ast">语法树节点</span>如下。
 
 ^code get-ast (1 before, 1 after)
 
 <aside name="get-ast">
 
-The generated code for the new node is in [Appendix II][appendix-get].
+新节点的生成代码见[附录二][appendix-get]。
 
 [appendix-get]: appendix-ii.html#get-expression
 
 </aside>
 
-Following the grammar, the new parsing code goes in our existing `call()`
-method.
+照着文法，新增的语法分析代码放进现有的 `call()` 方法。
 
 ^code parse-property (3 before, 4 after)
 
-The outer `while` loop there corresponds to the `*` in the grammar rule. We zip
-along the tokens building up a chain of calls and gets as we find parentheses
-and dots, like so:
+外层的 `while` 循环对应文法规则中的 `*`。我们顺着词法单元往前读，碰到圆括号就构造调用表达式，碰到点号就构造取值表达式，一路串起来，像这样。
 
-<img src="image/classes/zip.png" alt="Parsing a series of '.' and '()' expressions to an AST." />
+<img src="image/classes/zip.png" alt="循环逐次读入点号和左圆括号，把 egg.scramble(3).with(cheddar) 分析为交替嵌套的属性访问与调用节点。" />
 
-Instances of the new Expr.Get node feed into the resolver.
+新建的 Expr.Get 节点会交给名称解析器。
 
 ^code resolver-visit-get
 
-OK, not much to that. Since properties are looked up <span
-name="dispatch">dynamically</span>, they don't get resolved. During resolution,
-we recurse only into the expression to the left of the dot. The actual property
-access happens in the interpreter.
+好吧，这里没多少事可做。属性是<span name="dispatch">动态</span>查找的，所以无须静态解析。名称解析时，只递归处理点号左边的表达式。真正访问属性的工作发生在解释器里。
 
 <aside name="dispatch">
 
-You can literally see that property dispatch in Lox is dynamic since we don't
-process the property name during the static resolution pass.
+从代码就能直接看出，Lox 里的属性分派是动态的。做静态解析时，我们根本不处理属性名。
 
 </aside>
 
 ^code interpreter-visit-get
 
-First, we evaluate the expression whose property is being accessed. In Lox, only
-instances of classes have properties. If the object is some other type like a
-number, invoking a getter on it is a runtime error.
+首先，对点号左边的表达式求值，得到要访问的对象。在 Lox 中，只有类的实例才有属性。如果对象是别的类型，比如一个数，试图从它身上取属性就会引发运行时错误。
 
-If the object is a LoxInstance, then we ask it to look up the property. It must
-be time to give LoxInstance some actual state. A map will do fine.
+如果对象是 LoxInstance，就请它查找属性。看来，是时候让 LoxInstance 保存一些实实在在的状态了。一张映射表就够用。
 
 ^code lox-instance-fields (1 before, 2 after)
 
-Each key in the map is a property name and the corresponding value is the
-property's value. To look up a property on an instance:
+映射表中的每个键都是属性名，对应的值就是属性值。要在实例上查找属性，代码如下。
 
 ^code lox-instance-get-property
 
 <aside name="hidden">
 
-Doing a hash table lookup for every field access is fast enough for many
-language implementations, but not ideal. High performance VMs for languages like
-JavaScript use sophisticated optimizations like "[hidden classes][]" to avoid
-that overhead.
+每次访问字段都查一遍哈希表，对于许多语言实现来说已经够快，却还不够理想。JavaScript 等语言的高性能虚拟机会用上“[隐藏类][hidden classes]”之类的精巧优化手段，来避开这笔开销。
 
-Paradoxically, many of the optimizations invented to make dynamic languages fast
-rest on the observation that -- even in those languages -- most code is fairly
-static in terms of the types of objects it works with and their fields.
+有意思的是，许多为了让动态语言跑得更快而发明的优化，都基于同一个观察。即使是在动态语言里，大多数代码所处理的对象，其类型和字段也相当固定。
 
 [hidden classes]: http://richardartoul.github.io/jekyll/update/2015/04/26/hidden-classes.html
 
 </aside>
 
-An interesting edge case we need to handle is what happens if the instance
-doesn't *have* a property with the given name. We could silently return some
-dummy value like `nil`, but my experience with languages like JavaScript is that
-this behavior masks bugs more often than it does anything useful. Instead, we'll
-make it a runtime error.
+有个值得琢磨的边界情况。要是实例上根本*没有*这个名字的属性，该怎么办？我们可以悄悄返回 `nil` 之类的占位值。不过，凭我使用 JavaScript 等语言的经验，这种做法掩盖 bug 的时候多，真正派上用场的时候少。所以，我们决定把它当成运行时错误。
 
-So the first thing we do is see if the instance actually has a field with the
-given name. Only then do we return it. Otherwise, we raise an error.
+于是，我们首先检查实例到底有没有这个名字的字段。只有确实存在，才返回字段的值。否则就报错。
 
-Note how I switched from talking about "properties" to "fields". There is a
-subtle difference between the two. Fields are named bits of state stored
-directly in an instance. Properties are the named, uh, *things*, that a get
-expression may return. Every field is a property, but as we'll see <span
-name="foreshadowing">later</span>, not every property is a field.
+注意到没有，刚才我说的还是“属性”，现在却改口说“字段”了。这两者有一点微妙的差别。字段是直接保存在实例里、带有名字的一份状态。属性嘛，则是取值表达式可能返回的、有名字的某样*东西*。每个字段都是属性，但我们<span name="foreshadowing">稍后</span>就会看到，并非每个属性都是字段。
 
 <aside name="foreshadowing">
 
-Ooh, foreshadowing. Spooky!
+哟，埋了个伏笔。这下是不是有点悬念了？
 
 </aside>
 
-In theory, we can now read properties on objects. But since there's no way to
-actually stuff any state into an instance, there are no fields to access. Before
-we can test out reading, we must support writing.
+按理说，现在已经可以读取对象的属性了。可我们还没法往实例里放进任何状态，自然没有字段可读。想试试看能不能读，得先让它能写。
 
-### Set expressions
+### 设值表达式 <!-- #set-expressions -->
 
-Setters use the same syntax as getters, except they appear on the left side of
-an assignment.
+设值用的语法跟取值一样，区别只在于它出现在赋值号左边。
 
 ```lox
 someObject.someProperty = value;
 ```
 
-In grammar land, we extend the rule for assignment to allow dotted identifiers
-on the left-hand side.
+落实到文法上，我们扩展赋值规则，允许等号左边出现用点号连接的标识符。
 
 ```ebnf
 assignment     → ( call "." )? IDENTIFIER "=" assignment
                | logic_or ;
 ```
 
-Unlike getters, setters don't chain. However, the reference to `call` allows any
-high-precedence expression before the last dot, including any number of
-*getters*, as in:
+在赋值号的左边，取值操作可以一个接一个串起来，设值操作却只有最后那一次。不过，规则里引用了 `call`，所以最后一个点号之前可以是任何优先级够高的表达式，包括任意多次*取值*操作。比如下面这样。
 
-<img src="image/classes/setter.png" alt="breakfast.omelette.filling.meat = ham" />
+<img src="image/classes/setter.png" alt="在 breakfast.omelette.filling.meat = ham 中，逐层取出 omelette 和 filling，最后给 meat 设值。" />
 
-Note here that only the *last* part, the `.meat` is the *setter*. The
-`.omelette` and `.filling` parts are both *get* expressions.
+注意，只有*最后*的 `.meat` 是*设值*操作。前面 `.omelette` 和 `.filling` 两段都是*取值*表达式。
 
-Just as we have two separate AST nodes for variable access and variable
-assignment, we need a <span name="set-ast">second setter node</span> to
-complement our getter node.
+变量访问和变量赋值在 AST 中各有一个节点。同样，有了取值节点，还需要配上另一个<span name="set-ast">设值节点</span>。
 
 ^code set-ast (1 before, 1 after)
 
 <aside name="set-ast">
 
-The generated code for the new node is in [Appendix II][appendix-set].
+新节点的生成代码见[附录二][appendix-set]。
 
 [appendix-set]: appendix-ii.html#set-expression
 
 </aside>
 
-In case you don't remember, the way we handle assignment in the parser is a
-little funny. We can't easily tell that a series of tokens is the left-hand side
-of an assignment until we reach the `=`. Now that our assignment grammar rule
-has `call` on the left side, which can expand to arbitrarily large expressions,
-that final `=` may be many tokens away from the point where we need to know
-we're parsing an assignment.
+你可能已经忘了，语法分析器处理赋值的办法有点儿特别。读到 `=` 之前，我们很难判断眼前这一串词法单元是不是赋值的左半边。现在，赋值规则的左边又多了 `call`，它能展开成任意长的表达式。要提前看见 `=`，弄清这里是赋值，可能得向前看任意多个词法单元。
 
-Instead, the trick we do is parse the left-hand side as a normal expression.
-Then, when we stumble onto the equal sign after it, we take the expression we
-already parsed and transform it into the correct syntax tree node for the
-assignment.
+我们的诀窍是，先把左边当成普通表达式来分析。等到后面真碰上等号了，再拿已经分析好的表达式，把它转换成赋值所需的语法树节点。
 
-We add another clause to that transformation to handle turning an Expr.Get
-expression on the left into the corresponding Expr.Set.
+给这个转换过程再加一个分支，负责把等号左边的 Expr.Get 表达式转换成相应的 Expr.Set。
 
 ^code assign-set (1 before, 1 after)
 
-That's parsing our syntax. We push that node through into the resolver.
+语法分析就这样完成了。接着，把节点送进名称解析器。
 
 ^code resolver-visit-set
 
-Again, like Expr.Get, the property itself is dynamically evaluated, so there's
-nothing to resolve there. All we need to do is recurse into the two
-subexpressions of Expr.Set, the object whose property is being set, and the
-value it's being set to.
+跟 Expr.Get 一样，属性本身是在运行时动态查找的，这里没什么可解析的。只需递归处理 Expr.Set 的两个子表达式，一个给出要设置属性的对象，另一个给出要写入的值。
 
-That leads us to the interpreter.
+接下来轮到解释器。
 
 ^code interpreter-visit-set
 
-We evaluate the object whose property is being set and check to see if it's a
-LoxInstance. If not, that's a runtime error. Otherwise, we evaluate the value
-being set and store it on the instance. That relies on a new method in
-LoxInstance.
+先对表示目标对象的表达式求值，检查结果是不是 LoxInstance。如果不是，就报告运行时错误。如果是，就对等号右侧的表达式求值，把结果存进实例。这需要给 LoxInstance 添一个新方法。
 
 <aside name="order">
 
-This is another semantic edge case. There are three distinct operations:
+这里又有一个容易忽视的语义细节。整个过程分成三个不同的操作。
 
-1. Evaluate the object.
+1. 求出目标对象。
 
-2. Raise a runtime error if it's not an instance of a class.
+2. 如果它不是类的实例，抛出运行时错误。
 
-3. Evaluate the value.
+3. 求出要写入的值。
 
-The order that those are performed in could be user visible, which means we need
-to carefully specify it and ensure our implementations do these in the same
-order.
+用户有可能观察到这几个操作的先后顺序，所以我们得慎重决定，并设法让两套实现保持一致。（译注：两套实现实际上有一处差异。目标不是实例时，jlox 会立即报错，clox 则先对等号右侧求值。如果右侧有副作用，就能看出区别。）
 
 </aside>
 
 ^code lox-instance-set-property
 
-No real magic here. We stuff the values straight into the Java map where fields
-live. Since Lox allows freely creating new fields on instances, there's no need
-to see if the key is already present.
+这里没什么玄机。我们直接把值塞进存放字段的那张 Java 映射表里。Lox 允许在实例上自由创建新字段，所以不必先看键是否已经存在。
 
-## Methods on Classes
+## 类的方法 <!-- #methods-on-classes -->
 
-You can create instances of classes and stuff data into them, but the class
-itself doesn't really *do* anything. Instances are just maps and all instances
-are more or less the same. To make them feel like instances *of classes*, we
-need behavior -- methods.
+现在可以创建类的实例，也可以往里放数据了，可类本身还没真*干*什么。实例无非就是一张张映射表，彼此大同小异。要让人感到实例是*属于某个类*的，就得有行为，也就是方法。
 
-Our helpful parser already parses method declarations, so we're good there. We
-also don't need to add any new parser support for method *calls*. We already
-have `.` (getters) and `()` (function calls). A "method call" simply chains
-those together.
+热心的语法分析器已经能分析方法声明了，这方面没什么要做的。就连方法*调用*，语法分析器也无须增添任何新功能。我们已经有了 `.`（取值）和 `()`（函数调用）。所谓“方法调用”，把这两样串在一起就是了。
 
-<img src="image/classes/method.png" alt="The syntax tree for 'object.method(argument)" />
+<img src="image/classes/method.png" alt="object.method(argument) 的语法树，先取出方法，再调用它。" />
 
-That raises an interesting question. What happens when those two expressions are
-pulled apart? Assuming that `method` in this example is a method on the class of
-`object` and not a field on the instance, what should the following piece of
-code do?
+这就引出了一个有意思的问题。把这两个表达式拆开会怎样？假设下面的 `method` 是 `object` 所属类的一个方法，而非实例上的字段。这段代码应该做什么？
 
 ```lox
 var m = object.method;
 m(argument);
 ```
 
-This program "looks up" the method and stores the result -- whatever that is --
-in a variable and then calls that object later. Is this allowed? Can you treat a
-method like it's a function on the instance?
+这个程序先“查找”方法。甭管查到的是个什么东西，我们先把它存进一个变量，然后再调用它。能这么做吗？你能把方法当作实例上的一个函数来用吗？
 
-What about the other direction?
+那反过来呢？
 
 ```lox
 class Box {}
@@ -572,45 +400,28 @@ box.function = notMethod;
 box.function("argument");
 ```
 
-This program creates an instance and then stores a function in a field on it.
-Then it calls that function using the same syntax as a method call. Does that
-work?
+这个程序创建了一个实例，把一个函数存进实例的字段里，然后用跟调用方法一模一样的语法去调用它。这能行吗？
 
-Different languages have different answers to these questions. One could write a
-treatise on it. For Lox, we'll say the answer to both of these is yes, it does
-work. We have a couple of reasons to justify that. For the second example --
-calling a function stored in a field -- we want to support that because
-first-class functions are useful and storing them in fields is a perfectly
-normal thing to do.
+不同语言给出的答案也不同。真要细说，足够写一篇长文了。对 Lox 来说，两种写法都行。理由有这么几条。先看第二个例子，也就是调用存放在字段里的函数。既然一等函数很有用，把它们存进字段又是再自然不过的事，我们当然想支持这种写法。
 
-The first example is more obscure. One motivation is that users generally expect
-to be able to hoist a subexpression out into a local variable without changing
-the meaning of the program. You can take this:
+第一个例子就没那么显而易见了。支持它的一个理由是，用户通常希望能把子表达式提出来，放进一个局部变量里，而不改变程序的含义。比如，你可以把下面这段代码……
 
 ```lox
 breakfast(omelette.filledWith(cheese), sausage);
 ```
 
-And turn it into this:
+改写成这样。
 
 ```lox
 var eggs = omelette.filledWith(cheese);
 breakfast(eggs, sausage);
 ```
 
-And it does the same thing. Likewise, since the `.` and the `()` in a method
-call *are* two separate expressions, it seems you should be able to hoist the
-*lookup* part into a variable and then call it <span
-name="callback">later</span>. We need to think carefully about what the *thing*
-you get when you look up a method is, and how it behaves, even in weird cases
-like:
+两种写法做的是同一件事。同样，方法调用里的 `.` 和 `()` *本来就是*两个独立的表达式。按理说，我们该能把*查找*方法这一步提出来，把结果存进变量，留到<span name="callback">以后</span>再调用。那就得仔细想想，查找方法时得到的到底是个什么*东西*？碰到下面这样的古怪用法，它又会有什么表现？
 
 <aside name="callback">
 
-A motivating use for this is callbacks. Often, you want to pass a callback whose
-body simply invokes a method on some object. Being able to look up the method and
-pass it directly saves you the chore of manually declaring a function to wrap
-it. Compare this:
+回调就是一个很实际的用场。你常常需要传入一个回调，它的全部工作就是调用某个对象上的一个方法。如果能直接取出方法传过去，就省得手写一个函数把它包起来了。比较一下下面这段代码……
 
 ```lox
 fun callback(a, b, c) {
@@ -620,7 +431,7 @@ fun callback(a, b, c) {
 takeCallback(callback);
 ```
 
-With this:
+再看这段。
 
 ```lox
 takeCallback(object.method);
@@ -642,11 +453,9 @@ var method = jane.sayName;
 method(); // ?
 ```
 
-If you grab a handle to a method on some instance and call it later, does it
-"remember" the instance it was pulled off from? Does `this` inside the method
-still refer to that original object?
+如果先从某个实例上拿到一个方法的引用，过一会儿再调用，这个方法还“记得”自己是从哪个实例上取下来的吗？方法里的 `this` 还指向原来那个对象吗？
 
-Here's a more pathological example to bend your brain:
+再来个更刁钻的例子，给脑筋拐个弯儿。
 
 ```lox
 class Person {
@@ -665,92 +474,61 @@ bill.sayName = jane.sayName;
 bill.sayName(); // ?
 ```
 
-Does that last line print "Bill" because that's the instance that we *called*
-the method through, or "Jane" because it's the instance where we first grabbed
-the method?
+最后一行会打印“Bill”吗？毕竟，我们是通过 `bill`*调用*方法的。还是会打印“Jane”，因为一开始我们是从 `jane` 身上取到方法的？
 
-Equivalent code in Lua and JavaScript would print "Bill". Those languages don't
-really have a notion of "methods". Everything is sort of functions-in-fields, so
-it's not clear that `jane` "owns" `sayName` any more than `bill` does.
+在 Lua 和 JavaScript 中，按各自的惯用写法做同样的事，打印的会是“Bill”。在这个问题上，这两门语言里的“方法”基本都可以看成放在字段里的函数。这样看来，又凭什么说 `sayName` 更该属于 `jane`，而非 `bill` 呢？
 
-Lox, though, has real class syntax so we do know which callable things are
-methods and which are functions. Thus, like Python, C#, and others, we will have
-methods "bind" `this` to the original instance when the method is first grabbed.
-Python calls <span name="bound">these</span> **bound methods**.
+Lox 有专门的类语法，我们分得清哪些可调用对象是方法，哪些是普通函数。所以，我们采用 Python、C# 等语言的做法，在取出方法时，就把 `this` “绑定”到当初取出方法的那个实例上。Python 把<span name="bound">这样的对象</span>称为**绑定方法**（bound method）。
 
 <aside name="bound">
 
-I know, imaginative name, right?
+嗯，这名字起得多有想象力，对吧？
 
 </aside>
 
-In practice, that's usually what you want. If you take a reference to a method
-on some object so you can use it as a callback later, you want to remember the
-instance it belonged to, even if that callback happens to be stored in a field
-on some other object.
+实际编程时，你通常想要的正是这个效果。从某个对象上取出方法的引用，打算以后用作回调，即便碰巧把这个回调存在了另一个对象的字段里，你也希望它还记得原本属于哪个实例。
 
-OK, that's a lot of semantics to load into your head. Forget about the edge
-cases for a bit. We'll get back to those. For now, let's get basic method calls
-working. We're already parsing the method declarations inside the class body, so
-the next step is to resolve them.
+好，刚才往脑袋里塞了不少语义细节。那些边边角角的情况先放一放，回头再说。眼下先让最基本的方法调用跑起来。类体里的方法声明已经能做语法分析了，下一步就是做名称解析。
 
 ^code resolve-methods (1 before, 1 after)
 
 <aside name="local">
 
-Storing the function type in a local variable is pointless right now, but we'll
-expand this code before too long and it will make more sense.
+眼下，把函数类型存进局部变量确实没什么用。用不了多久，我们就要扩充这段代码，到时候这么写就有道理了。
 
 </aside>
 
-We iterate through the methods in the class body and call the
-`resolveFunction()` method we wrote for handling function declarations already.
-The only difference is that we pass in a new FunctionType enum value.
+我们遍历类体里的方法，逐个调用当初为处理函数声明写的 `resolveFunction()` 方法。唯一区别在于，这次传入的是 FunctionType 枚举的一个新值。
 
 ^code function-type-method (1 before, 1 after)
 
-That's going to be important when we resolve `this` expressions. For now, don't
-worry about it. The interesting stuff is in the interpreter.
+等到处理 `this` 等跟类有关的特性时，区分方法和普通函数就有用处了。现在先不用操心。好戏在解释器这边。
 
 ^code interpret-methods (1 before, 1 after)
 
-When we interpret a class declaration statement, we turn the syntactic
-representation of the class -- its AST node -- into its runtime representation.
-Now, we need to do that for the methods contained in the class as well. Each
-method declaration blossoms into a LoxFunction object.
+解释执行类声明语句时，我们把类的语法表示，也就是 AST 节点，转换成运行时的表示。现在，还得对类里的方法做同样的转换。每条方法声明都摇身一变，成了一个 LoxFunction 对象。
 
-We take all of those and wrap them up into a map, keyed by the method names.
-That gets stored in LoxClass.
+把这些对象收进一张以方法名为键的映射表，再把表存进 LoxClass。
 
 ^code lox-class-methods (1 before, 3 after)
 
-Where an instance stores state, the class stores behavior. LoxInstance has its
-map of fields, and LoxClass gets a map of methods. Even though methods are
-owned by the class, they are still accessed through instances of that class.
+实例存状态，类存行为。LoxInstance 有一张字段表，LoxClass 则有一张方法表。方法虽然归类所有，访问时却仍要通过这个类的实例。
 
 ^code lox-instance-get-method (5 before, 2 after)
 
-When looking up a property on an instance, if we don't <span
-name="shadow">find</span> a matching field, we look for a method with that name
-on the instance's class. If found, we return that. This is where the distinction
-between "field" and "property" becomes meaningful. When accessing a property,
-you might get a field -- a bit of state stored on the instance -- or you could
-hit a method defined on the instance's class.
+在实例上查找属性时，如果没<span name="shadow">找到</span>对应的字段，就去实例所属的类里查找同名方法。找到了，就返回这个方法。现在，“字段”和“属性”的区别就有实际意义了。访问一个属性，可能得到的是字段，也就是保存在实例上的一份状态，还可能得到实例所属的类里定义的一个方法。
 
-The method is looked up using this:
+查找方法用的是下面这段代码。
 
 <aside name="shadow">
 
-Looking for a field first implies that fields shadow methods, a subtle but
-important semantic point.
+先查字段，意味着字段会遮蔽同名方法。这个语义细节很微妙，也很重要。
 
 </aside>
 
 ^code lox-class-find-method
 
-You can probably guess this method is going to get more interesting later. For
-now, a simple map lookup on the class's method table is enough to get us
-started. Give it a try:
+你大概猜到了，这个方法以后会变得更有意思。眼下，在类的方法表里做一次简单的查找，就足以让我们起步了。试试看。
 
 <span name="crunch"></span>
 
@@ -761,41 +539,30 @@ class Bacon {
   }
 }
 
-Bacon().eat(); // Prints "Crunch crunch crunch!".
+Bacon().eat(); // 打印 "Crunch crunch crunch!"。
 ```
 
 <aside name="crunch">
 
-Apologies if you prefer chewy bacon over crunchy. Feel free to adjust the script
-to your taste.
+要是你喜欢有嚼劲的培根，不爱吃煎得嘎嘣脆的，那就多包涵啦。随时可以按自己的口味调整脚本。
 
 </aside>
 
-## This
+## 关键字 this <!-- #this -->
 
-We can define both behavior and state on objects, but they aren't tied together
-yet. Inside a method, we have no way to access the fields of the "current"
-object -- the instance that the method was called on -- nor can we call other
-methods on that same object.
+现在，我们既能给对象定义行为，也能给它存放状态，可两者还没连起来。在方法里，我们没法访问“当前”对象的字段，也没法调用它的其他方法。所谓当前对象，就是调用这个方法所针对的那个实例。
 
-To get at that instance, it needs a <span name="i">name</span>. Smalltalk,
-Ruby, and Swift use "self". Simula, C++, Java, and others use "this". Python
-uses "self" by convention, but you can technically call it whatever you like.
+要访问这个实例，得先给它起个<span name="i">名字</span>。Smalltalk、Ruby 和 Swift 用的是“self”。Simula、C++、Java 等语言用的是“this”。Python 习惯上也用“self”，不过严格说来，叫什么都行。
 
 <aside name="i">
 
-"I" would have been a great choice, but using "i" for loop variables predates
-OOP and goes all the way back to Fortran. We are victims of the incidental
-choices of our forebears.
+用“I”（我）应该挺贴切。可把“i”用作循环变量的习惯比面向对象编程还早，一直能追溯到 Fortran。先辈们当年随手一选，苦的是我们这些后人。
 
 </aside>
 
-For Lox, since we generally hew to Java-ish style, we'll go with "this". Inside
-a method body, a `this` expression evaluates to the instance that the method was
-called on. Or, more specifically, since methods are accessed and then invoked as
-two steps, it will refer to the object that the method was *accessed* from.
+Lox 的风格总体上向 Java 看齐，所以我们就用“this”。在方法体里，`this` 表达式求值得到的就是调用这个方法所针对的实例。说得更精确些，既然取出方法和调用方法分成两步，它指向的就是当初*取出*方法时所用的对象。
 
-That makes our job harder. Peep at:
+这可给我们添了点儿麻烦。看这里。
 
 ```lox
 class Egotist {
@@ -808,22 +575,13 @@ var method = Egotist().speak;
 method();
 ```
 
-On the second-to-last line, we grab a reference to the `speak()` method off an
-instance of the class. That returns a function, and that function needs to
-remember the instance it was pulled off of so that *later*, on the last line, it
-can still find it when the function is called.
+倒数第二行，我们从该类的一个实例上取到了 `speak()` 方法的引用。取回的是一个函数。这个函数得记住自己是从哪个实例上取下来的，这样，等到*后来*在最后一行调用函数时，才能找到那个实例。
 
-We need to take `this` at the point that the method is accessed and attach it to
-the function somehow so that it stays around as long as we need it to. Hmm... a
-way to store some extra data that hangs around a function, eh? That sounds an
-awful lot like a *closure*, doesn't it?
+我们得在取出方法的那一刻抓住 `this`，想个办法把它附在函数上，想留多久就能留多久。嗯……让一些额外的数据跟着函数走？听起来是不是特别像*闭包*？
 
-If we defined `this` as a sort of hidden variable in an environment that
-surrounds the function returned when looking up a method, then uses of `this` in
-the body would be able to find it later. LoxFunction already has the ability to
-hold on to a surrounding environment, so we have the machinery we need.
+查找方法时会返回一个函数。要是在这个函数的外围环境里，把 `this` 定义成一个隐藏变量，以后在函数体里用到 `this` 时，就能找到它了。LoxFunction 已经有保留外围环境的本事，我们需要的工具这就齐了。
 
-Let's walk through an example to see how it works:
+来走一遍下面这个例子，看看它是怎么工作的。
 
 ```lox
 class Cake {
@@ -835,35 +593,24 @@ class Cake {
 
 var cake = Cake();
 cake.flavor = "German chocolate";
-cake.taste(); // Prints "The German chocolate cake is delicious!".
+cake.taste(); // 打印 "The German chocolate cake is delicious!"。
 ```
 
-When we first evaluate the class definition, we create a LoxFunction for
-`taste()`. Its closure is the environment surrounding the class, in this case
-the global one. So the LoxFunction we store in the class's method map looks
-like so:
+最初执行类定义时，我们为 `taste()` 创建了一个 LoxFunction。它的闭包捕获了包围着类的环境，在这个例子里就是全局环境。于是，存进类的方法表里的 LoxFunction 就是下面这个样子。
 
-<img src="image/classes/closure.png" alt="The initial closure for the method." />
+<img src="image/classes/closure.png" alt="刚定义 taste() 方法时，它的闭包直接引用全局环境。" />
 
-When we evaluate the `cake.taste` get expression, we create a new environment
-that binds `this` to the object the method is accessed from (here, `cake`). Then
-we make a *new* LoxFunction with the same code as the original one but using
-that new environment as its closure.
+对取值表达式 `cake.taste` 求值时，我们创建一个新环境，把 `this` 绑定到取出方法的那个对象上（这里是 `cake`）。然后创建一个*新*的 LoxFunction。它跟原来的函数共用同一份代码，但闭包用的是这个新环境。
 
-<img src="image/classes/bound-method.png" alt="The new closure that binds 'this'." />
+<img src="image/classes/bound-method.png" alt="取出 cake.taste 时，新环境把 this 绑定到 cake 所指的实例，父环境仍是全局环境。" />
 
-This is the LoxFunction that gets returned when evaluating the get expression
-for the method name. When that function is later called by a `()` expression,
-we create an environment for the method body as usual.
+通过属性访问取出方法时，返回的就是这个新的 LoxFunction。等到后来用 `()` 表达式调用这个函数时，我们照常为方法体创建一个环境。
 
-<img src="image/classes/call.png" alt="Calling the bound method and creating a new environment for the method body." />
+<img src="image/classes/call.png" alt="调用 taste() 又创建一层函数体环境，其中 adjective 的值为 delicious。往外一层找到 this，再往外就是全局环境。" />
 
-The parent of the body environment is the environment we created earlier to bind
-`this` to the current object. Thus any use of `this` inside the body
-successfully resolves to that instance.
+方法体环境的父环境，就是先前为了把 `this` 绑定到当前对象上而创建的那个环境。于是，方法体里凡是用到 `this` 的地方，都能顺利找到那个实例。
 
-Reusing our environment code for implementing `this` also takes care of
-interesting cases where methods and functions interact, like:
+复用已有的环境代码来实现 `this`，还有个好处。即使方法和函数以一些有趣的方式交织在一起，也能自然地处理。比如这样。
 
 ```lox
 class Thing {
@@ -880,92 +627,65 @@ var callback = Thing().getCallback();
 callback();
 ```
 
-In, say, JavaScript, it's common to return a callback from inside a method. That
-callback may want to hang on to and retain access to the original object -- the
-`this` value -- that the method was associated with. Our existing support for
-closures and environment chains should do all this correctly.
+在 JavaScript 等语言里，从方法内部返回一个回调是很常见的做法。这个回调可能需要保留对原对象的访问权，也就是记住方法原先关联的那个 `this` 值。已有的闭包和环境链机制，应该足以正确处理这一切。
 
-Let's code it up. The first step is adding <span name="this-ast">new
-syntax</span> for `this`.
+动手写吧。第一步，给 `this` 添加<span name="this-ast">新的语法节点</span>。
 
 ^code this-ast (1 before, 1 after)
 
 <aside name="this-ast">
 
-The generated code for the new node is in [Appendix II][appendix-this].
+新节点的生成代码见[附录二][appendix-this]。
 
 [appendix-this]: appendix-ii.html#this-expression
 
 </aside>
 
-Parsing is simple since it's a single token which our lexer already
-recognizes as a reserved word.
+它只有一个词法单元，词法分析器也早已把它识别为保留字，所以语法分析很简单。
 
 ^code parse-this (2 before, 2 after)
 
-You can start to see how `this` works like a variable when we get to the
-resolver.
+到了名称解析器这里，你就开始看得出 `this` 有多像个变量了。
 
 ^code resolver-visit-this
 
-We resolve it exactly like any other local variable using "this" as the name for
-the "variable". Of course, that's not going to work right now, because "this"
-*isn't* declared in any scope. Let's fix that over in `visitClassStmt()`.
+我们把“this”当作“变量名”，像解析其他局部变量一样解析它。当然，现在这么做还行不通，因为任何作用域里都*没有*声明过“this”。到 `visitClassStmt()` 里把这件事补上。
 
 ^code resolver-begin-this-scope (2 before, 1 after)
 
-Before we step in and start resolving the method bodies, we push a new scope and
-define "this" in it as if it were a variable. Then, when we're done, we discard
-that surrounding scope.
+在进入各个方法体开始解析之前，先压入一个新作用域，把“this”像变量一样定义在里面。等所有方法都解析完，再丢掉这层外围作用域。
 
 ^code resolver-end-this-scope (2 before, 1 after)
 
-Now, whenever a `this` expression is encountered (at least inside a method) it
-will resolve to a "local variable" defined in an implicit scope just outside of
-the block for the method body.
+这样，每当遇到 `this` 表达式（至少在方法里是这样），它都会解析到一个“局部变量”上。这个变量定义在紧挨着方法体所在块外面的一个隐式作用域里。
 
-The resolver has a new *scope* for `this`, so the interpreter needs to create a
-corresponding *environment* for it. Remember, we always have to keep the
-resolver's scope chains and the interpreter's linked environments in sync with
-each other. At runtime, we create the environment after we find the method on
-the instance. We replace the previous line of code that simply returned the
-method's LoxFunction with this:
+名称解析器给 `this` 增加了一个新*作用域*，解释器也就得给它创建一个对应的*环境*。别忘了，名称解析器的作用域链和解释器的环境链一定要时刻保持同步。在运行时，我们会在实例上找到方法之后，创建这个环境。原来那行代码直接返回方法的 LoxFunction，现在把它换成下面这样。
 
 ^code lox-instance-bind-method (1 before, 3 after)
 
-Note the new call to `bind()`. That looks like so:
+注意，这里多了一次对 `bind()` 的调用。它是这样写的。
 
 ^code bind-instance
 
-There isn't much to it. We create a new environment nestled inside the method's
-original closure. Sort of a closure-within-a-closure. When the method is called,
-that will become the parent of the method body's environment.
+没多少代码。我们在方法原有的闭包环境里面，再嵌一个新环境。可以说是闭包里套闭包。调用方法时，这个新环境就会成为方法体环境的父环境。
 
-We declare "this" as a variable in that environment and bind it to the given
-instance, the instance that the method is being accessed from. *Et voilà*, the
-returned LoxFunction now carries around its own little persistent world where
-"this" is bound to the object.
+在这个环境里，我们把“this”声明为变量，绑定到传进来的实例上，也就是取出方法时用的那个实例。*大功告成！* 现在，返回的 LoxFunction 随身带着一个专属的小天地，里面的“this”一直绑定在那个对象上。
 
-The remaining task is interpreting those `this` expressions. Similar to the
-resolver, it is the same as interpreting a variable expression.
+剩下的工作就是解释执行 `this` 表达式了。跟名称解析器里的做法一样，把它当成普通变量表达式来解释就行。
 
 ^code interpreter-visit-this
 
-Go ahead and give it a try using that cake example from earlier. With less than
-twenty lines of code, our interpreter handles `this` inside methods even in all
-of the weird ways it can interact with nested classes, functions inside methods,
-handles to methods, etc.
+用刚才那个蛋糕的例子试试吧。还不到二十行代码，解释器就能处理方法里的 `this` 了。哪怕遇到嵌套的类、方法里的函数、指向方法的引用等种种古怪组合，它也能应付自如。
 
-### Invalid uses of this
+### 误用 this <!-- #invalid-uses-of-this -->
 
-Wait a minute. What happens if you try to use `this` *outside* of a method? What
-about:
+且慢。在方法*外面*用 `this` 会怎么样？比如这样。
 
 ```lox
 print this;
 ```
 
-Or:
+或者这样。
 
 ```lox
 fun notAMethod() {
@@ -973,123 +693,77 @@ fun notAMethod() {
 }
 ```
 
-There is no instance for `this` to point to if you're not in a method. We could
-give it some default value like `nil` or make it a runtime error, but the user
-has clearly made a mistake. The sooner they find and fix that mistake, the
-happier they'll be.
+如果不在方法里，就没有实例可供 `this` 指向。我们可以给它一个默认值，比如 `nil`，也可以在运行时报错。但用户显然是犯了个错误。越早发现、越早修好，他们就越开心。
 
-Our resolution pass is a fine place to detect this error statically. It already
-detects `return` statements outside of functions. We'll do something similar for
-`this`. In the vein of our existing FunctionType enum, we define a new ClassType
-one.
+名称解析这一步正适合静态地查出这种错误。它已经能检测出现在函数外部的 `return` 语句了。我们照这个思路来处理 `this`。仿照已有的 FunctionType 枚举，再定义一个 ClassType。
 
 ^code class-type (1 before, 1 after)
 
-Yes, it could be a Boolean. When we get to inheritance, it will get a third
-value, hence the enum right now. We also add a corresponding field,
-`currentClass`. Its value tells us if we are currently inside a class
-declaration while traversing the syntax tree. It starts out `NONE` which means
-we aren't in one.
+没错，眼下用个布尔值也行。等讲到继承时，我们还要给它加上第三个值，所以现在就用了枚举。我们还添了一个相应的字段 `currentClass`。遍历语法树时，它告诉我们当前是不是在类声明里面。初始值为 `NONE`，表示不在任何类里。
 
-When we begin to resolve a class declaration, we change that.
+一开始解析类声明，就改掉这个值。
 
 ^code set-current-class (1 before, 1 after)
 
-As with `currentFunction`, we store the previous value of the field in a local
-variable. This lets us piggyback onto the JVM to keep a stack of `currentClass`
-values. That way we don't lose track of the previous value if one class nests
-inside another.
+跟 `currentFunction` 一样，先把字段原来的值存进局部变量。这样，我们就能借 JVM 的调用栈维护一叠 `currentClass` 值。即便一个类嵌在另一个类里面，也不会丢掉先前的值。
 
-Once the methods have been resolved, we "pop" that stack by restoring the old
-value.
+方法都解析完后，恢复原值，就相当于“弹栈”了。
 
 ^code restore-current-class (2 before, 1 after)
 
-When we resolve a `this` expression, the `currentClass` field gives us the bit
-of data we need to report an error if the expression doesn't occur nestled
-inside a method body.
+解析 `this` 表达式时，只要看一眼 `currentClass` 字段，就知道这个表达式有没有嵌在方法体里。如果没有，就可以报错。
 
 ^code this-outside-of-class (1 before, 1 after)
 
-That should help users use `this` correctly, and it saves us from having to
-handle misuse at runtime in the interpreter.
+这应该能帮用户正确使用 `this`，也省得解释器到了运行时还得处理这类误用。
 
-## Constructors and Initializers
+## 构造器与初始化器 <!-- #constructors-and-initializers -->
 
-We can do almost everything with classes now, and as we near the end of the
-chapter we find ourselves strangely focused on a beginning. Methods and fields
-let us encapsulate state and behavior together so that an object always *stays*
-in a valid configuration. But how do we ensure a brand new object *starts* in a
-good state?
+跟类有关的事，我们差不多都能做了。有意思的是，眼看这一章就要结束了，我们却得把目光转向一个起点。方法和字段让我们能把状态和行为封装在一起，确保对象始终*保持*有效状态。那怎么保证一个崭新的对象*一开始*就处在良好的状态呢？
 
-For that, we need constructors. I find them one of the trickiest parts of a
-language to design, and if you peer closely at most other languages, you'll see
-<span name="cracks">cracks</span> around object construction where the seams of
-the design don't quite fit together perfectly. Maybe there's something
-intrinsically messy about the moment of birth.
+这就需要构造器。我觉得，构造器是一门语言里最难设计好的部分之一。仔细看看其他语言，各项设计到了对象构造这里，往往也会露出些<span name="cracks">缝隙</span>。也许，诞生的那一刻天生就有点儿乱。
 
 <aside name="cracks">
 
-A few examples: In Java, even though final fields must be initialized, it is
-still possible to read one *before* it has been. Exceptions -- a huge, complex
-feature -- were added to C++ mainly as a way to emit errors from constructors.
+举两个例子。在 Java 里，final 字段尽管必须初始化，你仍有可能在初始化*之前*就读到它。C++ 当初引入异常这么庞大而复杂的特性，一个主要动机就是让构造器能报告错误。
 
 </aside>
 
-"Constructing" an object is actually a pair of operations:
+“构造”一个对象，其实包含两个操作。
 
-1.  The runtime <span name="allocate">*allocates*</span> the memory required for
-    a fresh instance. In most languages, this operation is at a fundamental
-    level beneath what user code is able to access.
+1.  运行时系统为一个全新的实例<span name="allocate">*分配*</span>所需的内存。在大多数语言里，这项操作处在很底层，用户代码接触不到。
 
     <aside name="allocate">
 
-    C++'s "[placement new][]" is a rare example where the bowels of allocation
-    are laid bare for the programmer to prod.
+    C++ 的“[定位 new][placement new]”（placement new）是少有的例外。它把底层细节摊在程序员面前，让你自己指定在哪块内存里构造对象。
 
     </aside>
 
-2.  Then, a user-provided chunk of code is called which *initializes* the
-    unformed object.
+2.  接着，调用一段由用户提供的代码，*初始化*这个尚未成形的对象。
 
 [placement new]: https://en.wikipedia.org/wiki/Placement_syntax
 
-The latter is what we tend to think of when we hear "constructor", but the
-language itself has usually done some groundwork for us before we get to that
-point. In fact, our Lox interpreter already has that covered when it creates a
-new LoxInstance object.
+听到“构造器”，我们通常想到的是后一个操作。可在那之前，语言本身往往已经替我们做了些准备。其实，Lox 解释器创建新 LoxInstance 对象时，就已经做完前一半了。
 
-We'll do the remaining part -- user-defined initialization -- now. Languages
-have a variety of notations for the chunk of code that sets up a new object for
-a class. C++, Java, and C# use a method whose name matches the class name. Ruby
-and Python call it `init()`. The latter is nice and short, so we'll do that.
+现在来做剩下一半，让用户自定义初始化过程。如何写出这段负责设置新对象的代码，各种语言各有各的讲究。C++、Java 和 C# 用的是跟类同名的构造器。Ruby 和 Python 则分别用名为 `initialize` 和 `__init__` 的特殊方法。Lox 也选个简短好记的名字，就叫 `init()`。
 
-In LoxClass's implementation of LoxCallable, we add a few more lines.
+到 LoxClass 实现 LoxCallable 接口的地方，再加几行代码。
 
 ^code lox-class-call-initializer (2 before, 1 after)
 
-When a class is called, after the LoxInstance is created, we look for an "init"
-method. If we find one, we immediately bind and invoke it just like a normal
-method call. The argument list is forwarded along.
+调用一个类时，创建好 LoxInstance 之后，我们会查找名为“init”的方法。如果找到了，就像普通的方法调用一样，立刻把它绑定到新实例上并调用，实参列表原样传过去。
 
-That argument list means we also need to tweak how a class declares its arity.
+既然有了实参列表，我们也得调整一下类报告自己元数的方式。
 
 ^code lox-initializer-arity (1 before, 1 after)
 
-If there is an initializer, that method's arity determines how many arguments
-you must pass when you call the class itself. We don't *require* a class to
-define an initializer, though, as a convenience. If you don't have an
-initializer, the arity is still zero.
+如果类有初始化器，调用类本身时必须传几个实参，就由这个方法的元数决定。不过，为了使用方便，我们并不*强求*每个类都定义初始化器。没有初始化器的类，元数仍然是零。
 
-That's basically it. Since we bind the `init()` method before we call it, it has
-access to `this` inside its body. That, along with the arguments passed to the
-class, are all you need to be able to set up the new instance however you
-desire.
+大体上就这些。我们在调用 `init()` 方法之前就把它绑定好了，所以能在方法体里访问 `this`。有了它，再加上传给类的实参，新实例想怎么初始化，就怎么初始化。
 
-### Invoking init() directly
+### 直接调用 init() <!-- #invoking-init-directly -->
 
-As usual, exploring this new semantic territory rustles up a few weird
-creatures. Consider:
+照例，一踏进新的语义地盘，总能惊起几只稀奇古怪的小动物。看看这个例子。
 
 ```lox
 class Foo {
@@ -1102,57 +776,37 @@ var foo = Foo();
 print foo.init();
 ```
 
-Can you "re-initialize" an object by directly calling its `init()` method? If
-you do, what does it return? A <span name="compromise">reasonable</span> answer
-would be `nil` since that's what it appears the body returns.
+能不能通过直接调用对象的 `init()` 方法，给它“重新初始化”？如果可以，调用会返回什么？有个<span name="compromise">合情合理</span>的答案是 `nil`，因为从方法体来看，返回的似乎就该是它。
 
-However -- and I generally dislike compromising to satisfy the
-implementation -- it will make clox's implementation of constructors much
-easier if we say that `init()` methods always return `this`, even when
-directly called. In order to keep jlox compatible with that, we add a little
-special case code in LoxFunction.
+我通常不喜欢为了迁就实现而在设计上让步。不过，这里倒有个诱人的理由。要是规定 `init()` 方法永远返回 `this`，哪怕直接调用也一样，clox 里构造器的实现就会容易得多。为了让 jlox 跟它保持一致，我们在 LoxFunction 里给这种特殊情况加一点儿处理。
 
 <aside name="compromise">
 
-Maybe "dislike" is too strong a claim. It's reasonable to have the constraints
-and resources of your implementation affect the design of the language. There
-are only so many hours in the day, and if a cut corner here or there lets you get
-more features to users in less time, it may very well be a net win for their
-happiness and productivity. The trick is figuring out *which* corners to cut
-that won't cause your users and future self to curse your shortsightedness.
+也许说“不喜欢”有点儿重。实现上的限制和手头的资源影响到语言设计，本来也合情合理。一天就这么多时间，要是这里省点儿工，那里抄条近路，就能更快地把更多功能交给用户，总算下来，用户兴许更开心，干活也更有效率。难的是想清楚，*哪些*地方可以省事，才不至于让用户和将来的自己都骂你目光短浅。
 
 </aside>
 
 ^code return-this (2 before, 1 after)
 
-If the function is an initializer, we override the actual return value and
-forcibly return `this`. That relies on a new `isInitializer` field.
+如果函数是初始化器，就忽略它原本要返回的值，强制返回 `this`。为此，我们需要一个新字段 `isInitializer`。
 
 ^code is-initializer-field (2 before, 2 after)
 
-We can't simply see if the name of the LoxFunction is "init" because the user
-could have defined a *function* with that name. In that case, there *is* no
-`this` to return. To avoid *that* weird edge case, we'll directly store whether
-the LoxFunction represents an initializer method. That means we need to go back
-and fix the few places where we create LoxFunctions.
+不能只看 LoxFunction 的名字是不是“init”。用户完全可能定义一个叫这个名字的普通*函数*。那样的话，根本*没有* `this` 可以返回。为了避开*这个*古怪的边界情况，我们直接记录 LoxFunction 表示的是不是初始化方法。于是，还得回头改几处创建 LoxFunction 的代码。
 
 ^code construct-function (1 before, 1 after)
 
-For actual function declarations, `isInitializer` is always false. For methods,
-we check the name.
+对于普通函数声明，`isInitializer` 一律为 false。对于方法，我们检查它的名字。
 
 ^code interpreter-method-initializer (1 before, 1 after)
 
-And then in `bind()` where we create the closure that binds `this` to a method,
-we pass along the original method's value.
+接着，在 `bind()` 里创建闭包，把 `this` 绑定给方法时，也要把原来那个方法的标志值传下去。
 
 ^code lox-function-bind-with-initializer (1 before, 1 after)
 
-### Returning from init()
+### 从 init() 返回 <!-- #returning-from-init -->
 
-We aren't out of the woods yet. We've been assuming that a user-written
-initializer doesn't explicitly return a value because most constructors don't.
-What should happen if a user tries:
+还没到可以松口气的时候。我们一直假定用户写的初始化器不会显式返回值，因为大多数构造器都不这么干。可要是用户偏偏这么写呢？
 
 ```lox
 class Foo {
@@ -1162,23 +816,19 @@ class Foo {
 }
 ```
 
-It's definitely not going to do what they want, so we may as well make it a
-static error. Back in the resolver, we add another case to FunctionType.
+这肯定达不到他们想要的效果，索性就把它定为静态错误。回到名称解析器，给 FunctionType 再添一种情况。
 
 ^code function-type-initializer (1 before, 1 after)
 
-We use the visited method's name to determine if we're resolving an initializer
-or not.
+我们根据正在访问的方法的名字，判断解析的是不是初始化器。
 
 ^code resolver-initializer-type (1 before, 1 after)
 
-When we later traverse into a `return` statement, we check that field and make
-it an error to return a value from inside an `init()` method.
+稍后遍历到 `return` 语句时，检查记录函数类型的字段。如果在 `init()` 方法里试图返回一个值，就报错。
 
 ^code return-in-initializer (1 before, 1 after)
 
-We're *still* not done. We statically disallow returning a *value* from an
-initializer, but you can still use an empty early `return`.
+事情*还没*完。我们通过静态检查禁止了从初始化器返回一个*值*，可用户仍然可以用一条不带值的 `return` 提前退出。
 
 ```lox
 class Foo {
@@ -1188,27 +838,19 @@ class Foo {
 }
 ```
 
-That is actually kind of useful sometimes, so we don't want to disallow it
-entirely. Instead, it should return `this` instead of `nil`. That's an easy fix
-over in LoxFunction.
+这种写法有时候还挺有用，所以我们不想一禁了之。只要让它返回 `this`，把原来的 `nil` 换掉就行。到 LoxFunction 里改一改，很简单。
 
 ^code early-return-this (1 before, 1 after)
 
-If we're in an initializer and execute a `return` statement, instead of
-returning the value (which will always be `nil`), we again return `this`.
+如果在初始化器里执行了 `return` 语句，我们还是返回 `this`，忽略语句本身带回来的值（它一定是 `nil`）。
 
-Phew! That was a whole list of tasks but our reward is that our little
-interpreter has grown an entire programming paradigm. Classes, methods, fields,
-`this`, and constructors. Our baby language is looking awfully grown-up.
+呼！好长的一张待办清单。辛苦总算有了回报，小小的解释器一下子学会了一整套编程范式。类、方法、字段、`this`，还有构造器。咱们这门小语言，越来越有大人的模样了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  We have methods on instances, but there is no way to define "static" methods
-    that can be called directly on the class object itself. Add support for
-    them. Use a `class` keyword preceding the method to indicate a static method
-    that hangs off the class object.
+1.  现在，实例上有了方法，但我们还没法定义可以直接在类对象本身上调用的“静态”方法。请加上这个功能。在方法前面加一个 `class` 关键字，表示这是个属于类对象的静态方法。
 
     ```lox
     class Math {
@@ -1217,18 +859,12 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
       }
     }
 
-    print Math.square(3); // Prints "9".
+    print Math.square(3); // 打印 "9"。
     ```
 
-    You can solve this however you like, but the "[metaclasses][]" used by
-    Smalltalk and Ruby are a particularly elegant approach. *Hint: Make LoxClass
-    extend LoxInstance and go from there.*
+    怎么实现都行，Smalltalk 和 Ruby 用的“[元类][metaclasses]”（metaclass）就是一种特别优雅的做法。*提示一下，先让 LoxClass 继承 LoxInstance，再往下想。*
 
-2.  Most modern languages support "getters" and "setters" -- members on a class
-    that look like field reads and writes but that actually execute user-defined
-    code. Extend Lox to support getter methods. These are declared without a
-    parameter list. The body of the getter is executed when a property with that
-    name is accessed.
+2.  大多数现代语言都支持“取值器”（getter）和“设值器”（setter）。它们是类的成员，用起来像在读写字段，实际上执行的却是用户定义的代码。请扩展 Lox，让它支持取值方法。声明这种方法时不写形参列表。访问同名属性时，就执行取值方法的方法体。
 
     ```lox
     class Circle {
@@ -1242,18 +878,12 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
     }
 
     var circle = Circle(4);
-    print circle.area; // Prints roughly "50.2655".
+    print circle.area; // 打印的结果约为 "50.2655"。
     ```
 
-3.  Python and JavaScript allow you to freely access an object's fields from
-    outside of its own methods. Ruby and Smalltalk encapsulate instance state.
-    Only methods on the class can access the raw fields, and it is up to the
-    class to decide which state is exposed. Most statically typed languages
-    offer modifiers like `private` and `public` to control which parts of a
-    class are externally accessible on a per-member basis.
+3.  Python 和 JavaScript 允许你在对象自身的方法之外自由访问它的普通字段。Ruby 和 Smalltalk 则把实例状态封装起来，只有类的方法才能访问原始字段，由类自己决定对外公开哪些状态。大多数静态类型语言提供 `private` 和 `public` 之类的修饰符，可以逐个成员指定类的哪些部分对外可见。
 
-    What are the trade-offs between these approaches and why might a language
-    prefer one or the other?
+    这几种做法各有什么利弊？出于什么考虑，一门语言会偏向其中某一种？
 
 [metaclasses]: https://en.wikipedia.org/wiki/Metaclass
 
@@ -1261,94 +891,47 @@ interpreter has grown an entire programming paradigm. Classes, methods, fields,
 
 <div class="design-note">
 
-## Design Note: Prototypes and Power
+## 设计笔记：原型与语言的威力
 
-In this chapter, we introduced two new runtime entities, LoxClass and
-LoxInstance. The former is where behavior for objects lives, and the latter is
-for state. What if you could define methods right on a single object, inside
-LoxInstance? In that case, we wouldn't need LoxClass at all. LoxInstance would
-be a complete package for defining the behavior and state of an object.
+这一章，我们引入了两种新的运行时实体，LoxClass 和 LoxInstance。前者存放对象的行为，后者存放状态。要是能直接在单个对象上，也就是在 LoxInstance 里定义方法呢？那就完全用不着 LoxClass 了。光靠 LoxInstance，就能同时表示对象的行为和状态。
 
-We'd still want some way, without classes, to reuse behavior across multiple
-instances. We could let a LoxInstance [*delegate*][delegate] directly to another
-LoxInstance to reuse its fields and methods, sort of like inheritance.
+没有类，我们还是希望能在多个实例之间复用行为。可以让一个 LoxInstance 直接把工作[*委托*][delegate]给另一个 LoxInstance，复用对方的字段和方法，有点儿像继承。
 
-Users would model their program as a constellation of objects, some of which
-delegate to each other to reflect commonality. Objects used as delegates
-represent "canonical" or "prototypical" objects that others refine. The result
-is a simpler runtime with only a single internal construct, LoxInstance.
+这样，用户就能用一群彼此关联的对象来构建程序，其中一些对象通过委托来体现彼此的共性。接受委托的对象充当“典型”或“原型”，其他对象在它的基础上进一步细化。运行时系统也就更简单了，内部只需要 LoxInstance 这一种结构。
 
-That's where the name **[prototypes][proto]** comes from for this paradigm. It
-was invented by David Ungar and Randall Smith in a language called [Self][].
-They came up with it by starting with Smalltalk and following the above mental
-exercise to see how much they could pare it down.
+这就是“[**原型**][proto]”（prototype）这个名称的由来。戴维·昂加尔（David Ungar）和兰德尔·史密斯（Randall Smith）在一门叫作 [Self][self] 的语言中发明了这种编程范式。他们从 Smalltalk 出发，沿着我们刚才这番思路一路想下去，看看到底能把它精简到什么地步。
 
-Prototypes were an academic curiosity for a long time, a fascinating one that
-generated interesting research but didn't make a dent in the larger world of
-programming. That is, until Brendan Eich crammed prototypes into JavaScript,
-which then promptly took over the world. Many (many) <span
-name="words">words</span> have been written about prototypes in JavaScript.
-Whether that shows that prototypes are brilliant or confusing -- or both! -- is
-an open question.
+很长一段时间里，原型只是学术界的一件新奇玩意儿。它很迷人，催生了不少有趣的研究，却没在更广阔的编程世界里激起多少水花。直到布伦丹·艾克（Brendan Eich）把原型塞进 JavaScript，而 JavaScript 转眼间就席卷了全世界。关于 JavaScript 里的原型，人们已经写了太多、太多的<span name="words">文章</span>。这究竟说明原型高明过人，还是说明它让人摸不着头脑？又或者两者皆有？至今还没个定论。
 
 <aside name="words">
 
-Including [more than a handful][prototypes] by yours truly.
+其中[有相当一部分][prototypes]，正是出自区区在下之手。
 
 </aside>
 
-I won't get into whether or not I think prototypes are a good idea for a
-language. I've made languages that are [prototypal][finch] and
-[class-based][wren], and my opinions of both are complex. What I want to discuss
-is the role of *simplicity* in a language.
+我不打算在这里评判，一门语言究竟该不该用原型。我做过[基于原型的语言][finch]，也做过[基于类的语言][wren]，对两者的感受都挺复杂。我想谈谈的是，*简单*在一门语言里究竟扮演什么角色。
 
-Prototypes are simpler than classes -- less code for the language implementer to
-write, and fewer concepts for the user to learn and understand. Does that make
-them better? We language nerds have a tendency to fetishize minimalism.
-Personally, I think simplicity is only part of the equation. What we really want
-to give the user is *power*, which I define as:
+原型比类简单。实现语言的人少写一些代码，使用语言的人也少学、少理解几个概念。这就意味着原型更好吗？我们这帮语言迷，常常把极简主义捧上了天。在我看来，简单只是其中一个因素。我们真正想交到用户手里的是*威力*（power）。我给它下了这么个定义。
 
 ```text
-power = breadth × ease ÷ complexity
+威力 = 适用范围 × 易用程度 ÷ 复杂度
 ```
 
-None of these are precise numeric measures. I'm using math as analogy here, not
-actual quantification.
+这几样都没法用数字精确衡量。我只是拿数学打个比方，无意真的算出个数来。
 
-*   **Breadth** is the range of different things the language lets you express.
-    C has a lot of breadth -- it's been used for everything from operating
-    systems to user applications to games. Domain-specific languages like
-    AppleScript and Matlab have less breadth.
+*   **适用范围**（breadth）指一门语言能让你表达多少种不同的东西。C 的适用范围很广，从操作系统到应用程序，再到游戏，哪儿都有它的身影。AppleScript 和 MATLAB 这类面向特定领域的语言，适用范围就窄一些。
 
-*   **Ease** is how little effort it takes to make the language do what you
-    want. "Usability" might be another term, though it carries more baggage than
-    I want to bring in. "Higher-level" languages tend to have more ease than
-    "lower-level" ones. Most languages have a "grain" to them where some things
-    feel easier to express than others.
+*   **易用程度**（ease）看的是，让语言按你的意思办事，你能省多少力气。也可以叫“可用性”，只是这个词还牵扯了许多我并不想在这里谈的含义。“高级”语言通常比“低级”语言更易用。大多数语言都有自己的“纹理”，有些事顺着纹理做，表达起来就比别的事省劲。
 
-*   **Complexity** is how big the language (including its runtime, core libraries,
-    tools, ecosystem, etc.) is. People talk about how many pages are in a
-    language's spec, or how many keywords it has. It's how much the user has to
-    load into their wetware before they can be productive in the system. It is
-    the antonym of simplicity.
+*   **复杂度**（complexity）衡量的是一门语言有多庞大，运行时系统、核心库、工具、生态系统等都算在内。人们常说，某门语言的规范有多少页，或是有多少个关键字。归根结底，复杂度就是用户在这套系统里能高效干活之前，得往脑袋里装多少东西。它跟简单恰好相反。
 
 [proto]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
-Reducing complexity *does* increase power. The smaller the denominator, the
-larger the resulting value, so our intuition that simplicity is good is valid.
-However, when reducing complexity, we must take care not to sacrifice breadth or
-ease in the process, or the total power may go down. Java would be a strictly
-*simpler* language if it removed strings, but it probably wouldn't handle text
-manipulation tasks well, nor would it be as easy to get things done.
+降低复杂度*确实*能增大威力。分母越小，结果就越大。我们直觉上觉得简单是件好事，道理就在这里。不过，降低复杂度时，得小心别赔上适用范围或易用程度，否则总的威力反而可能变小。要是把字符串从 Java 里拿掉，这门语言肯定会*更简单*，只怕它就不太擅长处理文本了，用起来也未必省事。
 
-The art, then, is finding *accidental* complexity that can be omitted --
-language features and interactions that don't carry their weight by increasing
-the breadth or ease of using the language.
+其中的诀窍，是找到那些可以去掉的*偶然复杂度*。有些语言特性，或者特性之间的相互作用，虽然增加了复杂度，却没能相应地拓宽适用范围或让语言更好用。该省掉的就是这些。
 
-If users want to express their program in terms of categories of objects, then
-baking classes into the language increases the ease of doing that, hopefully by
-a large enough margin to pay for the added complexity. But if that isn't how
-users are using your language, then by all means leave classes out.
+如果用户习惯把对象分门别类，按类别来组织程序，那么把类直接做进语言里，就能让这件事容易起来。希望省下的力气足够多，抵得过新增的复杂度。可要是用户压根儿不用你的语言干这种事，那就尽管把类省掉吧。
 
 </div>
 

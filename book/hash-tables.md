@@ -1,1094 +1,605 @@
-> Hash, x. There is no definition for this word -- nobody knows what hash is.
+> 哈希（hash），词性不详。此词无解。谁也不知道这锅杂烩里到底有什么。
 >
-> <cite>Ambrose Bierce, <em>The Unabridged Devil's Dictionary</em></cite>
+> <cite>安布罗斯·比尔斯，<em>《魔鬼词典全本》</em></cite>
 
-Before we can add variables to our burgeoning virtual machine, we need some way
-to look up a value given a variable's name. Later, when we add classes, we'll
-also need a way to store fields on instances. The perfect data structure for
-these problems and others is a hash table.
+我们的小虚拟机正一天天壮大。要给它添加变量，得先有办法根据变量名查到对应的值。以后添加类时，还需要在实例上存放字段。要解决这类问题，最合适的数据结构莫过于哈希表（也叫散列表）。
 
-You probably already know what a hash table is, even if you don't know it by
-that name. If you're a Java programmer, you call them "HashMaps". C# and Python
-users call them "dictionaries". In C++, it's an "unordered map". "Objects" in
-JavaScript and "tables" in Lua are hash tables under the hood, which is what
-gives them their flexibility.
+你多半已经知道什么是哈希表，只是叫法可能不一样。写 Java，你管它叫“HashMap”。C# 和 Python 用户叫它“字典”（dictionary）。在 C++ 里，它叫“无序映射”（unordered map）。JavaScript 里的“对象”和 Lua 里的“表”，底层也常借助哈希表来实现，因而格外灵活。
 
-A hash table, whatever your language calls it, associates a set of **keys** with
-a set of **values**. Each key/value pair is an **entry** in the table. Given a
-key, you can look up its corresponding value. You can add new key/value pairs
-and remove entries by key. If you add a new value for an existing key, it
-replaces the previous entry.
+无论你的语言怎么称呼它，哈希表做的事，都是把一组**键**（key）和一组**值**（value）关联起来。每个键值对是表里的一个**条目**（entry）。给定一个键，就能查到它对应的值。你可以添加新的键值对，也可以按键删除条目。如果给已有的键存入一个新值，原来的值就会被替换掉。
 
-Hash tables appear in so many languages because they are incredibly powerful.
-Much of this power comes from one metric: given a key, a hash table returns the
-corresponding value in <span name="constant">constant time</span>, *regardless
-of how many keys are in the hash table*.
+哈希表凭什么能让这么多语言都青睐有加？很大程度上，就凭一项惊人的本事。给定一个键，哈希表平均只需<span name="constant">常数时间</span>就能返回对应的值，*无论表里有多少个键*。
 
 <aside name="constant">
 
-More specifically, the *average-case* lookup time is constant. Worst-case
-performance can be, well, worse. In practice, it's easy to avoid degenerate
-behavior and stay on the happy path.
+这里说的是*平均情况*，而且只考虑查表本身，暂且把计算哈希值和比较键的开销看作常数。最坏情况下，查找时间可能长得多。实际使用中，只要设计得当，通常不难避开严重退化的情况。
 
 </aside>
 
-That's pretty remarkable when you think about it. Imagine you've got a big stack
-of business cards and I ask you to find a certain person. The bigger the pile
-is, the longer it will take. Even if the pile is nicely sorted and you've got
-the manual dexterity to do a binary search by hand, you're still talking
-*O(log n)*. But with a <span name="rolodex">hash table</span>, it takes the
-same time to find that business card when the stack has ten cards as when it has
-a million.
+仔细想想，这可真了不起。想象你手上有一大摞名片，我请你找出某个人的那一张。名片越多，找得就越久。即便它们排得整整齐齐，你的手还灵巧得可以徒手做二分查找，时间复杂度也还是 *O(log n)*。可有了<span name="rolodex">哈希表</span>，在十张名片里找和在一百万张名片里找，平均花的时间可以差不多。
 
 <aside name="rolodex">
 
-Stuff all those cards in a Rolodex -- does anyone even remember those things
-anymore? -- with dividers for each letter, and you improve your speed
-dramatically. As we'll see, that's not too far from the trick a hash table uses.
+把名片都装进一个按字母分隔的旋转式名片盒里（还有人记得这东西吗？），找起来就会快得多。我们很快就会看到，哈希表的诀窍跟这还真有几分相似。
 
 </aside>
 
-## An Array of Buckets
+## 一排桶 <!-- #an-array-of-buckets -->
 
-A complete, fast hash table has a couple of moving parts. I'll introduce them
-one at a time by working through a couple of toy problems and their solutions.
-Eventually, we'll build up to a data structure that can associate any set of
-names with their values.
+一张功能完整、速度又快的哈希表，需要几个部件相互配合。我会用几个简化的小问题和相应的解决方案，带你逐一认识它们。最后，我们就能搭出一种数据结构，把任意一组名字跟它们各自的值关联起来。
 
-For now, imagine if Lox was a *lot* more restricted in variable names. What if a
-variable's name could only be a <span name="basic">single</span> lowercase
-letter. How could we very efficiently represent a set of variable names and
-their values?
+现在，假设 Lox 对变量名的限制比原来严*得多*。要是变量名只能是<span name="basic">一个</span>小写字母，怎样才能高效地表示一组变量名，以及它们各自的值？
 
 <aside name="basic">
 
-This limitation isn't *too* far-fetched. The initial versions of BASIC out of
-Dartmouth allowed variable names to be only a single letter followed by one
-optional digit.
+这个限制也没*那么*离谱。达特茅斯学院最初几个版本的 BASIC，变量名就只能是一个字母，后面顶多再跟一位数字。
 
 </aside>
 
-With only 26 possible variables (27 if you consider underscore a "letter", I
-guess), the answer is easy. Declare a fixed-size array with 26 elements. We'll
-follow tradition and call each element a **bucket**. Each represents a variable
-with `a` starting at index zero. If there's a value in the array at some
-letter's index, then that key is present with that value. Otherwise, the bucket
-is empty and that key/value pair isn't in the data structure.
+变量名一共只有 26 种可能（好吧，要是下划线也算“字母”，那就是 27 种），答案就简单了。声明一个固定大小的数组，里面有 26 个元素。按惯例，每个元素都叫作一个**桶**（bucket）。每个桶代表一个变量，从下标为零的 `a` 开始依次排列。如果某个字母对应的位置放着一个值，说明表里有这个键，对应的就是这个值。否则，桶是空的，数据结构里没有这个键值对。
 
 <aside name="bucket">
 
-<img src="image/hash-tables/bucket-array.png" alt="A row of buckets, each
-labeled with a letter of the alphabet." />
+<img src="image/hash-tables/bucket-array.png" alt="一排桶，每个桶都标着一个英文字母。" />
 
 </aside>
 
-Memory usage is great -- just a single, reasonably sized <span
-name="bucket">array</span>. There's some waste from the empty buckets, but it's
-not huge. There's no overhead for node pointers, padding, or other stuff you'd
-get with something like a linked list or tree.
+内存用得很省，只有一个大小适中的<span name="bucket">数组</span>。空桶虽然会浪费一点儿空间，不过不多。链表、树之类的结构常有节点指针、填充等额外开销，这里统统省掉了。
 
-Performance is even better. Given a variable name -- its character -- you can
-subtract the ASCII value of `a` and use the result to index directly into the
-array. Then you can either look up the existing value or store a new value
-directly into that slot. It doesn't get much faster than that.
+性能就更漂亮了。拿到变量名，也就是那个字符，用它的 ASCII 码减去 `a` 的 ASCII 码，结果就能直接当数组下标。要么从对应的槽位里读出现有的值，要么直接把新值写进去。想再快一点儿都难。
 
-This is sort of our Platonic ideal data structure. Lightning fast, dead simple,
-and compact in memory. As we add support for more complex keys, we'll have to
-make some concessions, but this is what we're aiming for. Even once you add in
-hash functions, dynamic resizing, and collision resolution, this is still the
-core of every hash table out there -- a contiguous array of buckets that you
-index directly into.
+这差不多就是柏拉图心目中完美的数据结构了。快如闪电，简单至极，在内存里又排得紧凑。为了支持更复杂的键，我们不得不做些让步，不过目标始终是尽量接近这个理想。哪怕再加上哈希函数、动态扩容和冲突处理，哈希表的核心仍然是这么一排在内存里连续存放、可以直接按下标访问的桶。
 
-### Load factor and wrapped keys
+### 负载因子与取模映射 <!-- #load-factor-and-wrapped-keys -->
 
-Confining Lox to single-letter variables would make our job as implementers
-easier, but it's probably no fun programming in a language that gives you only
-26 storage locations. What if we loosened it a little and allowed variables up
-to <span name="six">eight</span> characters long?
+把 Lox 的变量名限制在单个字母上，写解释器是轻松了，可拿一门只有 26 个存储位置的语言编程，大概没什么意思。要不，稍微放宽一点儿，允许变量名最长有<span name="six">八个</span>字符，怎么样？
 
 <aside name="six">
 
-Again, this restriction isn't so crazy. Early linkers for C treated only the
-first six characters of external identifiers as meaningful. Everything after
-that was ignored. If you've ever wondered why the C standard library is so
-enamored of abbreviation -- looking at you, `strncmp()` -- it turns out it
-wasn't entirely because of the small screens (or teletypes!) of the day.
+这个限制同样没那么荒唐。早期的 C 链接器只认外部标识符的前六个字符，后面的一概忽略。你有没有纳闷过，C 标准库怎么那么爱用缩写？没错，`strncmp()`，说的就是你。现在该知道了，原因还真不全在于当年的屏幕太小（有时甚至用的是电传打字机！）。
 
 </aside>
 
-That's small enough that we can pack all eight characters into a 64-bit integer
-and easily turn the string into a number. We can then use it as an array index.
-Or, at least, we could if we could somehow allocate a 295,148 *petabyte* array.
-Memory's gotten cheaper over time, but not quite *that* cheap. Even if we could
-make an array that big, it would be heinously wasteful. Almost every bucket
-would be empty unless users started writing way bigger Lox programs than we've
-anticipated.
+八个单字节字符正好能装进一个 64 位整数里，于是很容易就能把字符串变成一个数。接下来，拿这个数当数组下标就好了。嗯，前提是我们能给每个可能的下标都留一个桶。以每桶 16 字节计算，这个数组大约要占 295,148 *PB*。内存这些年是便宜了些，可还没便宜到*这个*地步。就算真能分配这么大的数组，浪费起来也叫人看不下去。除非用户写的 Lox 程序比我们预计的大上不知多少倍，否则几乎所有的桶都会是空的。
 
-Even though our variable keys cover the full 64-bit numeric range, we clearly
-don't need an array that large. Instead, we allocate an array with more than
-enough capacity for the entries we need, but not unreasonably large. We map the
-full 64-bit keys down to that smaller range by taking the value modulo the size
-of the array. Doing that essentially folds the larger numeric range onto itself
-until it fits the smaller range of array elements.
+即使变量名对应的键可能覆盖 64 位整数的整个取值范围，显然也用不着那么大的数组。我们只要分配一个能宽宽松松装下所需条目、又不至于大得离谱的数组。用 64 位的键对数组长度取模，就能把它映射到这个较小的范围里。效果就像把原来那段很长的数轴一截截折回来，直到落进数组下标的范围。
 
-For example, say we want to store "bagel". We allocate an array with eight
-elements, plenty enough to store it and more later. We treat the key string as a
-64-bit integer. On a little-endian machine like Intel, packing those characters
-into a 64-bit word puts the first letter, "b" (ASCII value 98), in the
-least-significant byte. We take that integer modulo the array size (<span
-name="power-of-two">8</span>) to fit it in the bounds and get a bucket index, 2.
-Then we store the value there as usual.
+举个例子，假设要存入“bagel”（贝果）。我们分配一个有八个元素的数组，放它绰绰有余，以后还能再放几个。把键的字符串看成一个 64 位整数。在采用小端字节序的机器上，比如英特尔的处理器，把这些字符装进一个 64 位的机器字，首字母“b”（ASCII 码为 98）就落在最低有效字节里。拿这个整数对数组长度（<span name="power-of-two">8</span>）取模，把结果限制在下标范围内，得到桶的下标 2。把值照常存在那里就好。
 
 <aside name="power-of-two">
 
-I'm using powers of two for the array sizes here, but they don't need to be.
-Some styles of hash tables work best with powers of two, including the one we'll
-build in this book. Others prefer prime number array sizes or have other rules.
+这里的数组长度我都选了 2 的幂，不过并非非得如此。有些哈希表用 2 的幂作长度效果最好，本书要写的就是其中之一。另一些则偏爱素数，或者另有讲究。
 
 </aside>
 
-Using the array size as a modulus lets us map the key's numeric range down to
-fit an array of any size. We can thus control the number of buckets
-independently of the key range. That solves our waste problem, but introduces a
-new one. Any two variables whose key number has the same remainder when divided
-by the array size will end up in the same bucket. Keys can **collide**. For
-example, if we try to add "jam", it also ends up in bucket 2.
+用数组长度作模数，就能把键的数值范围缩到任意大小的数组里。这样，键的取值范围再大，要用多少个桶也可以由我们自己控制了。浪费的问题解决了，却又冒出来一个新问题。只要两个变量对应的数字除以数组长度后余数相同，就会落进同一个桶里。也就是说，键之间可能发生**冲突**（collision）。比如，再试着放进“jam”（果酱），它看中的也是 2 号桶。
 
-<img src="image/hash-tables/collision.png" alt="'Bagel' and 'jam' both end up in bucket index 2." />
+<img src="image/hash-tables/collision.png" alt="把 bagel 和 jam 的编码分别对 8 取模，结果都是 2。两个键在 2 号桶发生冲突。" />
 
-We have some control over this by tuning the array size. The bigger the array,
-the fewer the indexes that get mapped to the same bucket and the fewer the
-collisions that are likely to occur. Hash table implementers track this
-collision likelihood by measuring the table's **load factor**. It's defined as
-the number of entries divided by the number of buckets. So a hash table with
-five entries and an array of 16 elements has a load factor of 0.3125. The higher
-the load factor, the greater the chance of collisions.
+调整数组大小，多少能控制一下冲突的概率。数组越大，平均映射到同一个桶的键就越少，发生冲突的可能性也越小。实现哈希表时，通常用**负载因子**（load factor）来估量这种可能性。它的定义是条目数除以桶数。比如，一张有五个条目、底层数组有 16 个元素的哈希表，负载因子就是 0.3125。负载因子越高，越容易发生冲突。
 
-One way we mitigate collisions is by resizing the array. Just like the dynamic
-arrays we implemented earlier, we reallocate and grow the hash table's array as
-it fills up. Unlike a regular dynamic array, though, we won't wait until the
-array is *full*. Instead, we pick a desired load factor and grow the array when
-it goes over that.
+减少冲突的一种办法，就是调整数组大小。跟先前实现的动态数组一样，随着哈希表渐渐填满，我们会重新分配空间，扩大底层数组。不过，这次不会等到数组*全满*才扩容。我们预先选定一个负载因子上限，一旦超过它，就扩大数组。
 
-## Collision Resolution
+## 处理冲突 <!-- #collision-resolution -->
 
-Even with a very low load factor, collisions can still occur. The [*birthday
-paradox*][birthday] tells us that as the number of entries in the hash table
-increases, the chance of collision increases very quickly. We can pick a large
-array size to reduce that, but it's a losing game. Say we wanted to store a
-hundred items in a hash table. To keep the chance of collision below a
-still-pretty-high 10%, we need an array with at least 47,015 elements. To get
-the chance below 1% requires an array with 492,555 elements, over 4,000 empty
-buckets for each one in use.
+哪怕负载因子很低，冲突仍然可能发生。[*生日悖论*][birthday]告诉我们，随着哈希表里的条目增多，发生冲突的概率会涨得非常快。选个大数组确实能把概率压低些，不过这么比下去，我们赢不了。假设要在哈希表里存一百个条目，各个键独立、均匀地落入各个桶。想让至少发生一次冲突的概率低于 10%，就得准备至少 47,015 个桶。可 10% 还是挺高的。要压到 1% 以下，得有 492,555 个桶。平均每用掉一个桶，就要空着四千多个桶。
 
 [birthday]: https://en.wikipedia.org/wiki/Birthday_problem
 
-A low load factor can make collisions <span name="pigeon">rarer</span>, but the
-[*pigeonhole principle*][pigeon] tells us we can never eliminate them entirely.
-If you've got five pet pigeons and four holes to put them in, at least one hole
-is going to end up with more than one pigeon. With 18,446,744,073,709,551,616
-different variable names, any reasonably sized array can potentially end up with
-multiple keys in the same bucket.
+低负载因子能让冲突<span name="pigeon">少一些</span>，可[*鸽巢原理*][pigeon]（也叫抽屉原理）告诉我们，想彻底杜绝冲突，没门儿。你养了五只鸽子，却只有四个鸽巢，至少有一个巢里得挤进不止一只鸽子。一个 64 位的键有 18,446,744,073,709,551,616 种可能的取值，数组只要大小还算合理，就总有可能让多个键落在同一个桶里。
 
 [pigeon]: https://en.wikipedia.org/wiki/Pigeonhole_principle
 
-Thus we still have to handle collisions gracefully when they occur. Users don't
-like it when their programming language can look up variables correctly only
-*most* of the time.
+所以，冲突真发生了，我们还是得妥善处理。一门编程语言只有*大多数时候*能正确查到变量，用户可不会满意。
 
 <aside name="pigeon">
 
-Put these two funny-named mathematical rules together and you get this
-observation: Take a birdhouse containing 365 pigeonholes, and use each pigeon's
-birthday to assign it to a pigeonhole. You'll need only about 26 randomly chosen
-pigeons before you get a greater than 50% chance of two pigeons in the same box.
+把这两条名字有趣的数学规律凑到一起，就得到这么一个结论。假设有一间鸽舍，里面有 365 个鸽巢，按每只鸽子的生日给它分配巢位。假设生日均匀分布且相互独立，随机挑上 23 只鸽子，至少有两只挤进同一个巢的概率就超过了 50%。
 
-<img src="image/hash-tables/pigeons.png" alt="Two pigeons in the same hole." />
+<img src="image/hash-tables/pigeons.png" alt="两只鸽子挤在同一个鸽巢里。" />
 
 </aside>
 
-### Separate chaining
+### 拉链法 <!-- #separate-chaining -->
 
-Techniques for resolving collisions fall into two broad categories. The first is
-**separate chaining**. Instead of each bucket containing a single entry, we let
-it contain a collection of them. In the classic implementation, each bucket
-points to a linked list of entries. To look up an entry, you find its bucket and
-then walk the list until you find an entry with the matching key.
+处理冲突的技术大致分两类。第一类叫作**拉链法**（separate chaining，也叫链地址法）。让每个桶都能容纳一组条目，就不必限定每桶一个了。经典做法是，让每个桶都指向一条由条目组成的链表。查找时，先找到相应的桶，再沿链表往下走，直到找到键相匹配的条目。
 
-<img src="image/hash-tables/chaining.png" alt="An array with eight buckets. Bucket 2 links to a chain of two nodes. Bucket 5 links to a single node." />
+<img src="image/hash-tables/chaining.png" alt="8 个桶中，2 号桶的链表依次是 bagel 和 jam，5 号桶的链表只有 migas。" />
 
-In catastrophically bad cases where every entry collides in the same bucket, the
-data structure degrades into a single unsorted linked list with *O(n)* lookup.
-In practice, it's easy to avoid that by controlling the load factor and how
-entries get scattered across buckets. In typical separate-chained hash tables,
-it's rare for a bucket to have more than one or two entries.
+<div class="figure-caption">每个桶存着链表的头指针。节点从左到右依次存放键、值和指向下一个节点的指针。</div>
 
-Separate chaining is conceptually simple -- it's literally an array of linked
-lists. Most operations are straightforward to implement, even deletion which, as
-we'll see, can be a pain. But it's not a great fit for modern CPUs. It has a lot
-of overhead from pointers and tends to scatter little linked list <span
-name="node">nodes</span> around in memory which isn't great for cache usage.
+要是倒霉到极点，所有条目都撞进了同一个桶，整个数据结构就退化成一条无序链表，查找时间变成 *O(n)*。实际使用中，只要控制好负载因子，设法让条目分散到各个桶里，这种情况通常不难避免。典型的拉链法哈希表里，一个桶有一两个条目很常见，再多就少见了。
+
+拉链法的概念很简单，说白了就是一个链表数组。大多数操作实现起来都很直接，连删除也不例外。稍后我们会看到，删除有时可是个麻烦事。不过，这种结构跟现代 CPU 不大合拍。指针会带来不少额外开销，一个个小小的链表<span name="node">节点</span>又往往散落在内存各处，不利于缓存发挥作用。
 
 <aside name="node">
 
-There are a few tricks to optimize this. Many implementations store the first
-entry right in the bucket so that in the common case where there's only one, no
-extra pointer indirection is needed. You can also make each linked list node
-store a few entries to reduce the pointer overhead.
+这里有几招可以优化。许多实现把第一个条目直接存在桶里。最常见的情况是，桶里只有这一个条目，那就连额外的一次指针间接访问也省了。还可以在一个链表节点里放好几个条目，摊薄指针的开销。
 
 </aside>
 
-### Open addressing
+### 开放寻址法 <!-- #open-addressing -->
 
-The other technique is <span name="open">called</span> **open addressing** or
-(confusingly) **closed hashing**. With this technique, all entries live directly
-in the bucket array, with one entry per bucket. If two entries collide in the
-same bucket, we find a different empty bucket to use instead.
+另一类技术<span name="open">叫作</span>**开放寻址法**（open addressing），另一个名字却偏偏是**闭散列法**（closed hashing），是不是有点儿绕？这种做法把所有条目直接存在桶数组里，每个桶最多放一个条目。如果两个条目撞进了同一个桶，就另找一个空桶来放。
 
 <aside name="open">
 
-It's called "open" addressing because the entry may end up at an address
-(bucket) outside of its preferred one. It's called "closed" hashing because all
-of the entries stay inside the array of buckets.
+说寻址是“开放”的，是因为条目最后可能存放在首选地址（桶）以外的地方。说散列是“封闭”的，是因为所有条目始终都待在桶数组内部。
 
 </aside>
 
-Storing all entries in a single, big, contiguous array is great for keeping the
-memory representation simple and fast. But it makes all of the operations on the
-hash table more complex. When inserting an entry, its bucket may be full,
-sending us to look at another bucket. That bucket itself may be occupied and so
-on. This process of finding an available bucket is called **probing**, and the
-order that you examine buckets is a **probe sequence**.
+所有条目都存在一大块连续的数组里，内存布局简单，访问起来也快。代价是哈希表的各项操作都变得复杂了。插入条目时，本该去的桶可能满了，只好去看另一个桶。另一个桶可能也有人占了，得再往下找。这样寻找可用桶的过程叫作**探测**（probing），依次查看各个桶的顺序叫作**探测序列**（probe sequence）。
 
-There are a <span name="probe">number</span> of algorithms for determining
-which buckets to probe and how to decide which entry goes in which bucket.
-There's been a ton of research here because even slight tweaks can have a large
-performance impact. And, on a data structure as heavily used as hash tables,
-that performance impact touches a very large number of real-world programs
-across a range of hardware capabilities.
+该探测哪些桶，哪个条目该放进哪个桶，有<span name="probe">许多</span>算法可供选择。这方面的研究多得很，因为算法上哪怕只动一点点，性能都可能大不一样。哈希表又用得如此广泛，这些性能差别会影响到各式各样的硬件上运行的大量实际程序。
 
 <aside name="probe">
 
-If you'd like to learn more (and you should, because some of these are really
-cool), look into "double hashing", "cuckoo hashing", "Robin Hood hashing", and
-anything those lead you to.
+想深入了解的话（你真该看看，其中有些点子特别精彩），可以从“双重散列”（double hashing）、“布谷鸟散列”（cuckoo hashing）和“罗宾汉散列”（Robin Hood hashing）查起，再顺藤摸瓜往下读。
 
 </aside>
 
-As usual in this book, we'll pick the simplest one that gets the job done
-efficiently. That's good old **linear probing**. When looking for an entry, we
-look in the first bucket its key maps to. If it's not in there, we look in the
-very next element in the array, and so on. If we reach the end, we wrap back
-around to the beginning.
+按本书的惯例，挑个既能高效完成任务，又尽可能简单的办法。那就是久经考验的**线性探测**（linear probing）。查找条目时，先看它的键最初映射到的桶。如果条目不在那里，就看数组里紧接着的下一个位置，依此类推。走到末尾，就绕回开头。
 
-The good thing about linear probing is that it's cache friendly. Since you walk
-the array directly in memory order, it keeps the CPU's cache lines full and
-happy. The bad thing is that it's prone to **clustering**. If you have a lot of
-entries with numerically similar key values, you can end up with a lot of
-colliding, overflowing buckets right next to each other.
+线性探测的好处是对缓存友好。按内存中的排列顺序遍历数组，CPU 取来的一整条缓存行都能充分利用。坏处是容易发生**聚集**（clustering）。许多键要是映射到彼此很近的位置，就会挤出一长串连续被占用的桶。往这一带插入新条目，探测的路就越来越长。
 
-Compared to separate chaining, open addressing can be harder to wrap your head
-around. I think of open addressing as similar to separate chaining except that
-the "list" of nodes is threaded through the bucket array itself. Instead of
-storing the links between them in pointers, the connections are calculated
-implicitly by the order that you look through the buckets.
+跟拉链法相比，开放寻址法想起来可能更绕一点儿。我会把它想成拉链法的一个变体，只是那条串起节点的“链表”穿行在桶数组本身之中。节点之间不靠显式存放的指针连接。按什么顺序查看桶，就隐含地算出了怎么从一项走到下一项。
 
-The tricky part is that more than one of these implicit lists may be interleaved
-together. Let's walk through an example that covers all the interesting cases.
-We'll ignore values for now and just worry about a set of keys. We start with an
-empty array of 8 buckets.
+麻烦在于，好几条这样的隐形链表可能交织在一起。走一遍下面这个例子，有意思的情况就都能看到了。先不管值，只考虑一组键。起点是一个有 8 个空桶的数组。
 
-<img src="image/hash-tables/insert-1.png" alt="An array with eight empty buckets." class="wide" />
+<img src="image/hash-tables/insert-1.png" alt="由八个空桶组成的数组。" class="wide" />
 
-We decide to insert "bagel". The first letter, "b" (ASCII value 98), modulo the
-array size (8) puts it in bucket 2.
+我们决定插入“bagel”。首字母“b”的 ASCII 码是 98，对数组长度 8 取模，得到 2，放进 2 号桶。
 
-<img src="image/hash-tables/insert-2.png" alt="Bagel goes into bucket 2." class="wide" />
+<img src="image/hash-tables/insert-2.png" alt="bagel 进入 2 号桶。" class="wide" />
 
-Next, we insert "jam". That also wants to go in bucket 2 (106 mod 8 = 2), but
-that bucket's taken. We keep probing to the next bucket. It's empty, so we put
-it there.
+接着，插入“jam”。它也想去 2 号桶（106 对 8 取模也得 2），可那个桶已经有人了。继续探测下一个桶，正好是空的，就把它放进去。
 
-<img src="image/hash-tables/insert-3.png" alt="Jam goes into bucket 3, since 2 is full." class="wide" />
+<img src="image/hash-tables/insert-3.png" alt="因为 2 号桶已满，jam 进入 3 号桶。" class="wide" />
 
-We insert "fruit", which happily lands in bucket 6.
+再插入“fruit”（水果），它顺顺当当地落进了 6 号桶。
 
-<img src="image/hash-tables/insert-4.png" alt="Fruit goes into bucket 6." class="wide" />
+<img src="image/hash-tables/insert-4.png" alt="fruit 进入 6 号桶。" class="wide" />
 
-Likewise, "migas" can go in its preferred bucket 5.
+同样，“migas”（一种炒蛋配玉米饼的早餐）也能住进自己看中的 5 号桶。
 
-<img src="image/hash-tables/insert-5.png" alt="Migas goes into bucket 5." class="wide" />
+<img src="image/hash-tables/insert-5.png" alt="migas 进入 5 号桶。" class="wide" />
 
-When we try to insert "eggs", it also wants to be in bucket 5. That's full, so we
-skip to 6. Bucket 6 is also full. Note that the entry in there is *not* part of
-the same probe sequence. "Fruit" is in its preferred bucket, 6. So the 5 and 6
-sequences have collided and are interleaved. We skip over that and finally put
-"eggs" in bucket 7.
+轮到插入“eggs”（鸡蛋）时，它也想住进 5 号桶。满了，跳到 6 号桶。又满了。注意，6 号桶里的“fruit”跟“eggs”的探测起点*并不*相同。6 号桶恰好就是“fruit”的首选。于是，从 5 号和 6 号开始的两条探测序列碰在一起，交织起来了。我们越过 6 号桶，最后把“eggs”放进 7 号桶。
 
-<img src="image/hash-tables/insert-6.png" alt="Eggs goes into bucket 7 because 5 and 6 are full." class="wide" />
+<img src="image/hash-tables/insert-6.png" alt="因为 5 号和 6 号桶都满了，eggs 进入 7 号桶。" class="wide" />
 
-We run into a similar problem with "nuts". It can't land in 6 like it wants to.
-Nor can it go into 7. So we keep going. But we've reached the end of the array,
-so we wrap back around to 0 and put it there.
+插入“nuts”（坚果）时，也碰到了类似的问题。它想去 6 号桶，去不了，7 号桶也没空位。那就继续走。可是数组已经到头了，于是我们绕回开头，把它放进 0 号桶。
 
-<img src="image/hash-tables/insert-7.png" alt="Nuts wraps around to bucket 0 because 6 and 7 are full." class="wide" />
+<img src="image/hash-tables/insert-7.png" alt="从 6 号桶开始探测，6 号和 7 号桶都已占用，nuts 绕回 0 号桶。" class="wide" />
 
-In practice, the interleaving turns out to not be much of a problem. Even in
-separate chaining, we need to walk the list to check each entry's key because
-multiple keys can reduce to the same bucket. With open addressing, we need to do
-that same check, and that also covers the case where you are stepping over
-entries that "belong" to a different original bucket.
+实际上，探测序列相互交织并不会造成多大麻烦。即便用拉链法，由于多个键可能映射到同一个桶里，我们也得沿链表逐个核对条目的键。开放寻址法同样要做这项检查。路上经过原本“属于”另一个桶的条目，顺手也就一起检查了。
 
-## Hash Functions
+## 哈希函数 <!-- #hash-functions -->
 
-We can now build ourselves a reasonably efficient table for storing variable
-names up to eight characters long, but that limitation is still annoying. In
-order to relax the last constraint, we need a way to take a string of any length
-and convert it to a fixed-size integer.
+现在，我们已经能做出一张效率不错的表，用来存放长度不超过八个字符的变量名。不过，有这么个限制总归不痛快。想去掉最后这道限制，得有办法把任意长度的字符串转换成一个固定位宽的整数。
 
-Finally, we get to the "hash" part of "hash table". A **hash function** takes
-some larger blob of data and "hashes" it to produce a fixed-size integer **hash
-code** whose value depends on all of the bits of the original data. A <span
-name="crypto">good</span> hash function has three main goals:
+终于要说到“哈希表”里的“哈希”了。**哈希函数**（hash function）接收一块可能很大的数据，对它做一次“散列”，得到一个位数固定的整数，叫作**哈希值**（hash code）。理想情况下，原始数据里的每一位都能影响这个结果。一个<span name="crypto">好</span>的哈希函数，主要应当满足三个要求。
 
 <aside name="crypto">
 
-Hash functions are also used for cryptography. In that domain, "good" has a
-*much* more stringent definition to avoid exposing details about the data being
-hashed. We, thankfully, don't need to worry about those concerns for this book.
+密码学里也会用到哈希函数。为了避免泄露输入数据的细节，那里对“好”的要求要严苛*得多*。幸好，这本书不必操心那些问题。
 
 </aside>
 
-*   **It must be *deterministic*.** The same input must always hash to the same
-    number. If the same variable ends up in different buckets at different
-    points in time, it's gonna get really hard to find it.
+*   **结果要确定。** 同一个输入，无论算多少遍，算出来的哈希值都得一样。同一个变量要是今天在这个桶，明天又跑到那个桶里，想找它可就难了。
 
-*   **It must be *uniform*.** Given a typical set of inputs, it should produce a
-    wide and evenly distributed range of output numbers, with as few clumps or
-    patterns as possible. We want it to <span name="scatter">scatter</span>
-    values across the whole numeric range to minimize collisions and clustering.
+*   **分布要均匀。** 给定一组有代表性的输入，输出的数字应该铺得够广，分布够匀，尽量别扎堆，也别呈现什么明显的规律。我们希望把值<span name="scatter">打散</span>到整个数值范围里，尽量减少冲突和聚集。
 
-*   **It must be *fast*.** Every operation on the hash table requires us to hash
-    the key first. If hashing is slow, it can potentially cancel out the speed
-    of the underlying array storage.
+*   **计算要快。** 哈希表上的每项操作都得先算出键的哈希值。要是算得太慢，就有可能把底层数组好不容易赢来的速度优势全抵消掉。
 
 <aside name="scatter">
 
-One of the original names for a hash table was "scatter table" because it takes
-the entries and scatters them throughout the array. The word "hash" came from
-the idea that a hash function takes the input data, chops it up, and tosses it
-all together into a pile to come up with a single number from all of those bits.
+哈希表早年有个名字叫“scatter table”，直译过来就是“散列表”，因为它把条目打散，分布到整个数组里。至于英文里的“hash”，本来就有把东西剁碎、拌成一锅杂烩的意思。哈希函数也差不多，把输入数据剁碎，搅在一块儿，最后把所有这些比特熬成一个数。
 
 </aside>
 
-There is a veritable pile of hash functions out there. Some are old and
-optimized for architectures no one uses anymore. Some are designed to be fast,
-others cryptographically secure. Some take advantage of vector instructions and
-cache sizes for specific chips, others aim to maximize portability.
+哈希函数多得简直数不过来。有些年纪很大，当初为之优化的机器架构如今早就没人用了。有的追求速度，有的着眼于密码学上的安全性。有的充分利用特定芯片的向量指令和缓存大小，有的则尽可能追求可移植性。
 
-There are people out there for whom designing and evaluating hash functions is,
-like, their *jam*. I admire them, but I'm not mathematically astute enough to
-*be* one. So for clox, I picked a simple, well-worn hash function called
-[FNV-1a][] that's served me fine over the years. Consider <span
-name="thing">trying</span> out different ones in your code and see if they make
-a difference.
+有些人最*来劲*的事，就是设计和评估哈希函数。我很佩服他们，可我的数学功底还不足以让我*成为*他们中的一员。所以，给 clox 选用的是一个简单、久经考验的哈希函数，名叫 [FNV-1a][fnv-1a]。这些年我一直用它，效果挺好。你也可以在自己的代码里<span name="thing">试试</span>不同的函数，看看效果有没有差别。
 
 [fnv-1a]: http://www.isthe.com/chongo/tech/comp/fnv/
 
 <aside name="thing">
 
-Who knows, maybe hash functions could turn out to be your thing too?
+谁知道呢，没准儿哈希函数也会成为你的心头好。
 
 </aside>
 
-OK, that's a quick run through of buckets, load factors, open addressing,
-collision resolution, and hash functions. That's an awful lot of text and not a
-lot of real code. Don't worry if it still seems vague. Once we're done coding it
-up, it will all click into place.
+好，桶、负载因子、开放寻址、冲突处理，还有哈希函数，我们都匆匆浏览了一遍。写了好大一篇文字，正经代码却没见着几行。要是现在还有些模糊，别着急。等把代码写出来，各部分就都对得上了。
 
-## Building a Hash Table
+## 动手写一张哈希表 <!-- #building-a-hash-table -->
 
-The great thing about hash tables compared to other classic techniques like
-balanced search trees is that the actual data structure is so simple. Ours goes
-into a new module.
+跟平衡搜索树之类的经典技术相比，哈希表有个很大的好处，它本身的数据结构极其简单。我们的哈希表放在一个新模块里。
 
 ^code table-h
 
-A hash table is an array of entries. As in our dynamic array earlier, we keep
-track of both the allocated size of the array (`capacity`) and the number of
-key/value pairs currently stored in it (`count`). The ratio of count to capacity
-is exactly the load factor of the hash table.
+哈希表是一个条目数组。跟先前的动态数组一样，我们既记录已经分配的数组容量（`capacity`），也记录当前存放的键值对数（`count`）。后者与前者的比值，恰好就是哈希表的负载因子。
 
-Each entry is one of these:
+每个条目都是下面这样。
 
 ^code entry (1 before, 2 after)
 
-It's a simple key/value pair. Since the key is always a <span
-name="string">string</span>, we store the ObjString pointer directly instead of
-wrapping it in a Value. It's a little faster and smaller this way.
+它就是一个简单的键值对。键总是<span name="string">字符串</span>，所以我们直接存指向 ObjString 的指针，省去包装成 Value 的步骤。这样既快一点儿，又省一点儿空间。
 
 <aside name="string">
 
-In clox, we only need to support keys that are strings. Handling other types of
-keys doesn't add much complexity. As long as you can compare two objects for
-equality and reduce them to sequences of bits, it's easy to use them as hash
-keys.
+在 clox 里，我们只需要支持字符串键。想支持其他类型的键，也不会复杂多少。只要能判断两个对象是否相等，又能把它们表示成一串比特，并保证相等的对象得到相同的哈希值，就不难拿来当哈希表的键。
 
 </aside>
 
-To create a new, empty hash table, we declare a constructor-like function.
+为了创建一张新的空哈希表，我们声明一个类似构造器的函数。
 
 ^code init-table-h (2 before, 2 after)
 
-We need a new implementation file to define that. While we're at it, let's get
-all of the pesky includes out of the way.
+需要一个新的实现文件来定义它。趁这个机会，把那些烦人的头文件一次性都包含进来。
 
 ^code table-c
 
-As in our dynamic value array type, a hash table initially starts with zero
-capacity and a `NULL` array. We don't allocate anything until needed. Assuming
-we do eventually allocate something, we need to be able to free it too.
+跟动态值数组一样，哈希表初始容量为零，数组指针为 `NULL`。用得着时再分配内存。既然总有一天要分配，就也得有办法释放。
 
 ^code free-table-h (1 before, 2 after)
 
-And its glorious implementation:
+以及它气势恢宏的实现。
 
 ^code free-table
 
-Again, it looks just like a dynamic array. In fact, you can think of a hash
-table as basically a dynamic array with a really strange policy for inserting
-items. We don't need to check for `NULL` here since `FREE_ARRAY()` already
-handles that gracefully.
+还是跟动态数组一模一样。其实，你大可以把哈希表想成一个插入规则特别古怪的动态数组。这里无须专门检查 `NULL`，因为 `FREE_ARRAY()` 已经能妥善处理这种情况了。
 
-### Hashing strings
+### 计算字符串的哈希值 <!-- #hashing-strings -->
 
-Before we can start putting entries in the table, we need to, well, hash them.
-To ensure that the entries get distributed uniformly throughout the array, we
-want a good hash function that looks at all of the bits of the key string. If it
-looked at, say, only the first few characters, then a series of strings that all
-shared the same prefix would end up colliding in the same bucket.
+把条目放进表里之前，得先，嗯，给它们算个哈希值。为了让条目在整个数组里分布均匀，我们需要一个好的哈希函数，把充当键的字符串里的每一位都考虑进去。如果只看开头几个字符，那么一批有共同前缀的字符串就会全撞进同一个桶里。
 
-On the other hand, walking the entire string to calculate the hash is kind of
-slow. We'd lose some of the performance benefit of the hash table if we had to
-walk the string every time we looked for a key in the table. So we'll do the
-obvious thing: cache it.
+可从头到尾走遍字符串来计算哈希值，又有点儿慢。每次在表里查找一个键，都把字符串重新走一遍，哈希表带来的性能优势就被吃掉了一部分。所以，我们用最自然的办法，把哈希值缓存起来。
 
-Over in the "object" module in ObjString, we add:
+到“object”模块的 ObjString 里，加上下面这个字段。
 
 ^code obj-string-hash (1 before, 1 after)
 
-Each ObjString stores the hash code for its string. Since strings are immutable
-in Lox, we can calculate the hash code once up front and be certain that it will
-never get invalidated. Caching it eagerly makes a kind of sense: allocating the
-string and copying its characters over is already an *O(n)* operation, so it's a
-good time to also do the *O(n)* calculation of the string's hash.
+每个 ObjString 都保存着自己那个字符串的哈希值。Lox 的字符串不可变，所以一开始算上一遍，就可以确信这个哈希值永远不会失效。创建字符串时就把哈希值算好存下，也有一层道理。分配字符串并复制字符，本来就是 *O(n)* 的操作，正好趁这个机会，把同样是 *O(n)* 的哈希值计算也做了。
 
-Whenever we call the internal function to allocate a string, we pass in its
-hash code.
+每次调用内部分配字符串的函数时，都把哈希值传进去。
 
 ^code allocate-string (1 after)
 
-That function simply stores the hash in the struct.
+这个函数只负责把哈希值存进结构体。
 
 ^code allocate-store-hash (1 before, 2 after)
 
-The fun happens over at the callers. `allocateString()` is called from two
-places: the function that copies a string and the one that takes ownership of an
-existing dynamically allocated string. We'll start with the first.
+有意思的部分在调用它的地方。`allocateString()` 有两个调用点，一个在复制字符串的函数里，另一个在接管已有动态字符串所有权的函数里。先看前者。
 
 ^code copy-string-hash (1 before, 1 after)
 
-No magic here. We calculate the hash code and then pass it along.
+没有什么玄机。算出哈希值，再把它传下去。
 
 ^code copy-string-allocate (2 before, 1 after)
 
-The other string function is similar.
+另一个处理字符串的函数也差不多。
 
 ^code take-string-hash (1 before, 1 after)
 
-The interesting code is over here:
+有意思的代码在这里。
 
 ^code hash-string
 
-This is the actual bona fide "hash function" in clox. The algorithm is called
-"FNV-1a", and is the shortest decent hash function I know. Brevity is certainly
-a virtue in a book that aims to show you every line of code.
+这就是 clox 里货真价实的“哈希函数”。算法叫作“FNV-1a”。在我知道的效果不错的哈希函数中，数它最短。对于一本打算把每行代码都列出来的书，短当然是个优点。
 
-The basic idea is pretty simple, and many hash functions follow the same
-pattern. You start with some initial hash value, usually a constant with certain
-carefully chosen mathematical properties. Then you walk the data to be hashed.
-For each byte (or sometimes word), you mix the bits into the hash value somehow,
-and then scramble the resulting bits around some.
+基本思路很简单，许多哈希函数也遵循同样的模式。先取一个初始哈希值，这通常是一个经过精心挑选、具有某些数学性质的常量。然后遍历要做散列的数据。每读入一个字节（有时是一个机器字），就想个办法把它的各个比特混入当前哈希值，再把得到的那些比特搅一搅。
 
-What it means to "mix" and "scramble" can get pretty sophisticated. Ultimately,
-though, the basic goal is *uniformity* -- we want the resulting hash values to
-be as widely scattered around the numeric range as possible to avoid collisions
-and clustering.
+具体怎样“混”、怎样“搅”，里面的学问可以很深。不过归根结底，基本目标是*均匀*。我们希望最终的哈希值尽可能均匀地散布在整个数值范围内，减少冲突和聚集。
 
-### Inserting entries
+### 插入条目 <!-- #inserting-entries -->
 
-Now that string objects know their hash code, we can start putting them into
-hash tables.
+既然字符串对象已经知道自己的哈希值，我们就可以开始把它们放进哈希表了。
 
 ^code table-set-h (1 before, 2 after)
 
-This function adds the given key/value pair to the given hash table. If an entry
-for that key is already present, the new value overwrites the old value. The
-function returns `true` if a new entry was added. Here's the implementation:
+这个函数把给定的键值对添加到指定的哈希表中。如果表里已经有这个键，就用新值覆盖旧值。只有插入了新条目，函数才返回 `true`。实现如下。
 
 ^code table-set
 
-Most of the interesting logic is in `findEntry()` which we'll get to soon. That
-function's job is to take a key and figure out which bucket in the array it
-should go in. It returns a pointer to that bucket -- the address of the Entry in
-the array.
+大部分有意思的逻辑都在马上要讲的 `findEntry()` 里。这个函数拿到一个键，要弄清楚它应该落在数组的哪个桶里。返回的是指向那个桶的指针，也就是相应 Entry 在数组中的地址。
 
-Once we have a bucket, inserting is straightforward. We update the hash table's
-size, taking care to not increase the count if we overwrote the value for an
-already-present key. Then we copy the key and value into the corresponding
-fields in the Entry.
+一旦找到了桶，插入就简单了。先更新哈希表的条目数。注意，要是只覆盖已有键的值，就不能增加计数。然后，把键和值复制到 Entry 的相应字段里。
 
-We're missing a little something here, though. We haven't actually allocated the
-Entry array yet. Oops! Before we can insert anything, we need to make sure we
-have an array, and that it's big enough.
+等等，好像漏了点儿什么。哎呀，Entry 数组还没分配呢！往表里插入任何东西之前，得先保证有个数组，而且它足够大。
 
 ^code table-set-grow (1 before, 1 after)
 
-This is similar to the code we wrote a while back for growing a dynamic array.
-If we don't have enough capacity to insert an item, we reallocate and grow the
-array. The `GROW_CAPACITY()` macro takes an existing capacity and grows it by
-a multiple to ensure that we get amortized constant performance over a series
-of inserts.
+这跟我们前面写的动态数组扩容代码相似。要是现有容量不够再插入一项，就重新分配空间，把数组扩大。`GROW_CAPACITY()` 宏让现有容量成倍增长，以便把一连串插入操作的开销摊下来，每次仍然只需常数时间。
 
-The interesting difference here is that `TABLE_MAX_LOAD` constant.
+有意思的区别在于 `TABLE_MAX_LOAD` 这个常量。
 
 ^code max-load (2 before, 1 after)
 
-This is how we manage the table's <span name="75">load</span> factor. We don't
-grow when the capacity is completely full. Instead, we grow the array before
-then, when the array becomes at least 75% full.
+我们用它来控制表的<span name="75">负载</span>因子。用不着等到容量全部耗尽才扩容。我们先假定这次会添一个新条目。要是这么一算，占用率会超过 75%，就先扩大数组。
 
 <aside name="75">
 
-Ideal max load factor varies based on the hash function, collision-handling
-strategy, and typical keysets you'll see. Since a toy language like Lox doesn't
-have "real world" data sets, it's hard to optimize this, and I picked 75%
-somewhat arbitrarily. When you build your own hash tables, benchmark and tune
-this.
+最合适的最大负载因子，取决于哈希函数、冲突处理策略，以及平时会遇到什么样的键。像 Lox 这样的玩具语言没有“真实世界”的数据集，这个值不大好优化。选 75%，我多少有点儿凭感觉。你自己写哈希表时，记得做基准测试，调一调这个值。
 
 </aside>
 
-We'll get to the implementation of `adjustCapacity()` soon. First, let's look
-at that `findEntry()` function you've been wondering about.
+`adjustCapacity()` 的实现很快就会讲到。先来看你惦记了半天的 `findEntry()` 函数。
 
 ^code find-entry
 
-This function is the real core of the hash table. It's responsible for taking a
-key and an array of buckets, and figuring out which bucket the entry belongs in.
-This function is also where linear probing and collision handling come into
-play. We'll use `findEntry()` both to look up existing entries in the hash
-table and to decide where to insert new ones.
+这个函数才是哈希表真正的核心。给它一个键和一个桶数组，它要找出相应的条目该放进哪个桶。线性探测和冲突处理也都在这里派上用场。查找表里已有的条目要用 `findEntry()`，决定新条目插在哪里，也要用它。
 
-For all that, there isn't much to it. First, we use modulo to map the key's hash
-code to an index within the array's bounds. That gives us a bucket index where,
-ideally, we'll be able to find or place the entry.
+别看它管得这么多，代码其实没几行。首先，用取模运算把键的哈希值映射到数组下标的范围之内。由此得到一个桶的下标。理想情况下，我们在这个桶里就能找到或放下条目。
 
-There are a few cases to check for:
+接下来，有几种情况要检查。
 
-*   If the key for the Entry at that array index is `NULL`, then the bucket is
-    empty. If we're using `findEntry()` to look up something in the hash table,
-    this means it isn't there. If we're using it to insert, it means we've found
-    a place to add the new entry.
+*   如果这个下标处的 Entry 的键为 `NULL`，说明桶是空的。如果我们用 `findEntry()` 在表里查找某个键，那就能确定表里没有它。如果是为了插入，就说明找到了放新条目的位置。
 
-*   If the key in the bucket is <span name="equal">equal</span> to the key we're
-    looking for, then that key is already present in the table. If we're doing a
-    lookup, that's good -- we've found the key we seek. If we're doing an insert,
-    this means we'll be replacing the value for that key instead of adding a new
-    entry.
+*   如果桶里的键跟正在查找的键<span name="equal">相等</span>，说明表里已经有这个键。如果是在查找，那正好，找到了。如果是在插入，那这次就只会替换这个键的值，不会添加新条目。
 
 <aside name="equal">
 
-It looks like we're using `==` to see if two strings are equal. That doesn't
-work, does it? There could be two copies of the same string at different places
-in memory. Fear not, astute reader. We'll solve this further on. And, strangely
-enough, it's a hash table that provides the tool we need.
+看起来，我们在用 `==` 判断两个字符串是否相等。这样行得通吗？这里比的可是指针。内容相同的两个字符串，完全可能躺在内存里不同的位置。别慌，眼尖的读者。后面我们会解决这个问题。巧的是，解决它的工具，恰好又是一张哈希表。
 
 </aside>
 
-*   Otherwise, the bucket has an entry in it, but with a different key. This is
-    a collision. In that case, we start probing. That's what that `for` loop
-    does. We start at the bucket where the entry would ideally go. If that
-    bucket is empty or has the same key, we're done. Otherwise, we advance to
-    the next element -- this is the *linear* part of "linear probing" -- and
-    check there. If we go past the end of the array, that second modulo operator
-    wraps us back around to the beginning.
+*   剩下一种情况，桶里有条目，但键不同。这就发生了冲突。我们要开始探测了。那个 `for` 循环干的正是这件事。先从条目理想中该去的桶开始。如果桶是空的，或里面的键相同，就找完了。否则，挪到数组的下一个元素再检查一遍，这就是“线性探测”里*线性*二字的由来。要是越过了数组末尾，第二个取模运算就会让我们绕回开头。
 
-We exit the loop when we find either an empty bucket or a bucket with the same
-key as the one we're looking for. You might be wondering about an infinite loop.
-What if we collide with *every* bucket? Fortunately, that can't happen thanks to
-our load factor. Because we grow the array as soon as it gets close to being
-full, we know there will always be empty buckets.
+只要找到一个空桶，或者找到一个键跟目标相同的桶，就退出循环。你也许担心会陷入死循环。万一跟*所有*桶都冲突呢？幸好，有负载因子把关，不会发生这种事。数组一接近满载，我们就给它扩容，所以一定还有空桶。
 
-We return directly from within the loop, yielding a pointer to the found Entry
-so the caller can either insert something into it or read from it. Way back in
-`tableSet()`, the function that first kicked this off, we store the new entry in
-that returned bucket and we're done.
+我们在循环里直接返回一个指向找到的 Entry 的指针。调用者既可以往里面放东西，也可以从里面读东西。回到最初发起这趟查找的 `tableSet()` 里，把新条目存进返回的那个桶，任务就完成了。
 
-### Allocating and resizing
+### 分配空间与调整容量 <!-- #allocating-and-resizing -->
 
-Before we can put entries in the hash table, we do need a place to actually
-store them. We need to allocate an array of buckets. That happens in this
-function:
+要把条目放进哈希表，总得先有地方可放。我们要分配一个桶数组。这项工作发生在下面这个函数里。
 
 ^code table-adjust-capacity
 
-We create a bucket array with `capacity` entries. After we allocate the array,
-we initialize every element to be an empty bucket and then store the array (and
-its capacity) in the hash table's main struct. This code is fine for when we
-insert the very first entry into the table, and we require the first allocation
-of the array. But what about when we already have one and we need to grow it?
+先创建一个能容纳 `capacity` 个条目的桶数组。分配完数组，把每个元素都初始化为空桶，然后把数组及其容量存进哈希表的主体结构里。头一次往表里插入条目、需要首次分配数组时，这段代码没问题。可要是已经有了数组，现在需要给它扩容呢？
 
-Back when we were doing a dynamic array, we could just use `realloc()` and let
-the C standard library copy everything over. That doesn't work for a hash table.
-Remember that to choose the bucket for each entry, we take its hash key *modulo
-the array size*. That means that when the array size changes, entries may end up
-in different buckets.
+之前写动态数组时，直接调用 `realloc()`，让 C 标准库把所有东西复制过去就行了。哈希表可不能这么干。别忘了，给每个条目选桶时，用的是它的哈希值*对数组长度取模*的结果。这意味着，只要数组大小变了，条目该去的桶就可能跟着变。
 
-Those new buckets may have new collisions that we need to deal with. So the
-simplest way to get every entry where it belongs is to rebuild the table from
-scratch by re-inserting every entry into the new empty array.
+换过位置之后，又可能出现新的冲突要处理。想让每个条目都各就各位，最简单的办法就是从头重建这张表。拿一个新的空数组，把每个条目都重新插入一遍。
 
 ^code re-hash (2 before, 2 after)
 
-We walk through the old array front to back. Any time we find a non-empty
-bucket, we insert that entry into the new array. We use `findEntry()`, passing
-in the *new* array instead of the one currently stored in the Table. (This is
-why `findEntry()` takes a pointer directly to an Entry array and not the whole
-`Table` struct. That way, we can pass the new array and capacity before we've
-stored those in the struct.)
+从头到尾遍历旧数组，每碰到一个非空桶，就把里面的条目插进新数组。还是用 `findEntry()`，只是传进去的是*新*数组，跟 Table 里当前保存的那个不同。（这就是为什么 `findEntry()` 直接接收指向 Entry 数组的指针，无须拿到整个 `Table` 结构体。这样，在把新数组和新容量存进结构体以前，就能先把它们传进去了。）
 
-After that's done, we can release the memory for the old array.
+做完这些，就可以释放旧数组的内存了。
 
 ^code free-old-array (3 before, 1 after)
 
-With that, we have a hash table that we can stuff as many entries into as we
-like. It handles overwriting existing keys and growing itself as needed to
-maintain the desired load capacity.
+现在，这张哈希表里想放多少条目，尽管放。已有键的值可以覆盖，需要时表还会自行扩容，把负载因子控制在预期范围内。
 
-While we're at it, let's also define a helper function for copying all of the
-entries of one hash table into another.
+趁热打铁，再定义一个辅助函数，把一张哈希表里的所有条目复制到另一张表里。
 
 ^code table-add-all-h (1 before, 2 after)
 
-We won't need this until much later when we support method inheritance, but we
-may as well implement it now while we've got all the hash table stuff fresh in
-our minds.
+要等到很久以后支持方法继承时，才会用到它。不过，既然哈希表的来龙去脉还记得清清楚楚，不如现在就把它实现了。
 
 ^code table-add-all
 
-There's not much to say about this. It walks the bucket array of the source hash
-table. Whenever it finds a non-empty bucket, it adds the entry to the
-destination hash table using the `tableSet()` function we recently defined.
+这里没太多可讲的。遍历源哈希表的桶数组，每找到一个非空桶，就用刚定义不久的 `tableSet()` 函数把条目加进目标哈希表。
 
-### Retrieving values
+### 取回值 <!-- #retrieving-values -->
 
-Now that our hash table contains some stuff, let's start pulling things back
-out. Given a key, we can look up the corresponding value, if there is one, with
-this function:
+哈希表里已经有东西了，现在来试着往外拿。给定一个键，如果表里有对应的值，用这个函数就能查到。
 
 ^code table-get-h (1 before, 1 after)
 
-You pass in a table and a key. If it finds an entry with that key, it returns
-`true`, otherwise it returns `false`. If the entry exists, the `value` output
-parameter points to the resulting value.
+传入一张表和一个键。如果找到具有这个键的条目，函数就返回 `true`，否则返回 `false`。找到条目时，还会把查到的值写入输出参数 `value` 所指的位置。
 
-Since `findEntry()` already does the hard work, the implementation isn't bad.
+费劲的活儿 `findEntry()` 都已经干完了，所以实现起来不难。
 
 ^code table-get
 
-If the table is completely empty, we definitely won't find the entry, so we
-check for that first. This isn't just an optimization -- it also ensures that we
-don't try to access the bucket array when the array is `NULL`. Otherwise, we let
-`findEntry()` work its magic. That returns a pointer to a bucket. If the bucket
-is empty, which we detect by seeing if the key is `NULL`, then we didn't find an
-Entry with our key. If `findEntry()` does return a non-empty Entry, then that's
-our match. We take the Entry's value and copy it to the output parameter so the
-caller can get it. Piece of cake.
+要是表完全是空的，当然找不到条目，所以先做这个检查。它除了能省点儿时间，还能保证数组指针为 `NULL` 时，不会去访问桶数组。否则，就让 `findEntry()` 大显身手。它会返回一个指向桶的指针。如果桶是空的，也就是键为 `NULL`，说明没找到具有指定键的 Entry。如果 `findEntry()` 返回的 Entry 非空，那它就是我们要找的。把 Entry 里的值复制到输出参数所指的位置，调用者就能拿到了。小菜一碟。
 
-### Deleting entries
+### 删除条目 <!-- #deleting-entries -->
 
-There is one more fundamental operation a full-featured hash table needs to
-support: removing an entry. This seems pretty obvious, if you can add things,
-you should be able to *un*-add them, right? But you'd be surprised how many
-tutorials on hash tables omit this.
+一张功能齐全的哈希表还得支持最后一项基本操作，删除条目。这似乎是明摆着的。既然能放进去，当然也应该能*删掉*，对吧？可要是知道有多少篇哈希表教程把这一步省了，你准会大吃一惊。
 
-I could have taken that route too. In fact, we use deletion in clox only in a
-tiny edge case in the VM. But if you want to actually understand how to
-completely implement a hash table, this feels important. I can sympathize with
-their desire to overlook it. As we'll see, deleting from a hash table that uses
-<span name="delete">open</span> addressing is tricky.
+我本来也可以这么做。眼下，clox 只会在下一章处理一个小小的边界情况时用到删除。等写垃圾回收器时，它还会再派上用场。不过，想真正弄懂怎样完整实现一张哈希表，这一块恐怕绕不过去。我倒能体谅那些想把它略过的人。马上你就会看到，在采用<span name="delete">开放</span>寻址法的哈希表里删除条目，可有些棘手。
 
 <aside name="delete">
 
-With separate chaining, deleting is as easy as removing a node from a linked
-list.
+换成拉链法，删除条目就跟从链表里移除一个节点一样简单。
 
 </aside>
 
-At least the declaration is simple.
+至少，声明很简单。
 
 ^code table-delete-h (1 before, 1 after)
 
-The obvious approach is to mirror insertion. Use `findEntry()` to look up the
-entry's bucket. Then clear out the bucket. Done!
+最容易想到的办法，就是把插入的过程倒过来。用 `findEntry()` 找到条目所在的桶，把桶清空。完事！
 
-In cases where there are no collisions, that works fine. But if a collision has
-occurred, then the bucket where the entry lives may be part of one or more
-implicit probe sequences. For example, here's a hash table containing three keys
-all with the same preferred bucket, 2:
+没有冲突时，这么做确实没问题。可只要发生过冲突，条目所在的桶就可能是某一条、甚至好几条隐式探测序列的一部分。比如，下面这张哈希表里有三个键，首选的都是 2 号桶。
 
-<img src="image/hash-tables/delete-1.png" alt="A hash table containing 'bagel' in bucket 2, 'biscuit' in bucket 3, and 'jam' in bucket 4." />
+<img src="image/hash-tables/delete-1.png" alt="哈希表的 2 号桶里是 bagel，3 号桶里是 biscuit，4 号桶里是 jam。" />
 
-Remember that when we're walking a probe sequence to find an entry, we know
-we've reached the end of a sequence and that the entry isn't present when we hit
-an empty bucket. It's like the probe sequence is a list of entries and an empty
-entry terminates that list.
+别忘了，沿着探测序列查找条目时，我们一碰到空桶，就知道这条序列走完了，表里没有要找的条目。探测序列就像一条由条目串成的链，空条目是链条的终点。
 
-If we delete "biscuit" by simply clearing the Entry, then we break that probe
-sequence in the middle, leaving the trailing entries orphaned and unreachable.
-Sort of like removing a node from a linked list without relinking the pointer
-from the previous node to the next one.
+如果删除“biscuit”（小圆饼）时，直接把相应的 Entry 清空，就把探测序列从中间切断了。后面的条目全都成了孤儿，再也到不了。好比从链表里删掉一个节点，却忘了把前一个节点的指针重新连到下一个节点上。
 
-If we later try to look for "jam", we'd start at "bagel", stop at the next
-empty Entry, and never find it.
+以后如果来找“jam”，就会从“bagel”开始，走到紧接着的那个空条目便停下，永远找不到它。
 
-<img src="image/hash-tables/delete-2.png" alt="The 'biscuit' entry has been deleted from the hash table, breaking the chain." />
+<img src="image/hash-tables/delete-2.png" alt="直接清空 3 号桶会截断探测序列。查找从 2 号桶开始，到 3 号桶就停止，找不到 4 号桶里的 jam。" />
 
-To solve this, most implementations use a trick called <span
-name="tombstone">**tombstones**</span>. Instead of clearing the entry on
-deletion, we replace it with a special sentinel entry called a "tombstone". When
-we are following a probe sequence during a lookup, and we hit a tombstone, we
-*don't* treat it like an empty slot and stop iterating. Instead, we keep going
-so that deleting an entry doesn't break any implicit collision chains and we can
-still find entries after it.
+为了解决这个问题，许多实现都用到一个小技巧，叫作<span name="tombstone">**墓碑**</span>（tombstone）。删除时，在原位置放上一个特殊的哨兵条目，称为“墓碑”。查找时，沿着探测序列走到一块墓碑前，*不能*把它当作空位就此停下。得继续往前找。这样，删除条目就不会切断任何隐式的冲突链，排在它后面的条目仍然找得到。
 
-<img src="image/hash-tables/delete-3.png" alt="Instead of deleting 'biscuit', it's replaced with a tombstone." />
+<img src="image/hash-tables/delete-3.png" alt="3 号桶留下了墓碑，探测经过时不会停下。再往前走一步，就在 4 号桶找到了 jam。" />
 
-The code looks like this:
+代码如下。
 
 ^code table-delete
 
-First, we find the bucket containing the entry we want to delete. (If we don't
-find it, there's nothing to delete, so we bail out.) We replace the entry with a
-tombstone. In clox, we use a `NULL` key and a `true` value to represent that,
-but any representation that can't be confused with an empty bucket or a valid
-entry works.
+先找到装着待删除条目的桶。（要是找不到，那就没什么可删的，直接返回。）把条目换成一块墓碑。clox 用键为 `NULL`、值为 `true` 的条目来表示墓碑。其实，只要不会跟空桶或有效条目混淆，怎么表示都行。
 
 <aside name="tombstone">
 
-<img src="image/hash-tables/tombstone.png" alt="A tombstone enscribed 'Here lies entry biscuit &rarr; 3.75, gone but not deleted'." />
+<img src="image/hash-tables/tombstone.png" alt="墓碑上刻着“条目 biscuit 长眠于此。饼虽已去，痕迹犹存。”" />
+
+<div class="figure-caption">条目 biscuit 长眠于此。饼虽已去，痕迹犹存。</div>
 
 </aside>
 
-That's all we need to do to delete an entry. Simple and fast. But all of the
-other operations need to correctly handle tombstones too. A tombstone is a sort
-of "half" entry. It has some of the characteristics of a present entry, and some
-of the characteristics of an empty one.
+删除条目只需做这么多。简单又快。可其他操作也都得能正确处理墓碑才行。墓碑像是“半个”条目，有些地方像一个仍在表里的条目，另一些地方又跟空位一样。
 
-When we are following a probe sequence during a lookup, and we hit a tombstone,
-we note it and keep going.
+查找时，沿着探测序列碰到墓碑，就记下它，继续往前走。
 
 ^code find-tombstone (2 before, 2 after)
 
-The first time we pass a tombstone, we store it in this local variable:
+第一次经过墓碑时，把它的地址存在这个局部变量里。
 
 ^code find-entry-tombstone (1 before, 1 after)
 
-If we reach a truly empty entry, then the key isn't present. In that case, if we
-have passed a tombstone, we return its bucket instead of the later empty one. If
-we're calling `findEntry()` in order to insert a node, that lets us treat the
-tombstone bucket as empty and reuse it for the new entry.
+如果走到了一个真正的空桶，说明键不在表里。这时，假如一路上曾遇到过墓碑，就返回第一块墓碑所在的桶，把后面的空桶留着。如果调用 `findEntry()` 是为了插入条目，这样就能把墓碑所在的桶当成空位，拿来放新条目。
 
-Reusing tombstone slots automatically like this helps reduce the number of
-tombstones wasting space in the bucket array. In typical use cases where there
-is a mixture of insertions and deletions, the number of tombstones grows for a
-while and then tends to stabilize.
+像这样自动复用墓碑所在的槽位，有助于减少桶数组里白占地方的墓碑。在典型用法中，插入和删除交替进行，墓碑的数量往往先增长一阵，随后趋于稳定。
 
-Even so, there's no guarantee that a large number of deletes won't cause the
-array to be full of tombstones. In the very worst case, we could end up with
-*no* empty buckets. That would be bad because, remember, the only thing
-preventing an infinite loop in `findEntry()` is the assumption that we'll
-eventually hit an empty bucket.
+不过，要是只看表里还剩多少个有效条目，反复插入、删除之后，数组里仍然可能到处都是墓碑。最坏的情况下，可能连*一个*真正的空桶都不剩。这可糟了。还记得吗？查找不存在的键时，能让 `findEntry()` 避免陷入死循环的唯一保障，就是迟早能碰上一个空桶。
 
-So we need to be thoughtful about how tombstones interact with the table's load
-factor and resizing. The key question is, when calculating the load factor,
-should we treat tombstones like full buckets or empty ones?
+所以，墓碑跟负载因子、扩容之间是什么关系，得好好想想。关键问题是，计算负载因子时，墓碑所在的桶算被占用，还是算空的？
 
-### Counting tombstones
+### 把墓碑计入负载 <!-- #counting-tombstones -->
 
-If we treat tombstones like full buckets, then we may end up with a bigger array
-than we probably need because it artificially inflates the load factor. There
-are tombstones we could reuse, but they aren't treated as unused so we end up
-growing the array prematurely.
+如果把墓碑算作占用，就会人为抬高负载因子，最后用上一个比实际需要更大的数组。明明还有墓碑所在的位置可以复用，却没把它们算作空位，结果就是过早地给数组扩容。
 
-But if we treat tombstones like empty buckets and *don't* include them in the
-load factor, then we run the risk of ending up with *no* actual empty buckets to
-terminate a lookup. An infinite loop is a much worse problem than a few extra
-array slots, so for load factor, we consider tombstones to be full buckets.
+可要是把墓碑当作空桶，*不把*它们计入负载因子，就有可能连*一个*能终止查找的真正空桶都没有了。跟多花几个数组槽位相比，死循环严重得多。所以，计算负载因子时，我们把墓碑也算作占用。
 
-That's why we don't reduce the count when deleting an entry in the previous
-code. The count is no longer the number of entries in the hash table, it's the
-number of entries plus tombstones. That implies that we increment the count
-during insertion only if the new entry goes into an entirely empty bucket.
+这就是为什么前面那段代码在删除条目时没有减小计数。现在计数的含义变了，等于表里的有效条目数加上墓碑数。因此，插入时只有把新条目放进一个彻底空着的桶，才给计数加一。
 
 ^code set-increment-count (1 before, 2 after)
 
-If we are replacing a tombstone with a new entry, the bucket has already been
-accounted for and the count doesn't change.
+如果是用新条目替换墓碑，这个桶早就算在里面了，计数保持不变。
 
-When we resize the array, we allocate a new array and re-insert all of the
-existing entries into it. During that process, we *don't* copy the tombstones
-over. They don't add any value since we're rebuilding the probe sequences
-anyway, and would just slow down lookups. That means we need to recalculate the
-count since it may change during a resize. So we clear it out:
+调整容量时，我们会分配一个新数组，把原有条目一一重新插进去。在这个过程中，*不要*把墓碑也复制过去。反正要重建探测序列，旧墓碑已经没有用处，留着只会拖慢查找。这意味着，调整容量时计数可能发生变化，所以要重新计数。先把它清零。
 
 ^code resize-init-count (2 before, 1 after)
 
-Then each time we find a non-tombstone entry, we increment it.
+然后，每找到一个有效条目，也就是排除了空桶和墓碑，就把计数加一。
 
 ^code resize-increment-count (1 before, 1 after)
 
-This means that when we grow the capacity, we may end up with *fewer* entries in
-the resulting larger array because all of the tombstones get discarded. That's a
-little wasteful, but not a huge practical problem.
+于是，扩大容量之后，新数组虽然更大，算作占用的桶却可能*更少*了，因为墓碑全都被丢掉了。这样有点儿浪费，不过实际影响不大。
 
-I find it interesting that much of the work to support deleting entries is in
-`findEntry()` and `adjustCapacity()`. The actual delete logic is quite simple
-and fast. In practice, deletions tend to be rare, so you'd expect a hash table
-to do as much work as it can in the delete function and leave the other
-functions alone to keep them faster. With our tombstone approach, deletes are
-fast, but lookups get penalized.
+我觉得挺有意思。为支持删除条目，费心改动的主要是 `findEntry()` 和 `adjustCapacity()`。真正删除的逻辑倒又简单又快。实际应用中，删除往往不常发生。照理说，应该尽可能让删除函数多干些活儿，少打扰其他函数，好让它们跑得更快。我们的墓碑方案却让删除很快，查找反而要付出代价。
 
-I did a little benchmarking to test this out in a few different deletion
-scenarios. I was surprised to discover that tombstones did end up being faster
-overall compared to doing all the work during deletion to reinsert the affected
-entries.
+我针对几种不同的删除场景做了点儿基准测试。出乎意料的是，跟删除时就把受影响的条目全部重新插入相比，使用墓碑的方案整体上反而更快。
 
-But if you think about it, it's not that the tombstone approach pushes the work
-of fully deleting an entry to other operations, it's more that it makes deleting
-*lazy*. At first, it does the minimal work to turn the entry into a tombstone.
-That can cause a penalty when later lookups have to skip over it. But it also
-allows that tombstone bucket to be reused by a later insert too. That reuse is a
-very efficient way to avoid the cost of rearranging all of the following
-affected entries. You basically recycle a node in the chain of probed entries.
-It's a neat trick.
+仔细想想，墓碑方案的巧妙之处，在于它把删除变成了*惰性*操作，原本以为迟早得做的工作，到最后可能压根儿就不用做。起初，只花最少的工夫把条目变成墓碑。此后查找要跳过墓碑，确实可能付出点儿代价。可下一次插入也可能直接复用那个桶。一旦复用，就高效地省掉了把后面所有受影响的条目重新排列一遍的开销。等于把探测链里的一个节点回收再利用了。这一招真妙。
 
-## String Interning
+## 字符串驻留 <!-- #string-interning -->
 
-We've got ourselves a hash table that mostly works, though it has a critical
-flaw in its center. Also, we aren't using it for anything yet. It's time to
-address both of those and, in the process, learn a classic technique used by
-interpreters.
+我们的哈希表大体能用了，不过核心位置还有个要命的缺陷。况且，眼下我们还没拿它做过任何事。现在就来一起解决这两个问题，顺便学一招解释器常用的经典技术。
 
-The reason the hash table doesn't totally work is that when `findEntry()` checks
-to see if an existing key matches the one it's looking for, it uses `==` to
-compare two strings for equality. That only returns true if the two keys are the
-exact same string in memory. Two separate strings with the same characters
-should be considered equal, but aren't.
+哈希表还不能完全正确地工作，原因在于 `findEntry()` 检查已有的键跟目标键是否匹配时，用 `==` 比较的是两个字符串的指针。只有当这两个键指向内存里同一个字符串对象时，比较才会返回真。两个分开存放、字符完全相同的字符串，本来应该相等，这里却会判成不等。
 
-Remember, back when we added strings in the last chapter, we added [explicit
-support to compare the strings character-by-character][equals] in order to get
-true value equality. We could do that in `findEntry()`, but that's <span
-name="hash-collision">slow</span>.
+还记得上一章添加字符串的时候吗？为了真正按值判断相等，我们专门[写过逐个字符比较字符串的代码][equals]。`findEntry()` 当然也可以这样做，只是有点儿<span name="hash-collision">慢</span>。
 
 [equals]: strings.html#operations-on-strings
 
 <aside name="hash-collision">
 
-In practice, we would first compare the hash codes of the two strings. That
-quickly detects almost all different strings -- it wouldn't be a very good hash
-function if it didn't. But when the two hashes are the same, we still have to
-compare characters to make sure we didn't have a hash collision on different
-strings.
+实际写起来，我们会先比较两个字符串的哈希值。这样很快就能排除几乎所有内容不同的字符串。要是排除不了这么多，那个哈希函数也就好不到哪儿去。可当两个哈希值相同时，仍得比较字符，确认这不是两个不同的字符串碰巧算出了相同的哈希值。
 
 </aside>
 
-Instead, we'll use a technique called **string interning**. The core problem is
-that it's possible to have different strings in memory with the same characters.
-Those need to behave like equivalent values even though they are distinct
-objects. They're essentially duplicates, and we have to compare all of their
-bytes to detect that.
+我们要用的另一招叫作**字符串驻留**（string interning）。根本问题在于，内存里可以同时存在几个内容相同的字符串。它们明明是不同的对象，却得表现为相等的值。说白了，它们是多份重复的数据，而为了确认这一点，我们又得逐个字节去比较。
 
-<span name="intern">String interning</span> is a process of deduplication. We
-create a collection of "interned" strings. Any string in that collection is
-guaranteed to be textually distinct from all others. When you intern a string,
-you look for a matching string in the collection. If found, you use that
-original one. Otherwise, the string you have is unique, so you add it to the
-collection.
+<span name="intern">字符串驻留</span>就是一个去重的过程。我们维护一个由“已驻留”字符串组成的集合，保证其中任意两个字符串的文本内容都不同。要让一个字符串驻留，先去集合里找有没有内容相同的字符串。有，就沿用原来那个。没有，说明手头这个字符串独一无二，把它加进集合。
 
 <aside name="intern">
 
-I'm guessing "intern" is short for "internal". I think the idea is that the
-language's runtime keeps its own "internal" collection of these strings, whereas
-other strings could be user created and floating around in memory. When you
-intern a string, you ask the runtime to add the string to that internal
-collection and return a pointer to it.
+我猜“intern”是“internal”（内部的）的缩写。大概意思是，语言的运行时系统在“内部”维护着这么一组字符串，其他字符串则可能由用户创建，散落在内存各处。让一个字符串驻留，就是请运行时系统把它加入这个内部集合，再返回一个指向它的指针。
 
-Languages vary in how much string interning they do and how it's exposed to the
-user. Lua interns *all* strings, which is what clox will do too. Lisp, Scheme,
-Smalltalk, Ruby and others have a separate string-like type called "symbol" that
-is implicitly interned. (This is why they say symbols are "faster" in Ruby.)
-Java interns constant strings by default, and provides an API to let you
-explicitly intern any string you give it.
+各种语言对哪些字符串做驻留、怎样把这个功能开放给用户，做法不一。早期的 Lua 会让*所有*字符串驻留，clox 也会这么做。Lisp、Scheme、Smalltalk、Ruby 等语言另有一种类似字符串的类型，叫作“符号”（symbol），创建时会隐式驻留。（这就是人们说 Ruby 里的符号“更快”的原因。）Java 默认会让常量字符串驻留，还提供了 API，允许你显式地让任意字符串驻留。
 
 </aside>
 
-In this way, you know that each sequence of characters is represented by only
-one string in memory. This makes value equality trivial. If two strings point
-to the same address in memory, they are obviously the same string and must be
-equal. And, because we know strings are unique, if two strings point to
-different addresses, they must be distinct strings.
+这样，每种字符序列在内存里就只由一个字符串对象表示。按值判断相等变得再简单不过。两个字符串指针如果指向同一块内存，显然就是同一个字符串，当然相等。反过来，因为我们知道字符串是唯一的，指向不同地址的两个字符串，内容也一定不同。
 
-Thus, pointer equality exactly matches value equality. Which in turn means that
-our existing `==` in `findEntry()` does the right thing. Or, at least, it will
-once we intern all the strings. In order to reliably deduplicate all strings,
-the VM needs to be able to find every string that's created. We do that by
-giving it a hash table to store them all.
+于是，指针相等就跟值相等完全一致了。也就是说，`findEntry()` 里原有的 `==` 判断恰好就是对的。至少，等所有字符串都驻留之后就对了。要可靠地给字符串去重，虚拟机就得能查到当前仍在内存里的每个字符串。为此，我们给它备上一张哈希表，把所有字符串都放进去。
 
 ^code vm-strings (1 before, 1 after)
 
-As usual, we need an include.
+照例，得包含一个头文件。
 
 ^code vm-include-table (1 before, 1 after)
 
-When we spin up a new VM, the string table is empty.
+新虚拟机启动时，字符串表是空的。
 
 ^code init-strings (1 before, 1 after)
 
-And when we shut down the VM, we clean up any resources used by the table.
+关闭虚拟机时，清理这张表占用的资源。
 
 ^code free-strings (1 before, 1 after)
 
-Some languages have a separate type or an explicit step to intern a string. For
-clox, we'll automatically intern every one. That means whenever we create a new
-unique string, we add it to the table.
+有些语言用专门的类型来表示驻留的字符串，有些需要显式调用才能让字符串驻留。clox 自动让每个字符串都驻留。这意味着，每创建一个内容全新的字符串，我们都得把它加进表里。
 
 ^code allocate-store-string (1 before, 1 after)
 
-We're using the table more like a hash *set* than a hash *table*. The keys are
-the strings and those are all we care about, so we just use `nil` for the
-values.
+这张哈希*表*，我们其实是拿来当哈希*集合*用的。字符串充当键，我们关心的也只有键，值就一律填 `nil` 好了。
 
-This gets a string into the table assuming that it's unique, but we need to
-actually check for duplication before we get here. We do that in the two
-higher-level functions that call `allocateString()`. Here's one:
+只要字符串确实是独一份的，这样做就能把它放进表里。不过，在走到这里之前，还得检查它到底有没有重复。这一步放在调用 `allocateString()` 的两个上层函数里来做。先看其中一个。
 
 ^code copy-string-intern (1 before, 1 after)
 
-When copying a string into a new LoxString, we look it up in the string table
-first. If we find it, instead of "copying", we just return a reference to that
-string. Otherwise, we fall through, allocate a new string, and store it in the
-string table.
+准备复制一段字符、创建新的 ObjString 时，先去字符串表里找一找。如果找到了，就省掉“复制”这一步，直接返回指向已有字符串的引用。否则，接着往下走，分配一个新的字符串对象，存进字符串表里。
 
-Taking ownership of a string is a little different.
+接管字符串所有权时，情况稍有不同。
 
 ^code take-string-intern (1 before, 1 after)
 
-Again, we look up the string in the string table first. If we find it, before we
-return it, we free the memory for the string that was passed in. Since ownership
-is being passed to this function and we no longer need the duplicate string,
-it's up to us to free it.
+还是先查字符串表。如果找到了已经驻留的字符串，得在返回它之前，释放刚传进来的那份字符串占用的内存。既然调用者已经把所有权移交给这个函数，而我们又用不着这份重复的字符串了，就得由我们负责释放它。
 
-Before we get to the new function we need to write, there's one more include.
+动手写接下来要用的新函数之前，还得包含一个头文件。
 
 ^code object-include-table (1 before, 1 after)
 
-To look for a string in the table, we can't use the normal `tableGet()` function
-because that calls `findEntry()`, which has the exact problem with duplicate
-strings that we're trying to fix right now. Instead, we use this new function:
+在表里找字符串，没法用常规的 `tableGet()` 函数。因为它会调用 `findEntry()`，而后者恰好就有我们眼下想解决的那个重复字符串的问题。所以，这里要用一个新函数。
 
 ^code table-find-string-h (1 before, 2 after)
 
-The implementation looks like so:
+实现如下。
 
 ^code table-find-string
 
-It appears we have copy-pasted `findEntry()`. There is a lot of redundancy, but
-also a couple of key differences. First, we pass in the raw character array of
-the key we're looking for instead of an ObjString. At the point that we call
-this, we haven't created an ObjString yet.
+看起来简直是把 `findEntry()` 复制粘贴了过来。确实重复了不少代码，不过也有几处关键差别。首先，我们传进去的是待查找的键的原始字符数组。调用这个函数时，连 ObjString 都还没创建呢。
 
-Second, when checking to see if we found the key, we look at the actual strings.
-We first see if they have matching lengths and hashes. Those are quick to check
-and if they aren't equal, the strings definitely aren't the same.
+其次，判断是不是找到了目标键时，我们会查看字符串本身。先看长度和哈希值是否都相同。这两项检查很快，只要其中一项不同，两个字符串就肯定不一样。
 
-If there is a hash collision, we do an actual character-by-character string
-comparison. This is the one place in the VM where we actually test strings for
-textual equality. We do it here to deduplicate strings and then the rest of the
-VM can take for granted that any two strings at different addresses in memory
-must have different contents.
+如果长度和哈希值都相同，为了排除哈希冲突，我们就实打实地逐个字节比较。这是整个虚拟机里唯一真正检查字符串文本内容是否相等的地方。在这里做完去重，虚拟机里的其他代码就可以放心假定，内存地址不同的两个字符串，内容一定不同。
 
-In fact, now that we've interned all the strings, we can take advantage of it in
-the bytecode interpreter. When a user does `==` on two objects that happen to be
-strings, we don't need to test the characters any more.
+实际上，既然所有字符串都已驻留，字节码解释器里也能用上这个好处。用户对两个对象做 `==` 比较，如果它们恰好都是字符串，就用不着再检查字符了。
 
 ^code equal (1 before, 1 after)
 
-We've added a little overhead when creating strings to intern them. But in
-return, at runtime, the equality operator on strings is much faster. With that,
-we have a full-featured hash table ready for us to use for tracking variables,
-instances, or any other key-value pairs that might show up.
+为了让字符串驻留，创建时多花了一点工夫。作为回报，运行时判断两个字符串相等就快多了。现在我们有了一张功能齐全的哈希表，随时可以用它来管理变量、实例字段，以及往后可能遇到的任何键值对。
 
-We also sped up testing strings for equality. This is nice for when the user
-does `==` on strings. But it's even more critical in a dynamically typed
-language like Lox where method calls and instance fields are looked up by name
-at runtime. If testing a string for equality is slow, then that means looking up
-a method by name is slow. And if *that's* slow in your object-oriented language,
-then *everything* is slow.
+字符串相等比较变快了，用户在字符串上使用 `==` 时当然能受益。不过，在 Lox 这样的动态类型语言里，更要紧的是，调用方法、访问实例字段，也得在运行时按名字查找。字符串判等慢，按名字查找方法就慢。要是一门面向对象语言连*这件事*都慢，那就*干什么都慢*了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  In clox, we happen to only need keys that are strings, so the hash table we
-    built is hardcoded for that key type. If we exposed hash tables to Lox users
-    as a first-class collection, it would be useful to support different kinds
-    of keys.
+1.  在 clox 内部，我们碰巧只需要用字符串作键，所以刚写好的哈希表把键的类型写死了。如果想把哈希表作为一种一等集合类型提供给 Lox 用户，能支持几种不同类型的键就很有用了。
 
-    Add support for keys of the other primitive types: numbers, Booleans, and
-    `nil`. Later, clox will support user-defined classes. If we want to support
-    keys that are instances of those classes, what kind of complexity does that
-    add?
+    请让其他基本类型的值也能作键，包括数字、布尔值和 `nil`。以后，clox 还会支持用户自定义的类。如果想让这些类的实例也能作键，又会增添哪些复杂性？
 
-1.  Hash tables have a lot of knobs you can tweak that affect their performance.
-    You decide whether to use separate chaining or open addressing. Depending on
-    which fork in that road you take, you can tune how many entries are stored
-    in each node, or the probing strategy you use. You control the hash
-    function, load factor, and growth rate.
+2.  哈希表有许多影响性能的地方可以调整。先得决定用拉链法还是开放寻址法。选了前者，可以调整每个节点存放的条目数。选了后者，可以调整探测策略。此外，哈希函数、负载因子、容量增长的倍数，都由你掌握。
 
-    All of this variety wasn't created just to give CS doctoral candidates
-    something to <span name="publish">publish</span> theses on: each has its
-    uses in the many varied domains and hardware scenarios where hashing comes
-    into play. Look up a few hash table implementations in different open source
-    systems, research the choices they made, and try to figure out why they did
-    things that way.
+    这么多花样，可不光是为了给计算机科学的博士生找些能<span name="publish">发表</span>论文的题目。用到散列的领域和硬件环境千差万别，各种做法都有各自的用处。请找几个不同的开源系统，看看它们如何实现哈希表，研究各自做了哪些选择，试着想想为什么会这样设计。
 
     <aside name="publish">
 
-    Well, at least that wasn't the *only* reason they were created. Whether that
-    was the *main* reason is up for debate.
+    嗯，至少，那并非*唯一*的原因。至于是不是*主要*原因，那就有得争了。
 
     </aside>
 
-1.  Benchmarking a hash table is notoriously difficult. A hash table
-    implementation may perform well with some keysets and poorly with others. It
-    may work well at small sizes but degrade as it grows, or vice versa. It may
-    choke when deletions are common, but fly when they aren't. Creating
-    benchmarks that accurately represent how your users will use the hash table
-    is a challenge.
+3.  给哈希表做基准测试，是出了名的难。同一种实现，用这组键可能表现出色，换一组键却可能很差。也许表小时表现好，表一大性能就退化，也可能反过来。删除频繁时，它可能寸步难行，几乎没有删除时，却又健步如飞。想设计出能准确反映用户实际用法的基准测试，本身就是个挑战。
 
-    Write a handful of different benchmark programs to validate our hash table
-    implementation. How does the performance vary between them? Why did you
-    choose the specific test cases you chose?
+    请写几个各不相同的基准测试程序，检验我们实现的哈希表。各个测试里，性能有什么不同？为什么偏偏挑选了这些测试用例？
 
 </div>

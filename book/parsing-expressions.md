@@ -1,86 +1,46 @@
-> Grammar, which knows how to control even kings.
+> 语法，连国王也管得住。
 >
-> <cite>Molière</cite>
+> <cite>莫里哀</cite>
 
-<span name="parse">This</span> chapter marks the first major milestone of the
-book. Many of us have cobbled together a mishmash of regular expressions and
-substring operations to extract some sense out of a pile of text. The code was
-probably riddled with bugs and a beast to maintain. Writing a *real* parser --
-one with decent error handling, a coherent internal structure, and the ability
-to robustly chew through a sophisticated syntax -- is considered a rare,
-impressive skill. In this chapter, you will <span name="attain">attain</span>
-it.
+<span name="parse">这一章</span>，我们将迎来全书第一个重要的里程碑。想必不少人都有过这样的经历。为了从一大堆文本里提取出点有用的信息，东拼西凑写了一堆代码，一会儿用正则表达式匹配，一会儿又动手截取子串。那东西多半漏洞百出，维护起来更是要命。能写出一个*真正的*语法分析器，报错像样，内部条理清楚，面对复杂的语法也能稳稳当当地处理，一向被认为是门难得的真本事。这一章，你就会<span name="attain">学会它</span>。
 
 <aside name="parse">
 
-"Parse" comes to English from the Old French "pars" for "part of speech". It
-means to take a text and map each word to the grammar of the language. We use it
-here in the same sense, except that our language is a little more modern than
-Old French.
+英语里的 parse 源于古法语的 pars，意思是“词类”。所谓 parse，就是拿到一段文字，按这门语言的语法逐词分析。这里用的也是这个意思，只不过我们要分析的语言比古法语稍微现代一点。
 
 </aside>
 
 <aside name="attain">
 
-Like many rites of passage, you'll probably find it looks a little smaller, a
-little less daunting when it's behind you than when it loomed ahead.
+跟许多成人礼一样，这一关在前面横着的时候，显得又高又吓人。等迈过去再回头看，你大概会觉得，原来也不过如此。
 
 </aside>
 
-It's easier than you think, partially because we front-loaded a lot of the hard
-work in the [last chapter][]. You already know your way around a formal grammar.
-You're familiar with syntax trees, and we have some Java classes to represent
-them. The only remaining piece is parsing -- transmogrifying a sequence of
-tokens into one of those syntax trees.
+这件事比你想的容易，部分原因是[上一章][last chapter]已经提前做了许多难活儿。形式文法你已经摸熟了，语法树你也认识了，我们还有一套 Java 类来表示它们。现在就差语法分析这一步，把一串词法单元变成这样一棵语法树。
 
 [last chapter]: representing-code.html
 
-Some CS textbooks make a big deal out of parsers. In the '60s, computer
-scientists -- understandably tired of programming in assembly language --
-started designing more sophisticated, <span name="human">human</span>-friendly
-languages like Fortran and ALGOL. Alas, they weren't very *machine*-friendly
-for the primitive computers of the time.
+有些计算机科学教材会大书特书语法分析器。20 世纪 60 年代，计算机科学家们写腻了汇编语言（这完全可以理解），开始设计 Fortran、ALGOL 之类更精巧、对<span name="human">人</span>更友好的语言。可惜，面对当时那些简陋的计算机，这些语言对*机器*就不太友好了。
 
 <aside name="human">
 
-Imagine how harrowing assembly programming on those old machines must have been
-that they considered *Fortran* to be an improvement.
+想想在那些老机器上写汇编得多么惊心动魄，才能让人觉得换成 *Fortran* 就算是一大进步了。
 
 </aside>
 
-These pioneers designed languages that they honestly weren't even sure how to
-write compilers for, and then did groundbreaking work inventing parsing and
-compiling techniques that could handle these new, big languages on those old, tiny
-machines.
+这些先驱设计出新语言时，其实连该怎么写编译器都还没把握。随后，他们做了许多开创性的工作，发明出种种语法分析和编译技术，硬是让那些老旧的小机器能处理这些新式的大语言。
 
-Classic compiler books read like fawning hagiographies of these heroes and their
-tools. The cover of *Compilers: Principles, Techniques, and Tools* literally has
-a dragon labeled "complexity of compiler design" being slain by a knight bearing
-a sword and shield branded "LALR parser generator" and "syntax directed
-translation". They laid it on thick.
+翻开几本讲编译器的经典著作，简直就像在读圣徒传，字里行间都在歌颂这群英雄和他们的神兵利器。《编译原理》（也就是“龙书”）的封面上真的就有一条标着“编译器设计的复杂性”的恶龙。屠龙的骑士一手执剑，一手持盾，上面分别写着“LALR 语法分析器生成器”和“语法制导翻译”。这阵仗可真够大的。
 
-A little self-congratulation is well-deserved, but the truth is you don't need
-to know most of that stuff to bang out a high quality parser for a modern
-machine. As always, I encourage you to broaden your education and take it in
-later, but this book omits the trophy case.
+有这样的成就，夸一夸自己也理所应当。不过说实话，在现代计算机上写出一个高质量的语法分析器，大多数这类知识你都用不着。跟往常一样，我鼓励你以后再去开阔眼界，把它们学一学。至于这本书，咱们就不参观那一柜子奖杯了。
 
-## Ambiguity and the Parsing Game
+## 歧义与语法分析游戏 <!-- #ambiguity-and-the-parsing-game -->
 
-In the last chapter, I said you can "play" a context-free grammar like a game in
-order to *generate* strings. Parsers play that game in reverse. Given a string
--- a series of tokens -- we map those tokens to terminals in the grammar to
-figure out which rules could have generated that string.
+上一章说过，上下文无关文法就像一套游戏规则，照着玩就能*生成*符合文法的串。语法分析器玩的是倒过来的游戏。给定一个串，也就是一系列词法单元，我们把它们跟文法中的终结符对应起来，反推哪些规则可能生成这个串。
 
-The "could have" part is interesting. It's entirely possible to create a grammar
-that is *ambiguous*, where different choices of productions can lead to the same
-string. When you're using the grammar to *generate* strings, that doesn't matter
-much. Once you have the string, who cares how you got to it?
+“可能”二字很有意思。我们完全可能写出一套*有歧义*的文法，选择不同的产生式，最后却得到同一个串。用文法来*生成*串时，这倒没什么。串都拿到手了，谁还在乎它是怎么来的？
 
-When parsing, ambiguity means the parser may misunderstand the user's code. As
-we parse, we aren't just determining if the string is valid Lox code, we're
-also tracking which rules match which parts of it so that we know what part of
-the language each token belongs to. Here's the Lox expression grammar we put
-together in the last chapter:
+做语法分析时，歧义却可能让语法分析器误解用户的代码。我们既要判断这个串是不是合法的 Lox 代码，还要跟踪每条规则匹配了串里的哪一部分，弄清每个词法单元究竟属于哪种语言结构。来看看上一章写出的 Lox 表达式文法。
 
 ```ebnf
 expression     → literal
@@ -96,65 +56,53 @@ operator       → "==" | "!=" | "<" | "<=" | ">" | ">="
                | "+"  | "-"  | "*" | "/" ;
 ```
 
-This is a valid string in that grammar:
+下面这个串符合这套文法。
 
-<img src="image/parsing-expressions/tokens.png" alt="6 / 3 - 1" />
+<img src="image/parsing-expressions/tokens.png" alt="表达式 6 / 3 - 1。" />
 
-But there are two ways we could have generated it. One way is:
+不过，有两种办法都能生成它。先看第一种。
 
-1. Starting at `expression`, pick `binary`.
-2. For the left-hand `expression`, pick `NUMBER`, and use `6`.
-3. For the operator, pick `"/"`.
-4. For the right-hand `expression`, pick `binary` again.
-5. In that nested `binary` expression, pick `3 - 1`.
+1. 从 `expression` 开始，选择 `binary`。
+2. 对左侧的 `expression`，经由字面量规则选中 `NUMBER`，取 `6`。
+3. 运算符选 `"/"`。
+4. 对右侧的 `expression`，再次选择 `binary`。
+5. 在这个嵌套的 `binary` 表达式里，生成 `3 - 1`。
 
-Another is:
+再看第二种。
 
-1. Starting at `expression`, pick `binary`.
-2. For the left-hand `expression`, pick `binary` again.
-3. In that nested `binary` expression, pick `6 / 3`.
-4. Back at the outer `binary`, for the operator, pick `"-"`.
-5. For the right-hand `expression`, pick `NUMBER`, and use `1`.
+1. 从 `expression` 开始，选择 `binary`。
+2. 对左侧的 `expression`，再次选择 `binary`。
+3. 在这个嵌套的 `binary` 表达式里，生成 `6 / 3`。
+4. 回到外层的 `binary`，运算符选 `"-"`。
+5. 对右侧的 `expression`，经由字面量规则选中 `NUMBER`，取 `1`。
 
-Those produce the same *strings*, but not the same *syntax trees*:
+两种办法生成的*串*完全相同，得到的*语法树*却不一样。
 
-<img src="image/parsing-expressions/syntax-trees.png" alt="Two valid syntax trees: (6 / 3) - 1 and 6 / (3 - 1)" />
+<img src="image/parsing-expressions/syntax-trees.png" alt="两棵都符合文法的语法树。左边先减后除，结果是 3。右边先除后减，结果是 1。" />
 
-In other words, the grammar allows seeing the expression as `(6 / 3) - 1` or `6
-/ (3 - 1)`. The `binary` rule lets operands nest any which way you want. That in
-turn affects the result of evaluating the parsed tree. The way mathematicians
-have addressed this ambiguity since blackboards were first invented is by
-defining rules for precedence and associativity.
+按照这套文法，表达式既可以理解成左图的 `6 / (3 - 1)`，结果是 3，也可以理解成右图的 `(6 / 3) - 1`，结果是 1。`binary` 规则允许操作数随意嵌套，而嵌套方式会影响到最后给语法树求值的结果。自打有黑板那天起，数学家们消除这类歧义的办法，就是规定运算符的优先级和结合性。
 
-*   <span name="nonassociative">**Precedence**</span> determines which operator
-    is evaluated first in an expression containing a mixture of different
-    operators. Precedence rules tell us that we evaluate the `/` before the `-`
-    in the above example. Operators with higher precedence are evaluated
-    before operators with lower precedence. Equivalently, higher precedence
-    operators are said to "bind tighter".
+*   <span name="nonassociative">**优先级**</span>决定了不同的运算符出现在同一个表达式里时，操作数该跟哪个运算符结合。优先级越高，运算符与操作数就“结合得越紧”。上例中，`/` 的优先级高于 `-`，所以 `3` 要跟左边的 `/` 结合，整个表达式就读作 `(6 / 3) - 1`。
 
-*   **Associativity** determines which operator is evaluated first in a series
-    of the *same* operator. When an operator is **left-associative** (think
-    "left-to-right"), operators on the left evaluate before those on the right.
-    Since `-` is left-associative, this expression:
+*   **结合性**决定了*优先级相同*的运算符接连出现时，表达式该怎么分组。**左结合**就是从左往右分组。比如，`-` 是左结合的，所以下面这个表达式
 
     ```lox
     5 - 3 - 1
     ```
 
-    is equivalent to:
+    等价于
 
     ```lox
     (5 - 3) - 1
     ```
 
-    Assignment, on the other hand, is **right-associative**. This:
+    赋值则是**右结合**的。下面这个表达式
 
     ```lox
     a = b = c
     ```
 
-    is equivalent to:
+    等价于
 
     ```lox
     a = (b = c)
@@ -162,66 +110,55 @@ defining rules for precedence and associativity.
 
 <aside name="nonassociative">
 
-While not common these days, some languages specify that certain pairs of
-operators have *no* relative precedence. That makes it a syntax error to mix
-those operators in an expression without using explicit grouping.
+虽然如今不常见，但有些语言规定，某些运算符之间*没有*相对优先级。这样一来，如果不显式分组就把它们混用在一个表达式里，就会产生语法错误。
 
-Likewise, some operators are **non-associative**. That means it's an error to
-use that operator more than once in a sequence. For example, Perl's range
-operator isn't associative, so `a .. b` is OK, but `a .. b .. c` is an error.
+同样，有的运算符是**不可结合**的。把这种运算符接连用上两次就会出错。例如，Perl 的范围运算符不可结合，所以 `a .. b` 没问题，`a .. b .. c` 就会报错。
 
 </aside>
 
-Without well-defined precedence and associativity, an expression that uses
-multiple operators is ambiguous -- it can be parsed into different syntax trees,
-which could in turn evaluate to different results. We'll fix that in Lox by
-applying the same precedence rules as C, going from lowest to highest.
+不把优先级和结合性规定清楚，含有多个运算符的表达式就可能有歧义。同一个表达式可以分析成不同的语法树，进而算出不同的结果。对于目前讲到的这些运算符，Lox 沿用 C 的优先级规则。下表按优先级从低到高排列。
 
 <table>
 <thead>
 <tr>
-  <td>Name</td>
-  <td>Operators</td>
-  <td>Associates</td>
+  <td>名称</td>
+  <td>运算符</td>
+  <td>结合性</td>
 </tr>
 </thead>
 <tbody>
 <tr>
-  <td>Equality</td>
+  <td>判等</td>
   <td><code>==</code> <code>!=</code></td>
-  <td>Left</td>
+  <td>左结合</td>
 </tr>
 <tr>
-  <td>Comparison</td>
+  <td>比较</td>
   <td><code>&gt;</code> <code>&gt;=</code>
       <code>&lt;</code> <code>&lt;=</code></td>
-  <td>Left</td>
+  <td>左结合</td>
 </tr>
 <tr>
-  <td>Term</td>
+  <td>项（加减）</td>
   <td><code>-</code> <code>+</code></td>
-  <td>Left</td>
+  <td>左结合</td>
 </tr>
 <tr>
-  <td>Factor</td>
+  <td>因子（乘除）</td>
   <td><code>/</code> <code>*</code></td>
-  <td>Left</td>
+  <td>左结合</td>
 </tr>
 <tr>
-  <td>Unary</td>
+  <td>一元运算</td>
   <td><code>!</code> <code>-</code></td>
-  <td>Right</td>
+  <td>右结合</td>
 </tr>
 </tbody>
 </table>
 
-Right now, the grammar stuffs all expression types into a single `expression`
-rule. That same rule is used as the non-terminal for operands, which lets the
-grammar accept any kind of expression as a subexpression, regardless of whether
-the precedence rules allow it.
+眼下这套文法把所有表达式都塞进了一条 `expression` 规则。操作数的位置用的也是这同一个非终结符。于是，无论优先级规则允不允许，什么表达式都能作为子表达式嵌进去。
 
-We fix that by <span name="massage">stratifying</span> the grammar. We define a
-separate rule for each precedence level.
+解决办法是给文法<span name="massage">分层</span>，每一级优先级单独定义一条规则。
 
 ```ebnf
 expression     → ...
@@ -235,33 +172,19 @@ primary        → ...
 
 <aside name="massage">
 
-Instead of baking precedence right into the grammar rules, some parser
-generators let you keep the same ambiguous-but-simple grammar and then add in a
-little explicit operator precedence metadata on the side in order to
-disambiguate.
+有些语法分析器生成器允许你保留原先那套简单却有歧义的文法，再在旁边附上一点明确说明运算符优先级的元数据，用来消除歧义。这样就不用把优先级直接写进文法规则里。
 
 </aside>
 
-Each rule here only matches expressions at its precedence level or higher. For
-example, `unary` matches a unary expression like `!negated` or a primary
-expression like `1234`. And `term` can match `1 + 2` but also `3 * 4 / 5`. The
-final `primary` rule covers the highest-precedence forms -- literals and
-parenthesized expressions.
+每条规则只匹配本级或更高优先级的表达式。比如，`unary` 既能匹配 `!negated` 这样的一元表达式，也能匹配 `1234` 这样的基本表达式。又如，`term` 可以匹配 `1 + 2`，也可以匹配 `3 * 4 / 5`。最后的 `primary` 规则对应优先级最高的几种形式，也就是字面量和用圆括号括起来的表达式。
 
-We just need to fill in the productions for each of those rules. We'll do the
-easy ones first. The top `expression` rule matches any expression at any
-precedence level. Since <span name="equality">`equality`</span> has the lowest
-precedence, if we match that, then it covers everything.
+接下来只需为这些规则填上各自的产生式。先挑简单的来。最上面的 `expression` 规则要匹配任何优先级的任何表达式。由于 <span name="equality">`equality`</span> 的优先级最低，能匹配它，也就覆盖了所有情况。
 
 <aside name="equality">
 
-We could eliminate `expression` and simply use `equality` in the other rules
-that contain expressions, but using `expression` makes those other rules read a
-little better.
+其实可以去掉 `expression`，在其他含有表达式的规则里直接写 `equality`。不过，写成 `expression`，那些规则读起来更顺一些。
 
-Also, in later chapters when we expand the grammar to include assignment and
-logical operators, we'll only need to change the production for `expression`
-instead of touching every rule that contains an expression.
+再说，等到后面几章扩充文法，加入赋值和逻辑运算符时，只改 `expression` 的产生式就够了，不用把所有包含表达式的规则都改一遍。
 
 </aside>
 
@@ -269,89 +192,64 @@ instead of touching every rule that contains an expression.
 expression     → equality
 ```
 
-Over at the other end of the precedence table, a primary expression contains
-all the literals and grouping expressions.
+再看优先级表的另一头。基本表达式包括各种字面量和分组表达式。
 
 ```ebnf
 primary        → NUMBER | STRING | "true" | "false" | "nil"
                | "(" expression ")" ;
 ```
 
-A unary expression starts with a unary operator followed by the operand. Since
-unary operators can nest -- `!!true` is a valid if weird expression -- the
-operand can itself be a unary operator. A recursive rule handles that nicely.
+一元表达式以一元运算符开头，后面跟着操作数。一元运算符可以嵌套，比如 `!!true` 虽然古怪，却完全合法。因此，操作数本身也可以是一元表达式。一条递归规则就能很好地描述这种情况。
 
 ```ebnf
 unary          → ( "!" | "-" ) unary ;
 ```
 
-But this rule has a problem. It never terminates.
+不过，这条规则有个毛病。它永远停不下来。
 
-Remember, each rule needs to match expressions at that precedence level *or
-higher*, so we also need to let this match a primary expression.
+还记得吗？每条规则都得能匹配本级*或更高*优先级的表达式。所以，还得让它能匹配基本表达式。
 
 ```ebnf
 unary          → ( "!" | "-" ) unary
                | primary ;
 ```
 
-That works.
+这就对了。
 
-The remaining rules are all binary operators. We'll start with the rule for
-multiplication and division. Here's a first try:
+剩下的规则处理的都是二元运算符。先从乘除法开始，试着这么写。
 
 ```ebnf
 factor         → factor ( "/" | "*" ) unary
                | unary ;
 ```
 
-The rule recurses to match the left operand. That enables the rule to match a
-series of multiplication and division expressions like `1 * 2 / 3`. Putting the
-recursive production on the left side and `unary` on the right makes the rule
-<span name="mult">left-associative</span> and unambiguous.
+这条规则递归地匹配左操作数。这样，它就能匹配 `1 * 2 / 3` 这样一连串的乘除运算。把递归的部分放在左边，把 `unary` 放在右边，规则就体现了<span name="mult">左结合</span>，也消除了歧义。
 
 <aside name="mult">
 
-In principle, it doesn't matter whether you treat multiplication as left- or
-right-associative -- you get the same result either way. Alas, in the real world
-with limited precision, roundoff and overflow mean that associativity can affect
-the result of a sequence of multiplications. Consider:
+从数学上说，乘法满足结合律，从左往右乘或从右往左乘，结果都一样。可惜，现实世界里的计算精度有限，舍入和溢出都可能使一连串乘法的结果随结合方式而改变。看看这个例子。
 
 ```lox
 print 0.1 * (0.2 * 0.3);
 print (0.1 * 0.2) * 0.3;
 ```
 
-In languages like Lox that use [IEEE 754][754] double-precision floating-point
-numbers, the first evaluates to `0.006`, while the second yields
-`0.006000000000000001`. Sometimes that tiny difference matters.
-[This][float] is a good place to learn more.
+在 Lox 这样采用 [IEEE 754][754] 双精度浮点数的语言里，第一个表达式算出的是 `0.006`，第二个得到的却是 `0.006000000000000001`。有时候，这么一点点差别也很要紧。想深入了解的话，可以从[这篇文章][float]读起。
 
 [754]: https://en.wikipedia.org/wiki/Double-precision_floating-point_format
 [float]: https://docs.oracle.com/cd/E19957-01/806-3568/ncg_goldberg.html
 
 </aside>
 
-All of this is correct, but the fact that the first symbol in the body of the
-rule is the same as the head of the rule means this production is
-**left-recursive**. Some parsing techniques, including the one we're going to
-use, have trouble with left recursion. (Recursion elsewhere, like we have in
-`unary` and the indirect recursion for grouping in `primary` are not a problem.)
+到这里都没错。不过，第一条产生式体部的头一个符号跟头部相同，这意味着它是**左递归**的。有些语法分析技术碰到左递归会遇到麻烦，我们要用的这种也不例外。（其他位置的递归倒没问题，比如 `unary` 里的递归，以及 `primary` 中分组引起的间接递归。）
 
-There are many grammars you can define that match the same language. The choice
-for how to model a particular language is partially a matter of taste and
-partially a pragmatic one. This rule is correct, but not optimal for how we
-intend to parse it. Instead of a left recursive rule, we'll use a different one.
+同一门语言可以用许多套文法来描述。究竟怎么写，一半看个人喜好，一半看实际需要。刚才那条规则虽然正确，可对我们打算用的分析方法来说并非最合适。来换一条没有左递归的规则。
 
 ```ebnf
 factor         → unary ( ( "/" | "*" ) unary )* ;
 ```
 
-We define a factor expression as a flat *sequence* of multiplications
-and divisions. This matches the same syntax as the previous rule, but better
-mirrors the code we'll write to parse Lox. We use the same structure for all of
-the other binary operator precedence levels, giving us this complete expression
-grammar:
+现在，因子这一级的表达式被定义成了平铺开来的一串乘除运算。新规则匹配的语法跟原来一样，结构上却更接近我们要写的 Lox 语法分析代码。其他各级二元运算符也都套用同样的写法，就得到了下面这套完整的表达式文法。
 
 ```ebnf
 expression     → equality ;
@@ -365,17 +263,11 @@ primary        → NUMBER | STRING | "true" | "false" | "nil"
                | "(" expression ")" ;
 ```
 
-This grammar is more complex than the one we had before, but in return we have
-eliminated the previous one's ambiguity. It's just what we need to make a
-parser.
+这套文法比原先复杂些，换来的好处是消除了原来的歧义。拿它来写语法分析器正合适。
 
-## Recursive Descent Parsing
+## 递归下降语法分析 <!-- #recursive-descent-parsing -->
 
-There is a whole pack of parsing techniques whose names are mostly combinations
-of "L" and "R" -- [LL(k)][], [LR(1)][lr], [LALR][] -- along with more exotic
-beasts like [parser combinators][], [Earley parsers][], [the shunting yard
-algorithm][yard], and [packrat parsing][]. For our first interpreter, one
-technique is more than sufficient: **recursive descent**.
+语法分析技术五花八门，名字大多是 L 和 R 的排列组合，比如 [LL(k)][ll(k)]、[LR(1)][lr]、[LALR][lalr]。另外还有些稀奇的品种，比如[语法分析器组合子][parser combinators]、[Earley 语法分析器][earley parsers]、[调度场算法][yard]和 [Packrat 语法分析][packrat parsing]。写我们的第一个解释器，有一招就绰绰有余了，那就是**递归下降**（recursive descent）。
 
 [ll(k)]: https://en.wikipedia.org/wiki/LL_parser
 [lr]: https://en.wikipedia.org/wiki/LR_parser
@@ -385,558 +277,344 @@ technique is more than sufficient: **recursive descent**.
 [yard]: https://en.wikipedia.org/wiki/Shunting-yard_algorithm
 [packrat parsing]: https://en.wikipedia.org/wiki/Parsing_expression_grammar
 
-Recursive descent is the simplest way to build a parser, and doesn't require
-using complex parser generator tools like Yacc, Bison or ANTLR. All you need is
-straightforward handwritten code. Don't be fooled by its simplicity, though.
-Recursive descent parsers are fast, robust, and can support sophisticated
-error handling. In fact, GCC, V8 (the JavaScript VM in Chrome), Roslyn (the C#
-compiler written in C#) and many other heavyweight production language
-implementations use recursive descent. It rocks.
+递归下降是构建语法分析器最简单的办法。用不着 Yacc、Bison 或 ANTLR 这样复杂的语法分析器生成工具，手写一些直截了当的代码就够了。可别小看这份简单。递归下降语法分析器速度快、健壮，还能支持精细的错误处理。事实上，GCC、V8（Chrome 的 JavaScript 虚拟机）、Roslyn（用 C# 编写的 C# 编译器）等许多在生产环境中广泛使用的语言实现，用的都是递归下降。这一招真好使。
 
-Recursive descent is considered a **top-down parser** because it starts from the
-top or outermost grammar rule (here `expression`) and works its way <span
-name="descent">down</span> into the nested subexpressions before finally
-reaching the leaves of the syntax tree. This is in contrast with bottom-up
-parsers like LR that start with primary expressions and compose them into larger
-and larger chunks of syntax.
+递归下降语法分析器属于**自顶向下的语法分析器**。它从最顶层，也就是最外层的文法规则（这里是 `expression`）出发，一路<span name="descent">向下</span>深入嵌套的子表达式，最终抵达语法树的叶节点。LR 等自底向上的语法分析器恰好反过来，从基本表达式出发，把它们组合成越来越大的语法结构。
 
 <aside name="descent">
 
-It's called "recursive *descent*" because it walks *down* the grammar.
-Confusingly, we also use direction metaphorically when talking about "high" and
-"low" precedence, but the orientation is reversed. In a top-down parser, you
-reach the lowest-precedence expressions first because they may in turn contain
-subexpressions of higher precedence.
+之所以叫递归*下降*，是因为分析过程沿着文法一路*往下*走。容易让人犯晕的是，说起优先级的“高”和“低”，我们也用方向打比方，可方向恰恰反了。自顶向下分析时，最先遇到的表达式优先级最低，因为它里面还可能包含优先级更高的子表达式。
 
-<img src="image/parsing-expressions/direction.png" alt="Top-down grammar rules in order of increasing precedence." />
+<img src="image/parsing-expressions/direction.png" alt="判等、比较、加减、乘除和一元运算五层文法规则从上往下排列，优先级逐层升高。" />
 
-CS people really need to get together and straighten out their metaphors. Don't
-even get me started on which direction a stack grows or why trees have their
-roots on top.
+<div class="figure-caption">从上到下依次是判等、比较、加减、乘除和一元运算。文法规则越靠下，运算符的优先级越高。</div>
+
+搞计算机的人真该坐下来统一一下打比方的口径。至于栈到底往哪边长、树根为什么朝上，快别让我开这个话头了。
 
 </aside>
 
-A recursive descent parser is a literal translation of the grammar's rules
-straight into imperative code. Each rule becomes a function. The body of the
-rule translates to code roughly like:
+递归下降语法分析器，差不多就是把文法规则逐字翻译成命令式代码。每条规则变成一个函数。规则体里的各种记法，大致可以按下表翻译。
 
 <table>
 <thead>
 <tr>
-  <td>Grammar notation</td>
-  <td>Code representation</td>
+  <td>文法记法</td>
+  <td>对应的代码</td>
 </tr>
 </thead>
 <tbody>
-  <tr><td>Terminal</td><td>Code to match and consume a token</td></tr>
-  <tr><td>Nonterminal</td><td>Call to that rule&rsquo;s function</td></tr>
-  <tr><td><code>|</code></td><td><code>if</code> or <code>switch</code> statement</td></tr>
-  <tr><td><code>*</code> or <code>+</code></td><td><code>while</code> or <code>for</code> loop</td></tr>
-  <tr><td><code>?</code></td><td><code>if</code> statement</td></tr>
+  <tr><td>终结符</td><td>匹配并读掉一个词法单元</td></tr>
+  <tr><td>非终结符</td><td>调用对应规则的函数</td></tr>
+  <tr><td><code>|</code></td><td><code>if</code> 或 <code>switch</code> 语句</td></tr>
+  <tr><td><code>*</code> 或 <code>+</code></td><td><code>while</code> 或 <code>for</code> 循环</td></tr>
+  <tr><td><code>?</code></td><td><code>if</code> 语句</td></tr>
 </tbody>
 </table>
 
-The descent is described as "recursive" because when a grammar rule refers to
-itself -- directly or indirectly -- that translates to a recursive function
-call.
+“下降”之所以又是“递归”的，是因为文法中一条规则对自身的直接或间接引用，翻译成代码就是递归的函数调用。
 
-### The parser class
+### Parser 类 <!-- #the-parser-class -->
 
-Each grammar rule becomes a method inside this new class:
+每条文法规则都会变成这个新类里的一个方法。
 
 ^code parser
 
-Like the scanner, the parser consumes a flat input sequence, only now we're
-reading tokens instead of characters. We store the list of tokens and use
-`current` to point to the next token eagerly waiting to be parsed.
+跟扫描器一样，语法分析器的输入也是一串平铺开来的元素。只不过这次读的是词法单元，扫描器读的是字符。我们把词法单元列表存下来，用 `current` 指向下一个正眼巴巴等着分析的词法单元。
 
-We're going to run straight through the expression grammar now and translate
-each rule to Java code. The first rule, `expression`, simply expands to the
-`equality` rule, so that's straightforward.
+现在就顺着表达式文法往下走，把每条规则都翻译成 Java 代码。第一条规则 `expression` 只会展开成 `equality` 规则，很好办。
 
 ^code expression
 
-Each method for parsing a grammar rule produces a syntax tree for that rule and
-returns it to the caller. When the body of the rule contains a nonterminal -- a
-reference to another rule -- we <span name="left">call</span> that other rule's
-method.
+每个负责分析某条文法规则的方法都会为它生成一棵语法树，再把树返回给调用者。如果规则体里有一个非终结符，也就是对另一条规则的引用，我们就<span name="left">调用</span>那条规则对应的方法。
 
 <aside name="left">
 
-This is why left recursion is problematic for recursive descent. The function
-for a left-recursive rule immediately calls itself, which calls itself again,
-and so on, until the parser hits a stack overflow and dies.
+这就是左递归给递归下降带来麻烦的原因。左递归规则对应的函数一上来就调用自己，新的调用又立刻调用自己，如此下去，直到语法分析器栈溢出，呜呼哀哉。
 
 </aside>
 
-The rule for equality is a little more complex.
+判等规则稍微复杂一点。
 
 ```ebnf
 equality       → comparison ( ( "!=" | "==" ) comparison )* ;
 ```
 
-In Java, that becomes:
+翻译成 Java 就是这样。
 
 ^code equality
 
-Let's step through it. The first `comparison` nonterminal in the body translates
-to the first call to `comparison()` in the method. We take that result and store
-it in a local variable.
+一步步来看。规则体里的第一个非终结符 `comparison` 对应方法中第一次调用 `comparison()`。我们把调用的结果存进一个局部变量。
 
-Then, the `( ... )*` loop in the rule maps to a `while` loop. We need to know
-when to exit that loop. We can see that inside the rule, we must first find
-either a `!=` or `==` token. So, if we *don't* see one of those, we must be done
-with the sequence of equality operators. We express that check using a handy
-`match()` method.
+接下来，规则里的 `( ... )*` 对应一个 `while` 循环。什么时候退出循环呢？看规则就知道，要进入重复的那一段，首先得遇到 `!=` 或 `==` 词法单元。所以，只要这两个*都没*遇到，这串判等运算就该结束了。我们写一个方便的 `match()` 方法来做这项检查。
 
 ^code match
 
-This checks to see if the current token has any of the given types. If so, it
-consumes the token and returns `true`. Otherwise, it returns `false` and leaves
-the current token alone. The `match()` method is defined in terms of two more
-fundamental operations.
+它检查当前词法单元的类型是否属于给定的几种类型之一。如果是，就读掉这个词法单元，返回 `true`。否则返回 `false`，当前词法单元原封不动。`match()` 又是用两个更基本的操作实现的。
 
-The `check()` method returns `true` if the current token is of the given type.
-Unlike `match()`, it never consumes the token, it only looks at it.
+如果当前词法单元正是给定的类型，`check()` 方法就返回 `true`。它和 `match()` 有一点不同，只看，不会把词法单元读掉。
 
 ^code check
 
-The `advance()` method consumes the current token and returns it, similar to how
-our scanner's corresponding method crawled through characters.
+`advance()` 方法读掉当前词法单元并返回它，跟扫描器里那个逐个读入字符的同名方法类似。
 
 ^code advance
 
-These methods bottom out on the last handful of primitive operations.
+再往下追，这些方法最终用到了下面几个最基本的操作。
 
 ^code utils
 
-`isAtEnd()` checks if we've run out of tokens to parse. `peek()` returns the
-current token we have yet to consume, and `previous()` returns the most recently
-consumed token. The latter makes it easier to use `match()` and then access the
-just-matched token.
+`isAtEnd()` 检查是不是已经没有词法单元可供分析了。`peek()` 返回当前还没读掉的词法单元，`previous()` 返回最近一次读掉的词法单元。有了最后这个方法，调用 `match()` 之后，想取出刚匹配上的词法单元就方便了。
 
-That's most of the parsing infrastructure we need. Where were we? Right, so if
-we are inside the `while` loop in `equality()`, then we know we have found a
-`!=` or `==` operator and must be parsing an equality expression.
+语法分析要用的基础设施，这就差不多齐了。刚才讲到哪儿了？对了，一旦进入 `equality()` 里的 `while` 循环，就说明我们已经找到了 `!=` 或 `==` 运算符，眼下分析的一定是个判等表达式。
 
-We grab the matched operator token so we can track which kind of equality
-expression we have. Then we call `comparison()` again to parse the right-hand
-operand. We combine the operator and its two operands into a new `Expr.Binary`
-syntax tree node, and then loop around. For each iteration, we store the
-resulting expression back in the same `expr` local variable. As we zip through a
-sequence of equality expressions, that creates a left-associative nested tree of
-binary operator nodes.
+我们取出刚匹配上的运算符词法单元，记下这是哪一种判等运算。然后再次调用 `comparison()`，分析右操作数。把运算符和左右两个操作数组装成一个新的 `Expr.Binary` 语法树节点，就可以开始下一轮循环了。每一轮，得到的表达式都存回同一个局部变量 `expr`。这样一路扫过一串判等表达式，便会建起一棵由二元运算符节点按左结合方式嵌套而成的树。
 
 <span name="sequence"></span>
 
-<img src="image/parsing-expressions/sequence.png" alt="The syntax tree created by parsing 'a == b == c == d == e'" />
+<img src="image/parsing-expressions/sequence.png" alt="从左到右读入 a == b == c == d == e，每次都把之前生成的整棵树放到新节点的左边。" />
 
 <aside name="sequence">
 
-Parsing `a == b == c == d == e`. For each iteration, we create a new binary
-expression using the previous one as the left operand.
+分析 `a == b == c == d == e` 时，每轮循环都会创建一个新的二元表达式，拿上一轮的结果当左操作数。
 
 </aside>
 
-The parser falls out of the loop once it hits a token that's not an equality
-operator. Finally, it returns the expression. Note that if the parser never
-encounters an equality operator, then it never enters the loop. In that case,
-the `equality()` method effectively calls and returns `comparison()`. In that
-way, this method matches an equality operator *or anything of higher
-precedence*.
+一旦遇到不属于判等运算符的词法单元，语法分析器就会退出循环，返回表达式。注意，如果根本没遇到判等运算符，循环一次也不会执行。这时 `equality()` 实际上只是调用 `comparison()`，然后直接返回它的结果。这样一来，这个方法既能匹配判等运算，*又能匹配任何优先级更高的表达式*。
 
-Moving on to the next rule...
+再往下看一条规则……
 
 ```ebnf
 comparison     → term ( ( ">" | ">=" | "<" | "<=" ) term )* ;
 ```
 
-Translated to Java:
+翻译成 Java 如下。
 
 ^code comparison
 
-The grammar rule is virtually <span name="handle">identical</span> to `equality`
-and so is the corresponding code. The only differences are the token types for
-the operators we match, and the method we call for the operands -- now
-`term()` instead of `comparison()`. The remaining two binary operator rules
-follow the same pattern.
+这条文法规则和 `equality` 几乎<span name="handle">一模一样</span>，相应的代码也是如此。区别只有两处。一是要匹配的运算符词法单元类型不同，二是分析操作数时，要把原先调用的 `comparison()` 换成 `term()`。剩余两条二元运算符规则也照此办理。
 
-In order of precedence, first addition and subtraction:
+按优先级往上走，先是加减法。
 
 <aside name="handle">
 
-If you wanted to do some clever Java 8, you could create a helper method for
-parsing a left-associative series of binary operators given a list of token
-types, and an operand method handle to simplify this redundant code.
+想玩点 Java 8 的花样，可以写个辅助方法，专门分析一串左结合的二元运算。把运算符的词法单元类型列表，以及负责分析操作数的方法引用传给它，就能省掉不少重复代码。
 
 </aside>
 
 ^code term
 
-And finally, multiplication and division:
+最后是乘除法。
 
 ^code factor
 
-That's all of the binary operators, parsed with the correct precedence and
-associativity. We're crawling up the precedence hierarchy and now we've reached
-the unary operators.
+这样，所有二元运算符都能按照正确的优先级和结合性来分析了。沿着优先级的阶梯往上爬，现在轮到一元运算符。
 
 ```ebnf
 unary          → ( "!" | "-" ) unary
                | primary ;
 ```
 
-The code for this is a little different.
+这次的代码稍有不同。
 
 ^code unary
 
-Again, we look at the <span name="current">current</span> token to see how to
-parse. If it's a `!` or `-`, we must have a unary expression. In that case, we
-grab the token and then recursively call `unary()` again to parse the operand.
-Wrap that all up in a unary expression syntax tree and we're done.
+跟前面一样，先看看<span name="current">当前</span>词法单元，决定怎样分析。如果是 `!` 或 `-`，那就一定是个一元表达式。这时，先取出运算符词法单元，再递归调用 `unary()` 分析操作数。把两者包进一个一元表达式节点，就算完成了。
 
 <aside name="current">
 
-The fact that the parser looks ahead at upcoming tokens to decide how to parse
-puts recursive descent into the category of **predictive parsers**.
+语法分析器会向前看一眼即将读入的词法单元，再决定该怎么分析。因此，这里采用的递归下降分析法属于**预测分析**。
 
 </aside>
 
-Otherwise, we must have reached the highest level of precedence, primary
-expressions.
+否则，就一定是到了优先级最高的一层，也就是基本表达式。
 
 ```ebnf
 primary        → NUMBER | STRING | "true" | "false" | "nil"
                | "(" expression ")" ;
 ```
 
-Most of the cases for the rule are single terminals, so parsing is
-straightforward.
+这条规则的大多数候选项都只含一个终结符，分析起来很简单。
 
 ^code primary
 
-The interesting branch is the one for handling parentheses. After we match an
-opening `(` and parse the expression inside it, we *must* find a `)` token. If
-we don't, that's an error.
+有意思的是处理圆括号的那个分支。匹配到左括号 `(`，再分析完里面的表达式之后，我们就*必须*看到一个 `)` 词法单元。要是没看到，那就出错了。
 
-## Syntax Errors
+## 语法错误 <!-- #syntax-errors -->
 
-A parser really has two jobs:
+语法分析器其实有两项工作。
 
-1.  Given a valid sequence of tokens, produce a corresponding syntax tree.
+1.  给定一串合法的词法单元，生成对应的语法树。
 
-2.  Given an *invalid* sequence of tokens, detect any errors and tell the
-    user about their mistakes.
+2.  给定一串*不合法*的词法单元，发现其中的错误，告诉用户错在何处。
 
-Don't underestimate how important the second job is! In modern IDEs and editors,
-the parser is constantly reparsing code -- often while the user is still editing
-it -- in order to syntax highlight and support things like auto-complete. That
-means it will encounter code in incomplete, half-wrong states *all the time.*
+千万别低估第二项工作的重要性！在现代 IDE 和编辑器里，为了提供语法高亮、自动补全等功能，语法分析器得不停地重新分析代码。这时候，用户往往还没写完。也就是说，语法分析器*无时无刻*不在跟只写了一半、错了一半的代码打交道。
 
-When the user doesn't realize the syntax is wrong, it is up to the parser to
-help guide them back onto the right path. The way it reports errors is a large
-part of your language's user interface. Good syntax error handling is hard. By
-definition, the code isn't in a well-defined state, so there's no infallible way
-to know what the user *meant* to write. The parser can't read your <span
-name="telepathy">mind</span>.
+用户没有意识到自己写错语法时，语法分析器就有责任引导他们回到正轨。它怎样报错，很大程度上决定了这门语言的用户界面好不好用。妥善处理语法错误很难。既然出了语法错误，代码的结构就已经不符合定义了，没有万无一失的办法能推断出用户*原本想写*什么。语法分析器可不会读<span name="telepathy">心术</span>。
 
 <aside name="telepathy">
 
-Not yet at least. With the way things are going in machine learning these days,
-who knows what the future will bring?
+至少现在还不会。照如今机器学习的发展势头，谁知道将来会怎样呢？
 
 </aside>
 
-There are a couple of hard requirements for when the parser runs into a syntax
-error. A parser must:
+碰到语法错误，语法分析器必须满足两条硬性要求。
 
-*   **Detect and report the error.** If it doesn't detect the <span
-    name="error">error</span> and passes the resulting malformed syntax tree on
-    to the interpreter, all manner of horrors may be summoned.
+*   **发现并报告错误。** 如果没能识别出<span name="error">错误</span>，把畸形的语法树传给了解释器，接下来什么可怕的事情都有可能发生。
 
     <aside name="error">
 
-    Philosophically speaking, if an error isn't detected and the interpreter
-    runs the code, is it *really* an error?
+    从哲学上讲，假如有个错误没被发现，解释器又顺利运行了代码，那它*真的*算个错误吗？
 
     </aside>
 
-*   **Avoid crashing or hanging.** Syntax errors are a fact of life, and
-    language tools have to be robust in the face of them. Segfaulting or getting
-    stuck in an infinite loop isn't allowed. While the source may not be valid
-    *code*, it's still a valid *input to the parser* because users use the
-    parser to learn what syntax is allowed.
+*   **不能崩溃，也不能卡死。** 语法错误是家常便饭，语言工具得能从容应对。段错误、死循环都不行。源文本或许算不上合法的*代码*，可它仍然是*语法分析器的合法输入*。用户恰恰要靠语法分析器来弄清楚，哪些语法是允许的。
 
-Those are the table stakes if you want to get in the parser game at all, but you
-really want to raise the ante beyond that. A decent parser should:
+做到这些，只是拿到了入场券。想写个像样的语法分析器，标准还得再提一提。
 
-*   **Be fast.** Computers are thousands of times faster than they were when
-    parser technology was first invented. The days of needing to optimize your
-    parser so that it could get through an entire source file during a coffee
-    break are over. But programmer expectations have risen as quickly, if not
-    faster. They expect their editors to reparse files in milliseconds after
-    every keystroke.
+*   **速度要快。** 如今的计算机比语法分析技术刚发明时快了几千倍。过去，为了让语法分析器在你喝杯咖啡的工夫里处理完一个源文件，程序员得挖空心思做优化。这样的日子早已过去。可程序员的期望值涨得也一样快，没准儿更快。他们希望每敲一下键，编辑器就能在几毫秒内把文件重新分析一遍。
 
-*   **Report as many distinct errors as there are.** Aborting after the first
-    error is easy to implement, but it's annoying for users if every time they
-    fix what they think is the one error in a file, a new one appears. They
-    want to see them all.
+*   **尽量报全各个独立的错误。** 一碰上错误就停，实现起来很简单。可用户以为文件里就这么一个错，每次刚改好又冒出一个，难免心烦。他们想一眼看到所有问题。
 
-*   **Minimize *cascaded* errors.** Once a single error is found, the parser no
-    longer really knows what's going on. It tries to get itself back on track
-    and keep going, but if it gets confused, it may report a slew of ghost
-    errors that don't indicate other real problems in the code. When the first
-    error is fixed, those phantoms disappear, because they reflect only the
-    parser's own confusion. Cascaded errors are annoying because they can scare
-    the user into thinking their code is in a worse state than it is.
+*   **尽量减少级联错误。** 一旦遇到错误，语法分析器就有点摸不清状况了。它会试着回到正轨，继续往下走。可要是走迷了，就可能接连报出一大串并不对应实际问题的假错误。修好第一个错误，这些幻影就都不见了，因为糊涂的只是语法分析器自己。级联错误很讨厌，能把用户吓一跳，以为自己的代码比实际糟糕得多。
 
-The last two points are in tension. We want to report as many separate errors as
-we can, but we don't want to report ones that are merely side effects of an
-earlier one.
+最后两点彼此牵制。我们希望尽可能多地报告相互独立的错误，又不希望把先前某个错误引起的连锁反应也报出来。
 
-The way a parser responds to an error and keeps going to look for later errors
-is called **error recovery**. This was a hot research topic in the '60s. Back
-then, you'd hand a stack of punch cards to the secretary and come back the next
-day to see if the compiler succeeded. With an iteration loop that slow, you
-*really* wanted to find every single error in your code in one pass.
+语法分析器在出错后设法继续分析、寻找后续错误的过程叫作**错误恢复**。20 世纪 60 年代，这可是个热门研究课题。那会儿，你把一摞穿孔卡片交给秘书，第二天再回来看看编译成功了没有。试一次得等这么久，你自然*巴不得*一次就把代码里所有的错误都找出来。
 
-Today, when parsers complete before you've even finished typing, it's less of an
-issue. Simple, fast error recovery is fine.
+如今，代码还没敲完，语法分析器就已经干完活了，这个问题也就没那么突出。恢复得简单、快速，就够用了。
 
-### Panic mode error recovery
+### 恐慌模式下的错误恢复 <!-- #panic-mode-error-recovery -->
 
 <aside name="panic">
 
-You know you want to push it.
+别装了，我知道你想按一下。
 
-<img src="image/parsing-expressions/panic.png" alt="A big shiny 'PANIC' button." />
+<img src="image/parsing-expressions/panic.png" alt="一个锃亮的大按钮，上面写着“恐慌”（PANIC）。" />
 
 </aside>
 
-Of all the recovery techniques devised in yesteryear, the one that best stood
-the test of time is called -- somewhat alarmingly -- <span name="panic">**panic
-mode**</span>. As soon as the parser detects an error, it enters panic mode. It
-knows at least one token doesn't make sense given its current state in the
-middle of some stack of grammar productions.
+当年发明的各种错误恢复技术中，最经得起时间考验的那种，名字听着有点吓人，叫作<span name="panic">**恐慌模式**</span>（panic mode）。语法分析器一发现错误，就进入恐慌模式。这时它知道，自己正沿着一系列层层嵌套的文法产生式往下分析，而眼前至少有一个词法单元，放在当前状态下怎么也说不通。
 
-Before it can get back to parsing, it needs to get its state and the sequence of
-forthcoming tokens aligned such that the next token does match the rule being
-parsed. This process is called **synchronization**.
+要重新开始分析，它得先把自己的状态和接下来要读的词法单元序列对齐，让下一个词法单元确实能匹配当前要分析的规则。这个过程叫作**同步**。
 
-To do that, we select some rule in the grammar that will mark the
-synchronization point. The parser fixes its parsing state by jumping out of any
-nested productions until it gets back to that rule. Then it synchronizes the
-token stream by discarding tokens until it reaches one that can appear at that
-point in the rule.
+具体做法是，先选定文法中的某条规则，以它为同步点。语法分析器逐层跳出嵌套的产生式，退回那条规则，把自己的分析状态调整好。然后再同步词法单元流，一路丢掉词法单元，直到碰上一个能出现在那条规则当前位置的词法单元。
 
-Any additional real syntax errors hiding in those discarded tokens aren't
-reported, but it also means that any mistaken cascaded errors that are side
-effects of the initial error aren't *falsely* reported either, which is a decent
-trade-off.
+那些被丢掉的词法单元里，也许还藏着其他真正的语法错误，我们就报不出来了。好在最初那个错误引起的级联错误也不会再被*误报*。有得有失，还算划得来。
 
-The traditional place in the grammar to synchronize is between statements. We
-don't have those yet, so we won't actually synchronize in this chapter, but
-we'll get the machinery in place for later.
+传统上，同步点选在两条语句之间。我们还没有语句，所以本章暂时不会真正执行同步，不过可以先把以后要用的机制准备好。
 
-### Entering panic mode
+### 进入恐慌模式 <!-- #entering-panic-mode -->
 
-Back before we went on this side trip around error recovery, we were writing the
-code to parse a parenthesized expression. After parsing the expression, the
-parser looks for the closing `)` by calling `consume()`. Here, finally, is that
-method:
+刚才岔出去聊错误恢复之前，我们正写到用圆括号分组的表达式。分析完括号里的表达式后，语法分析器会寻找配对的右括号 `)`，办法是调用 `consume()`。现在终于可以把这个方法写出来了。
 
 ^code consume
 
-It's similar to `match()` in that it checks to see if the next token is of the
-expected type. If so, it consumes the token and everything is groovy. If some
-other token is there, then we've hit an error. We report it by calling this:
+它跟 `match()` 有点像，也要检查下一个词法单元是不是预期的类型。如果是，读掉它，皆大欢喜。如果那儿是别的词法单元，就说明出错了。我们调用下面这个方法来报错。
 
 ^code error
 
-First, that shows the error to the user by calling:
+它先调用下面的方法，把错误显示给用户。
 
 ^code token-error
 
-This reports an error at a given token. It shows the token's location and the
-token itself. This will come in handy later since we use tokens throughout the
-interpreter to track locations in code.
+这个方法报告发生在指定词法单元处的错误，既显示词法单元的位置，也显示词法单元本身。以后它会很有用，因为整个解释器都会借助词法单元来跟踪代码位置。
 
-After we report the error, the user knows about their mistake, but what does the
-*parser* do next? Back in `error()`, we create and return a ParseError, an
-instance of this new class:
+报完错，用户知道自己哪儿写错了，可*语法分析器*接下来怎么办？回到 `error()`，我们创建并返回一个 ParseError 对象。它是下面这个新类的实例。
 
 ^code parse-error (1 before, 1 after)
 
-This is a simple sentinel class we use to unwind the parser. The `error()`
-method *returns* the error instead of *throwing* it because we want to let the
-calling method inside the parser decide whether to unwind or not. Some parse
-errors occur in places where the parser isn't likely to get into a weird state
-and we don't need to <span name="production">synchronize</span>. In those
-places, we simply report the error and keep on truckin'.
+这是个简单的标记类，用来让语法分析器逐层退出调用。`error()` 方法选择*返回*这个异常，而没有直接*抛出*它，是想把要不要逐层退出的决定权留给语法分析器中调用它的方法。有些语法错误出现在不大可能打乱分析器状态的地方，用不着<span name="production">同步</span>。碰到这种情况，报个错接着往下走就是了。
 
-For example, Lox limits the number of arguments you can pass to a function. If
-you pass too many, the parser needs to report that error, but it can and should
-simply keep on parsing the extra arguments instead of freaking out and going
-into panic mode.
+比如，Lox 对调用函数时能传多少个实参设了上限。传得太多，语法分析器得报错，不过它完全可以，也应该继续分析多出来的实参，没必要惊慌失措，进入恐慌模式。
 
 <aside name="production">
 
-Another way to handle common syntax errors is with **error productions**. You
-augment the grammar with a rule that *successfully* matches the *erroneous*
-syntax. The parser safely parses it but then reports it as an error instead of
-producing a syntax tree.
+处理常见语法错误还有一个办法，就是引入**错误产生式**。我们给文法加一条规则，让它能*成功匹配*那段*错误的语法*。这样，语法分析器就能顺利分析这段代码，然后报告错误，不为它生成语法树。
 
-For example, some languages have a unary `+` operator, like `+123`, but Lox does
-not. Instead of getting confused when the parser stumbles onto a `+` at the
-beginning of an expression, we could extend the unary rule to allow it.
+举个例子，有些语言支持一元 `+` 运算符，可以写 `+123`，Lox 却不支持。与其让语法分析器在表达式开头碰见 `+` 时不知所措，不如扩充一元表达式规则，把这种写法也纳入其中。
 
 ```ebnf
 unary → ( "!" | "-" | "+" ) unary
       | primary ;
 ```
 
-This lets the parser consume `+` without going into panic mode or leaving the
-parser in a weird state.
+这样，语法分析器就能读掉 `+`，既不必进入恐慌模式，也不会陷入古怪的状态。
 
-Error productions work well because you, the parser author, know *how* the code
-is wrong and what the user was likely trying to do. That means you can give a
-more helpful message to get the user back on track, like, "Unary '+' expressions
-are not supported." Mature parsers tend to accumulate error productions like
-barnacles since they help users fix common mistakes.
+错误产生式之所以好用，是因为你在写语法分析器时就知道这种代码*错在哪儿*，也猜得出用户多半想干什么。于是，你可以给出更有帮助的提示，比如“不支持一元 ‘+’ 表达式”，让用户知道怎么改。成熟的语法分析器用得久了，身上常常像长藤壶一样积攒起许多错误产生式，正因为它们能帮用户改正常犯的错误。
 
 </aside>
 
-In our case, though, the syntax error is nasty enough that we want to panic and
-synchronize. Discarding tokens is pretty easy, but how do we synchronize the
-parser's own state?
+不过，眼前这个语法错误就比较麻烦了，我们得进入恐慌模式，然后执行同步。丢掉词法单元很容易，可语法分析器自身的状态该怎么同步呢？
 
-### Synchronizing a recursive descent parser
+### 递归下降语法分析器如何同步 <!-- #synchronizing-a-recursive-descent-parser -->
 
-With recursive descent, the parser's state -- which rules it is in the middle of
-recognizing -- is not stored explicitly in fields. Instead, we use Java's
-own call stack to track what the parser is doing. Each rule in the middle of
-being parsed is a call frame on the stack. In order to reset that state, we need
-to clear out those call frames.
+做递归下降时，语法分析器的状态，也就是眼下正分析到哪些规则中间，并没有显式地保存在字段里。我们借用 Java 自己的调用栈来跟踪分析器的进度。每条分析到一半的规则都对应栈上的一个调用帧。要重置分析状态，就得把这些调用帧清掉。
 
-The natural way to do that in Java is exceptions. When we want to synchronize,
-we *throw* that ParseError object. Higher up in the method for the grammar rule
-we are synchronizing to, we'll catch it. Since we synchronize on statement
-boundaries, we'll catch the exception there. After the exception is caught, the
-parser is in the right state. All that's left is to synchronize the tokens.
+在 Java 里，最自然的办法就是用异常。需要同步时，我们就*抛出*那个 ParseError 对象。在调用栈更上层，找到同步点所在的文法规则对应的方法，在里面捕获这个异常。我们要在语句的边界上同步，所以就在那里捕获。一旦捕获到异常，语法分析器的状态就对了。剩下的事只有一件，同步词法单元。
 
-We want to discard tokens until we're right at the beginning of the next
-statement. That boundary is pretty easy to spot -- it's one of the main reasons
-we picked it. *After* a semicolon, we're <span name="semicolon">probably</span>
-finished with a statement. Most statements start with a keyword -- `for`, `if`,
-`return`, `var`, etc. When the *next* token is any of those, we're probably
-about to start a statement.
+我们要一路丢掉词法单元，刚好停在下一条语句的开头。这条边界比较好认，也是我们选中它的主要原因之一。刚读过一个分号*之后*，一条语句<span name="semicolon">多半</span>已经结束。大部分语句都以关键字开头，比如 `for`、`if`、`return`、`var`，等等。要是*下一个*词法单元是其中之一，我们多半就要开始一条新语句了。
 
 <aside name="semicolon">
 
-I say "probably" because we could hit a semicolon separating clauses in a `for`
-loop. Our synchronization isn't perfect, but that's OK. We've already reported
-the first error precisely, so everything after that is kind of "best effort".
+说“多半”，是因为碰上的分号也可能只是 `for` 循环中分隔各个子句的分号。我们的同步方案并不完美，没关系。第一个错误已经准确地报告出来了，往后尽力而为就好。
 
 </aside>
 
-This method encapsulates that logic:
+下面这个方法把这套逻辑封装起来。
 
 ^code synchronize
 
-It discards tokens until it thinks it has found a statement boundary. After
-catching a ParseError, we'll call this and then we are hopefully back in sync.
-When it works well, we have discarded tokens that would have likely caused
-cascaded errors anyway, and now we can parse the rest of the file starting at
-the next statement.
+它不停地丢掉词法单元，直到认为已经找到一条语句的边界。以后每次捕获 ParseError，我们就会调用它，但愿这样一来两边就重新对齐了。顺利的话，我们丢掉的正是那些很可能引发级联错误的词法单元。现在可以从下一条语句开始，继续分析文件余下的内容了。
 
-Alas, we don't get to see this method in action, since we don't have statements
-yet. We'll get to that [in a couple of chapters][statements]. For now, if an
-error occurs, we'll panic and unwind all the way to the top and stop parsing.
-Since we can parse only a single expression anyway, that's no big loss.
+可惜，我们还没有语句，暂时看不到这个方法大显身手。等[再过两章][statements]就能用上了。目前只要发生错误，我们就进入恐慌模式，一路退回最外层，停止语法分析。反正现在每次也只能分析一个表达式，损失不大。
 
 [statements]: statements-and-state.html
 
-## Wiring up the Parser
+## 接入语法分析器 <!-- #wiring-up-the-parser -->
 
-We are mostly done parsing expressions now. There is one other place where we
-need to add a little error handling. As the parser descends through the parsing
-methods for each grammar rule, it eventually hits `primary()`. If none of the
-cases in there match, it means we are sitting on a token that can't start an
-expression. We need to handle that error too.
+表达式的语法分析基本完成了。还有一处要补上一点错误处理。语法分析器沿着各条文法规则的分析方法一路下降，最终就会来到 `primary()`。如果里面的分支一个也没匹配上，说明当前这个词法单元压根儿就不能出现在表达式开头。这个错误也得处理。
 
 ^code primary-error (5 before, 1 after)
 
-With that, all that remains in the parser is to define an initial method to kick
-it off. That method is called, naturally enough, `parse()`.
+这样，语法分析器就只缺一个用来启动分析的入口方法了。名字当然叫 `parse()`。
 
 ^code parse
 
-We'll revisit this method later when we add statements to the language. For now,
-it parses a single expression and returns it. We also have some temporary code
-to exit out of panic mode. Syntax error recovery is the parser's job, so we
-don't want the ParseError exception to escape into the rest of the interpreter.
+等给语言加上语句时，我们还会回来修改这个方法。眼下，它只分析一个表达式，把结果返回。里面还有几行临时代码，负责退出恐慌模式。语法错误恢复是语法分析器的职责，不能让 ParseError 异常漏到解释器的其他部分去。
 
-When a syntax error does occur, this method returns `null`. That's OK. The
-parser promises not to crash or hang on invalid syntax, but it doesn't promise
-to return a *usable syntax tree* if an error is found. As soon as the parser
-reports an error, `hadError` gets set, and subsequent phases are skipped.
+确实发生语法错误时，这个方法返回 `null`。这样做没问题。语法分析器保证遇到不合法的语法时不会崩溃或卡死，可没保证发现错误之后还能交出一棵*可用的语法树*。一旦报告错误，`hadError` 就会置位，后续阶段也就跳过了。
 
-Finally, we can hook up our brand new parser to the main Lox class and try it
-out. We still don't have an interpreter, so for now, we'll parse to a syntax
-tree and then use the AstPrinter class from the [last chapter][ast-printer] to
-display it.
+终于可以把崭新的语法分析器接到主类 Lox 上试试了。我们还没写出解释执行的部分，所以暂且把代码分析成语法树，再用[上一章][ast-printer]写的 AstPrinter 类把它显示出来。
 
 [ast-printer]: representing-code.html#a-not-very-pretty-printer
 
-Delete the old code to print the scanned tokens and replace it with this:
+删掉原先打印扫描结果的代码，换成下面这一段。
 
 ^code print-ast (1 before, 1 after)
 
-Congratulations, you have crossed the <span name="harder">threshold</span>! That
-really is all there is to handwriting a parser. We'll extend the grammar in
-later chapters with assignment, statements, and other stuff, but none of that is
-any more complex than the binary operators we tackled here.
+恭喜你，跨过这道<span name="harder">门槛</span>了！手写一个语法分析器，要领还真就这么多。往后几章，我们会扩充文法，加上赋值、语句等内容。不过，哪一样都不会比这章对付的二元运算符更复杂。
 
 <aside name="harder">
 
-It is possible to define a more complex grammar than Lox's that's difficult to
-parse using recursive descent. Predictive parsing gets tricky when you may need
-to look ahead a large number of tokens to figure out what you're sitting on.
+当然，完全可能设计出比 Lox 更复杂、很难用递归下降来分析的文法。要是得向前看很多个词法单元才能弄清眼前是什么，预测分析就会变得很棘手。
 
-In practice, most languages are designed to avoid that. Even in cases where they
-aren't, you can usually hack around it without too much pain. If you can parse
-C++ using recursive descent -- which many C++ compilers do -- you can parse
-anything.
+实践中，大多数语言在设计时就会避免这种局面。就算没避开，通常也能想个不太费劲的办法绕过去。连 C++ 都能用递归下降来分析（而且许多 C++ 编译器确实这么做），还有什么分析不了的呢？
 
 </aside>
 
-Fire up the interpreter and type in some expressions. See how it handles
-precedence and associativity correctly? Not bad for less than 200 lines of code.
+启动解释器，敲几个表达式试试。看，优先级和结合性都处理对了吧？还不到两百行代码，挺不错了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  In C, a block is a statement form that allows you to pack a series of
-    statements where a single one is expected. The [comma operator][] is an
-    analogous syntax for expressions. A comma-separated series of expressions
-    can be given where a single expression is expected (except inside a function
-    call's argument list). At runtime, the comma operator evaluates the left
-    operand and discards the result. Then it evaluates and returns the right
-    operand.
+1.  在 C 里，块是一种语句形式。它能把多条语句装进只容得下一条语句的地方。[逗号运算符][comma operator]为表达式提供了类似的写法。在只容得下一个表达式的地方，可以写一串用逗号分隔的表达式（在函数调用的实参列表中，逗号用来分隔实参，要用逗号运算符得另加一层括号）。运行时，逗号运算符先对左操作数求值，丢弃结果，再对右操作数求值，返回后者的结果。
 
-    Add support for comma expressions. Give them the same precedence and
-    associativity as in C. Write the grammar, and then implement the necessary
-    parsing code.
+    请添加对逗号表达式的支持。优先级和结合性跟 C 保持一致。先写出文法，再实现所需的语法分析代码。
 
-2.  Likewise, add support for the C-style conditional or "ternary" operator
-    `?:`. What precedence level is allowed between the `?` and `:`? Is the whole
-    operator left-associative or right-associative?
+2.  同样，添加对 C 风格的条件运算符 `?:` 的支持，也就是“三元运算符”。`?` 和 `:` 之间允许出现哪些优先级的表达式？整个运算符是左结合还是右结合？
 
-3.  Add error productions to handle each binary operator appearing without a
-    left-hand operand. In other words, detect a binary operator appearing at the
-    beginning of an expression. Report that as an error, but also parse and
-    discard a right-hand operand with the appropriate precedence.
+3.  为每个二元运算符添加错误产生式，处理缺少左操作数的情况。换句话说，要能检测出现在表达式开头、缺少左操作数的二元运算符。报告错误之后，还要按恰当的优先级分析并丢掉一个右操作数。
 
 [comma operator]: https://en.wikipedia.org/wiki/Comma_operator
 
@@ -944,64 +622,31 @@ precedence and associativity correctly? Not bad for less than 200 lines of code.
 
 <div class="design-note">
 
-## Design Note: Logic Versus History
+## 设计笔记：遵循逻辑，还是沿袭历史？
 
-Let's say we decide to add bitwise `&` and `|` operators to Lox. Where should we
-put them in the precedence hierarchy? C -- and most languages that follow in C's
-footsteps -- place them below `==`. This is widely considered a mistake because
-it means common operations like testing a flag require parentheses.
+假设我们决定给 Lox 加上按位运算符 `&` 和 `|`。该把它们放在优先级表的哪个位置？C 和大多数追随 C 的语言都把它们放在 `==` 下面。人们普遍认为这是一处败笔，因为这样一来，连检查标志位之类的常见操作都得加括号。
 
 ```c
-if (flags & FLAG_MASK == SOME_FLAG) { ... } // Wrong.
-if ((flags & FLAG_MASK) == SOME_FLAG) { ... } // Right.
+if (flags & FLAG_MASK == SOME_FLAG) { ... } // 错了。
+if ((flags & FLAG_MASK) == SOME_FLAG) { ... } // 这样才对。
 ```
 
-Should we fix this for Lox and put bitwise operators higher up the precedence
-table than C does? There are two strategies we can take.
+我们要不要在 Lox 里纠正这个错误，把按位运算符的优先级往上提一提？这里有两种思路。
 
-You almost never want to use the result of an `==` expression as the operand to
-a bitwise operator. By making bitwise bind tighter, users don't need to
-parenthesize as often. So if we do that, and users assume the precedence is
-chosen logically to minimize parentheses, they're likely to infer it correctly.
+你几乎不会想把 `==` 表达式的结果拿来做按位运算的操作数。让按位运算符结合得更紧，用户就能少写不少括号。如果我们这样设计，用户又恰好认为运算符优先级应该按常理安排，尽量减少括号，那他们多半一猜就能猜对。
 
-This kind of internal consistency makes the language easier to learn because
-there are fewer edge cases and exceptions users have to stumble into and then
-correct. That's good, because before users can use our language, they have to
-load all of that syntax and semantics into their heads. A simpler, more rational
-language *makes sense*.
+语言内部能自圆其说，学起来就容易些。特例少了，用户也就不必一次次踩了坑才学乖。这当然很好。毕竟，要用上我们的语言，他们得先把语法和语义统统装进脑袋里。语言越简单、越讲道理，就越能让人觉得*理所当然*。
 
-But, for many users there is an even faster shortcut to getting our language's
-ideas into their wetware -- *use concepts they already know*. Many newcomers to
-our language will be coming from some other language or languages. If our
-language uses some of the same syntax or semantics as those, there is much less
-for the user to learn (and *unlearn*).
+不过，对许多用户来说，要把我们这门语言里的概念装进脑子，还有一条捷径，那就是*沿用他们已经熟悉的概念*。许多初学者都是从别的语言转过来的，有的还会好几门。如果这门语言跟他们学过的语言有一部分相同的语法或语义，用户要学的新东西（以及要*忘掉*的旧习惯）就会少很多。
 
-This is particularly helpful with syntax. You may not remember it well today,
-but way back when you learned your very first programming language, code
-probably looked alien and unapproachable. Only through painstaking effort did
-you learn to read and accept it. If you design a novel syntax for your new
-language, you force users to start that process all over again.
+这对语法尤其有用。如今你也许已经记不清了，当初学第一门编程语言时，代码看起来多半像天书，让人望而却步。你下了好大一番苦功，才学会读它、习惯它。要是你给新语言另创一套全新的语法，等于逼用户把这段路再走一遍。
 
-Taking advantage of what users already know is one of the most powerful tools
-you can use to ease adoption of your language. It's almost impossible to
-overestimate how valuable this is. But it faces you with a nasty problem: What
-happens when the thing the users all know *kind of sucks*? C's bitwise operator
-precedence is a mistake that doesn't make sense. But it's a *familiar* mistake
-that millions have already gotten used to and learned to live with.
+想让人愿意用你的语言，借助他们已有的知识是最有效的手段之一。它有多宝贵，怎么估计都不算过分。可这也给你出了道难题。要是人人都熟悉的那套东西*偏偏很糟糕*呢？C 对按位运算符优先级的安排就是个不合情理的错误。但这是个大家*熟悉*的错误，数百万人早就习惯了它，学会了跟它和平相处。
 
-Do you stay true to your language's own internal logic and ignore history? Do
-you start from a blank slate and first principles? Or do you weave your language
-into the rich tapestry of programming history and give your users a leg up by
-starting from something they already know?
+你要忠于自己这门语言的内在逻辑，把历史放到一边吗？要从一张白纸、几条基本原理出发吗？还是把自己的语言织进编程史这幅五彩斑斓的挂毯，从用户熟悉的地方起步，助他们一臂之力？
 
-There is no perfect answer here, only trade-offs. You and I are obviously biased
-towards liking novel languages, so our natural inclination is to burn the
-history books and start our own story.
+这里没有完美答案，只有取舍。你我显然都偏爱新奇的语言，本能地就想一把火烧掉史书，另写自己的故事。
 
-In practice, it's often better to make the most of what users already know.
-Getting them to come to your language requires a big leap. The smaller you can
-make that chasm, the more people will be willing to cross it. But you can't
-*always* stick to history, or your language won't have anything new and
-compelling to give people a *reason* to jump over.
+实际上，尽量利用用户已有的知识，往往是更好的选择。改用你的语言，需要他们纵身一跃。两边的鸿沟越窄，愿意跳过来的人就越多。可你也不能*事事*照搬历史，否则，你的语言就拿不出什么新鲜而诱人的东西，给人一个跳过来的*理由*。
 
 </div>

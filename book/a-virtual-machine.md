@@ -1,308 +1,196 @@
-> Magicians protect their secrets not because the secrets are large and
-> important, but because they are so small and trivial. The wonderful effects
-> created on stage are often the result of a secret so absurd that the magician
-> would be embarrassed to admit that that was how it was done.
+> 魔术师守口如瓶，并非因为秘密有多重大，恰恰因为它们太微小、太平淡无奇。舞台上令人叹为观止的奇观，背后的窍门常常荒唐得连魔术师自己都不好意思承认，原来就是这么变出来的。
 >
-> <cite>Christopher Priest, <em>The Prestige</em></cite>
+> <cite>克里斯托弗·普里斯特，<em>《致命魔术》</em></cite>
 
-We've spent a lot of time talking about how to represent a program as a sequence
-of bytecode instructions, but it feels like learning biology using only stuffed,
-dead animals. We know what instructions are in theory, but we've never seen them
-in action, so it's hard to really understand what they *do*. It would be hard to
-write a compiler that outputs bytecode when we don't have a good understanding
-of how that bytecode behaves.
+我们花了不少时间讨论怎样用一串字节码指令来表示程序，可总觉得有点儿像只靠一屋子动物标本来学生物学。理论上知道了指令是什么，却从没看过它们动起来，实在很难弄懂它们到底能*干什么*。连字节码的行为都还没摸清，要写个能生成字节码的编译器，恐怕也无从下手。
 
-So, before we go and build the front end of our new interpreter, we will begin
-with the back end -- the virtual machine that executes instructions. It breathes
-life into the bytecode. Watching the instructions prance around gives us a
-clearer picture of how a compiler might translate the user's source code into a
-series of them.
+所以，在搭建新解释器的前端之前，先从后端开始，写出负责执行指令的虚拟机。它会给字节码注入生命。等亲眼见过那些指令活蹦乱跳的模样，我们就能更清楚地想象，编译器可以怎样把用户的源代码翻译成一串指令。
 
-## An Instruction Execution Machine
+## 一台执行指令的机器 <!-- #an-instruction-execution-machine -->
 
-The virtual machine is one part of our interpreter's internal architecture. You
-hand it a chunk of code -- literally a Chunk -- and it runs it. The code and
-data structures for the VM reside in a new module.
+虚拟机是解释器内部架构的一个组成部分。交给它一块代码，确切地说，就是一个 Chunk，它就负责把代码跑起来。虚拟机的代码和数据结构都放在一个新模块里。
 
 ^code vm-h
 
-As usual, we start simple. The VM will gradually acquire a whole pile of state
-it needs to keep track of, so we define a struct now to stuff that all in.
-Currently, all we store is the chunk that it executes.
+照例，从简单的开始。虚拟机以后要跟踪的状态会越来越多，我们先定义一个结构体，好把它们都装进去。目前，里面只存它正在执行的字节码块。
 
-Like we do with most of the data structures we create, we also define functions
-to create and tear down a VM. Here's the implementation:
+跟我们创建的大多数数据结构一样，虚拟机也有配套的函数，负责初始化和清理。实现如下。
 
 ^code vm-c
 
-OK, calling those functions "implementations" is a stretch. We don't have any
-interesting state to initialize or free yet, so the functions are empty. Trust
-me, we'll get there.
+好吧，说这是“实现”，多少有点儿勉强。目前还没什么状态值得初始化或释放，所以这两个函数都是空的。相信我，早晚有它们忙的。
 
-The slightly more interesting line here is that declaration of `vm`. This module
-is eventually going to have a slew of functions and it would be a chore to pass
-around a pointer to the VM to all of them. Instead, we declare a single global
-VM object. We need only one anyway, and this keeps the code in the book a little
-lighter on the page.
+这里稍微有点儿意思的是声明 `vm` 的那一行。这个模块以后会有一大堆函数，挨个儿给它们传递指向虚拟机的指针，实在麻烦。于是，我们干脆声明一个全局的 VM 对象。反正只需要一台虚拟机，这样也能让书页上的代码清爽些。
 
 <aside name="one">
 
-The choice to have a static VM instance is a concession for the book, but not
-necessarily a sound engineering choice for a real language implementation. If
-you're building a VM that's designed to be embedded in other host applications,
-it gives the host more flexibility if you *do* explicitly take a VM pointer
-and pass it around.
+让这个虚拟机实例跟整个程序同生共死，是为了方便写这本书。真要实现一门语言，从工程角度看，这未必是明智的选择。假如你正在写一台打算嵌入其他宿主应用的虚拟机，*明确地*接收和传递虚拟机指针，反倒能给宿主更多灵活性。
 
-That way, the host app can control when and where memory for the VM is
-allocated, run multiple VMs in parallel, etc.
+这样，宿主应用就能决定何时、在何处分配虚拟机所需的内存，也可以并行运行多台虚拟机，等等。
 
-What I'm doing here is a global variable, and [everything bad you've heard about
-global variables][global] is still true when programming in the large. But when
-keeping things small for a book...
+我这里用的就是个全局变量。写大型程序时，[你听说过的那些全局变量的坏处][global]，一条都没过时。可为了把书里的程序写得短小些嘛……
 
 [global]: http://gameprogrammingpatterns.com/singleton.html
 
 </aside>
 
-Before we start pumping fun code into our VM, let's go ahead and wire it up to
-the interpreter's main entrypoint.
+在给虚拟机填进好玩的代码之前，先把它接到解释器的主入口上。
 
 ^code main-init-vm (1 before, 1 after)
 
-We spin up the VM when the interpreter first starts. Then when we're about to
-exit, we wind it down.
+解释器一启动，我们就把虚拟机也启动起来。等到即将退出时，再把它关掉。
 
 ^code main-free-vm (1 before, 1 after)
 
-One last ceremonial obligation:
+按惯例，还有最后一道手续。
 
 ^code main-include-vm (1 before, 2 after)
 
-Now when you run clox, it starts up the VM before it creates that hand-authored
-chunk from the [last chapter][]. The VM is ready and waiting, so let's teach it
-to do something.
+现在运行 clox，它会先启动虚拟机，再创建[上一章][last chapter]手写的那个字节码块。虚拟机已经准备就绪，正等着我们教它干活呢。
 
 [last chapter]: chunks-of-bytecode.html#disassembling-chunks
 
-### Executing instructions
+### 执行指令 <!-- #executing-instructions -->
 
-The VM springs into action when we command it to interpret a chunk of bytecode.
+一声令下，让虚拟机解释执行一个字节码块，它就动起来了。
 
 ^code main-interpret (1 before, 1 after)
 
-This function is the main entrypoint into the VM. It's declared like so:
+这个函数是虚拟机的主入口。声明如下。
 
 ^code interpret-h (1 before, 2 after)
 
-The VM runs the chunk and then responds with a value from this enum:
+虚拟机运行字节码块，然后返回下面这个枚举里的一个值。
 
 ^code interpret-result (2 before, 2 after)
 
-We aren't using the result yet, but when we have a compiler that reports static
-errors and a VM that detects runtime errors, the interpreter will use this to
-know how to set the exit code of the process.
+目前，我们还没用上返回结果。等编译器能报告静态错误、虚拟机能检测运行时错误了，解释器就要根据这个结果来设置进程的退出码。
 
-We're inching towards some actual implementation.
+我们正一点点接近真正干活的代码。
 
 ^code interpret
 
-First, we store the chunk being executed in the VM. Then we call `run()`, an
-internal helper function that actually runs the bytecode instructions. Between
-those two parts is an intriguing line. What is this `ip` business?
+首先，把要执行的字节码块存进虚拟机。然后调用内部辅助函数 `run()`，由它真正执行字节码指令。夹在这两步中间的那行代码倒很引人注意。这个 `ip` 是干什么的？
 
-As the VM works its way through the bytecode, it keeps track of where it is --
-the location of the instruction currently being executed. We don't use a <span
-name="local">local</span> variable inside `run()` for this because eventually
-other functions will need to access it. Instead, we store it as a field in VM.
+虚拟机顺着字节码往前走时，要随时记住自己走到了哪里，也就是当前执行到的指令位置。以后还会有其他函数需要访问它，所以我们没用 `run()` 里的<span name="local">局部</span>变量来记录，而是把它存成了 VM 的一个字段。
 
 <aside name="local">
 
-If we were trying to squeeze every ounce of speed out of our bytecode
-interpreter, we would store `ip` in a local variable. It gets modified so often
-during execution that we want the C compiler to keep it in a register.
+如果想从字节码解释器里榨出最后一点速度，我们倒会把 `ip` 存在局部变量里。执行期间它改得太频繁了，我们希望 C 编译器能把它留在寄存器里。
 
 </aside>
 
 ^code ip (2 before, 1 after)
 
-Its type is a byte pointer. We use an actual real C pointer pointing right into
-the middle of the bytecode array instead of something like an integer index
-because it's faster to dereference a pointer than look up an element in an array
-by index.
+这个字段的类型是指向字节的指针。我们直接用一个货真价实的 C 指针，指向字节码数组内部的某个位置。跟保存一个整数下标相比，直接解引用有可能省去计算元素地址的开销。
 
-The name "IP" is traditional, and -- unlike many traditional names in CS --
-actually makes sense: it's an **[instruction pointer][ip]**. Almost every
-instruction set in the <span name="ip">world</span>, real and virtual, has a
-register or variable like this.
+“IP”是个沿用已久的名字。跟计算机科学里许多沿用已久的名字不同，它倒真的很贴切，指的就是[**指令指针**][ip]（instruction pointer）。<span name="ip">世上</span>几乎每种指令集，不管真实的还是虚拟的，都有这么一个寄存器或变量。
 
 [ip]: https://en.wikipedia.org/wiki/Program_counter
 
 <aside name="ip">
 
-x86, x64, and the CLR call it "IP". 68k, PowerPC, ARM, p-code, and the JVM call
-it "PC", for **program counter**.
+x86、x64 和 CLR 管它叫“IP”。68k、PowerPC、ARM、p-code 和 JVM 则管它叫“PC”，也就是**程序计数器**（program counter）。
 
 </aside>
 
-We initialize `ip` by pointing it at the first byte of code in the chunk. We
-haven't executed that instruction yet, so `ip` points to the instruction *about
-to be executed*. This will be true during the entire time the VM is running: the
-IP always points to the next instruction, not the one currently being handled.
+初始化 `ip` 时，我们让它指向块里的第一个代码字节。此时还没有执行第一条指令，所以 `ip` 指向的是*即将执行*的指令。整个执行期间都遵循同一约定。IP 总是指向下一个要读取的字节。一条指令的操作码和操作数全都读完之后，它就指向紧随其后的指令。
 
-The real fun happens in `run`().
+真正的好戏在 `run()` 里。
 
 ^code run
 
-This is the single most <span name="important">important</span> function in all
-of clox, by far. When the interpreter executes a user's program, it will spend
-something like 90% of its time inside `run()`. It is the beating heart of the
-VM.
+这绝对是整个 clox 里最<span name="important">重要</span>的函数，其他函数都远远比不上。解释器执行用户程序时，大约有 90% 的时间会花在 `run()` 里面。它就是虚拟机跳动的心脏。
 
 <aside name="important">
 
-Or, at least, it *will* be in a few chapters when it has enough content to be
-useful. Right now, it's not exactly a wonder of software wizardry.
+至少，等再过几章，里面有了足够多的内容，它就*会是*。现在嘛，还真谈不上什么软件奇迹。
 
 </aside>
 
-Despite that dramatic intro, it's conceptually pretty simple. We have an outer
-loop that goes and goes. Each turn through that loop, we read and execute a
-single bytecode instruction.
+出场时说得这么隆重，思路其实很简单。外面有个不停运转的循环。每转一圈，就读入并执行一条字节码指令。
 
-To process an instruction, we first figure out what kind of instruction we're
-dealing with. The `READ_BYTE` macro reads the byte currently pointed at by `ip`
-and then <span name="next">advances</span> the instruction pointer. The first
-byte of any instruction is the opcode. Given a numeric opcode, we need to get to
-the right C code that implements that instruction's semantics. This process is
-called **decoding** or **dispatching** the instruction.
+处理一条指令，得先弄清楚它是哪种指令。`READ_BYTE` 宏读取 `ip` 当前指向的字节，随后把指令指针<span name="next">向前推进</span>。每条指令的第一个字节都是操作码。根据这个数字识别出指令，叫作指令**解码**（decoding）。再转到相应的 C 代码去执行它，叫作指令**分派**（dispatching）。
 
 <aside name="next">
 
-Note that `ip` advances as soon as we read the opcode, before we've actually
-started executing the instruction. So, again, `ip` points to the *next*
-byte of code to be used.
+注意，刚读完操作码，`ip` 就往前走了，这时我们甚至还没真正开始执行这条指令。所以再说一遍，`ip` 指向的是*下一个*要用到的代码字节。
 
 </aside>
 
-We do that process for every single instruction, every single time one is
-executed, so this is the most performance critical part of the entire virtual
-machine. Programming language lore is filled with <span
-name="dispatch">clever</span> techniques to do bytecode dispatch efficiently,
-going all the way back to the early days of computers.
+每执行一条指令，都要走一遍这个过程。难怪它是整个虚拟机里对性能影响最大的部分。从计算机问世之初起，编程语言圈里就流传着许多能高效分派字节码的<span name="dispatch">巧招</span>。
 
 <aside name="dispatch">
 
-If you want to learn some of these techniques, look up "direct threaded code",
-"jump table", and "computed goto".
+想了解其中几招，可以搜搜“直接线索化代码”（direct threaded code）、“跳转表”（jump table）和“计算型 goto”（computed goto）。
 
 </aside>
 
-Alas, the fastest solutions require either non-standard extensions to C, or
-handwritten assembly code. For clox, we'll keep it simple. Just like our
-disassembler, we have a single giant `switch` statement with a case for each
-opcode. The body of each case implements that opcode's behavior.
+遗憾的是，最快的那些办法要么依赖非标准的 C 扩展，要么得手写汇编。clox 还是从简。跟反汇编器一样，我们用一条巨大的 `switch` 语句，每个操作码占一个 case 分支。各分支里的代码分别实现相应操作码的行为。
 
-So far, we handle only a single instruction, `OP_RETURN`, and the only thing it
-does is exit the loop entirely. Eventually, that instruction will be used to
-return from the current Lox function, but we don't have functions yet, so we'll
-repurpose it temporarily to end the execution.
+目前，我们只处理一条指令 `OP_RETURN`。它唯一的工作，就是彻底退出这个循环。以后，这条指令会用来从当前 Lox 函数返回。可我们还没有函数，所以暂且借它来结束执行。
 
-Let's go ahead and support our one other instruction.
+干脆把仅有的另一条指令也支持起来吧。
 
 ^code op-constant (1 before, 1 after)
 
-We don't have enough machinery in place yet to do anything useful with a
-constant. For now, we'll just print it out so we interpreter hackers can see
-what's going on inside our VM. That call to `printf()` necessitates an include.
+手头的工具还不够，拿到常量也做不了什么有用的事。暂且把它打印出来，让我们这些折腾解释器的人看看虚拟机内部的动静。调用了 `printf()`，就得包含相应的头文件。
 
 ^code vm-include-stdio (1 after)
 
-We also have a new macro to define.
+还有一个新宏要定义。
 
 ^code read-constant (1 before, 2 after)
 
-`READ_CONSTANT()` reads the next byte from the bytecode, treats the resulting
-number as an index, and looks up the corresponding Value in the chunk's constant
-table. In later chapters, we'll add a few more instructions with operands that
-refer to constants, so we're setting up this helper macro now.
+`READ_CONSTANT()` 从字节码里读出下一个字节，把得到的数字当作下标，去当前块的常量表里查找对应的 Value。后面几章还会添加几条通过操作数引用常量的指令，所以我们现在就把这个辅助宏准备好。
 
-Like the previous `READ_BYTE` macro, `READ_CONSTANT` is only used inside
-`run()`. To make that scoping more explicit, the macro definitions themselves
-are confined to that function. We <span name="macro">define</span> them at the
-beginning and -- because we care -- undefine them at the end.
+跟之前的 `READ_BYTE` 宏一样，`READ_CONSTANT` 也只在 `run()` 内部使用。为把这个使用范围写得清清楚楚，宏定义本身也限制在函数之内。我们在函数开头<span name="macro">定义</span>它们，又在末尾取消定义。毕竟，咱们做事讲究。
 
 ^code undef-read-constant (1 before, 1 after)
 
 <aside name="macro">
 
-Undefining these macros explicitly might seem needlessly fastidious, but C tends
-to punish sloppy users, and the C preprocessor doubly so.
+特意把这些宏逐个取消定义，你可能觉得有点儿讲究过头了。可 C 向来不饶粗心人，C 预处理器更是如此。
 
 </aside>
 
-### Execution tracing
+### 跟踪执行过程 <!-- #execution-tracing -->
 
-If you run clox now, it executes the chunk we hand-authored in the last chapter
-and spits out `1.2` to your terminal. We can see that it's working, but that's
-only because our implementation of `OP_CONSTANT` has temporary code to log the
-value. Once that instruction is doing what it's supposed to do and plumbing that
-constant along to other operations that want to consume it, the VM will become a
-black box. That makes our lives as VM implementers harder.
+现在运行 clox，它会执行上一章手工编写的字节码块，往终端里吐出一个 `1.2`。我们之所以看得出它在工作，全靠 `OP_CONSTANT` 实现里那几行临时打印值的代码。等这条指令开始干正事，把常量交给需要它的其他操作，虚拟机就成了黑箱。这样一来，我们这些写虚拟机的人，日子可就不好过了。
 
-To help ourselves out, now is a good time to add some diagnostic logging to the
-VM like we did with chunks themselves. In fact, we'll even reuse the same code.
-We don't want this logging enabled all the time -- it's just for us VM hackers,
-not Lox users -- so first we create a flag to hide it behind.
+为了自己方便，现在正好可以给虚拟机加一点诊断日志，跟先前给字节码块做的差不多。实际上，连代码都能复用。这些日志只给开发虚拟机的我们看，Lox 用户用不着，总不能一直开着。所以，先设一个开关。
 
 ^code define-debug-trace (1 before, 2 after)
 
-When this flag is defined, the VM disassembles and prints each instruction right
-before executing it. Where our previous disassembler walked an entire chunk
-once, statically, this disassembles instructions dynamically, on the fly.
+定义了这个标志，虚拟机就会在每条指令执行之前，先反汇编它并打印出来。先前的反汇编器是静态地把整个块从头走到尾，这一次则是在运行时边执行边反汇编。
 
 ^code trace-execution (1 before, 1 after)
 
-Since `disassembleInstruction()` takes an integer byte *offset* and we store the
-current instruction reference as a direct pointer, we first do a little pointer
-math to convert `ip` back to a relative offset from the beginning of the
-bytecode. Then we disassemble the instruction that begins at that byte.
+`disassembleInstruction()` 接收的是以字节为单位的整数*偏移量*，我们记录当前指令位置用的却是直接指向它的指针。因此，先做一点指针运算，把 `ip` 换算成相对于字节码起点的偏移量，再反汇编从这个字节开始的那条指令。
 
-As ever, we need to bring in the declaration of the function before we can call
-it.
+还是老规矩，调用函数之前，得先把声明引进来。
 
 ^code vm-include-debug (1 before, 1 after)
 
-I know this code isn't super impressive so far -- it's literally a switch
-statement wrapped in a `for` loop but, believe it or not, this is one of the two
-major components of our VM. With this, we can imperatively execute instructions.
-Its simplicity is a virtue -- the less work it does, the faster it can do it.
-Contrast this with all of the complexity and overhead we had in jlox with the
-Visitor pattern for walking the AST.
+我知道，眼下这些代码看上去实在平淡无奇，无非就是在 `for` 循环里包了条 switch 语句。可不管你信不信，它已经是虚拟机两大部件之一了。有了它，我们就能一条接一条地执行指令。简单恰恰是它的优点，做的事越少，跑得就越快。回想一下，jlox 为了用访问者模式遍历 AST，引入了多少复杂性和额外开销。
 
-## A Value Stack Manipulator
+## 用栈传递值 <!-- #a-value-stack-manipulator -->
 
-In addition to imperative side effects, Lox has expressions that produce,
-modify, and consume values. Thus, our compiled bytecode needs a way to shuttle
-values around between the different instructions that need them. For example:
+Lox 既有能产生副作用的命令式语句，也有产生、修改和使用值的表达式。所以，编译出来的字节码得有个办法，把值从一条指令送到需要它的另一条指令那里。比如这样。
 
 ```lox
 print 3 - 2;
 ```
 
-We obviously need instructions for the constants 3 and 2, the `print` statement,
-and the subtraction. But how does the subtraction instruction know that 3 is
-the <span name="word">minuend</span> and 2 is the subtrahend? How does the print
-instruction know to print the result of that?
+显然，常量 3 和 2、`print` 语句，以及减法运算，都需要相应的指令。可减法指令怎么知道 3 是<span name="word">被减数</span>，2 是减数？打印指令又怎么知道该打印减法的结果？
 
 <aside name="word">
 
-Yes, I did have to look up "subtrahend" and "minuend" in a dictionary. But
-aren't they delightful words? "Minuend" sounds like a kind of Elizabethan dance
-and "subtrahend" might be some sort of underground Paleolithic monument.
+没错，我还真翻了词典，才查到“减数”（subtrahend）和“被减数”（minuend）这两个词。英文名字是不是妙极了？“minuend”听起来像伊丽莎白一世时代的某种舞蹈，“subtrahend”嘛，像是埋在地下的一座旧石器时代遗迹。
 
 </aside>
 
-To put a finer point on it, look at this thing right here:
+为了把问题看得更清楚些，瞧瞧下面这个家伙。
 
 ```lox
 fun echo(n) {
@@ -313,137 +201,81 @@ fun echo(n) {
 print echo(echo(1) + echo(2)) + echo(echo(4) + echo(5));
 ```
 
-I wrapped each subexpression in a call to `echo()` that prints and returns its
-argument. That side effect means we can see the exact order of operations.
+我给每个子表达式都套上了一层 `echo()` 调用。它先打印实参的值，再原样返回。借着这个副作用，我们就能看清各个操作的确切顺序。
 
-Don't worry about the VM for a minute. Think about just the semantics of Lox
-itself. The operands to an arithmetic operator obviously need to be evaluated
-before we can perform the operation itself. (It's pretty hard to add `a + b` if
-you don't know what `a` and `b` are.) Also, when we implemented expressions in
-jlox, we <span name="undefined">decided</span> that the left operand must be
-evaluated before the right.
+先把虚拟机放到一边，只想想 Lox 本身的语义。显然，执行算术运算之前，得先求出各个操作数的值。（连 `a` 和 `b` 是多少都不知道，`a + b` 可就难算了。）此外，在 jlox 里实现表达式时，我们已经<span name="undefined">定下</span>一条规矩，左操作数必须先于右操作数求值。
 
 <aside name="undefined">
 
-We could have left evaluation order unspecified and let each implementation
-decide. That leaves the door open for optimizing compilers to reorder arithmetic
-expressions for efficiency, even in cases where the operands have visible side
-effects. C and Scheme leave evaluation order unspecified. Java specifies
-left-to-right evaluation like we do for Lox.
+我们本来也可以不规定求值顺序，让各个实现自行决定。这样，即便操作数有看得见的副作用，优化编译器也有机会为了效率重新安排算术表达式的求值顺序。C 和 Scheme 就没有规定这类操作数的求值顺序。Java 则跟 Lox 一样，规定从左往右求值。
 
-I think nailing down stuff like this is generally better for users. When
-expressions are not evaluated in the order users intuit -- possibly in different
-orders across different implementations! -- it can be a burning hellscape of
-pain to figure out what's going on.
+我觉得，把这类事情说死，对用户通常更好。表达式的求值顺序要是跟用户直觉上的顺序不一样，甚至换个实现顺序又变了，要想弄清到底发生了什么，真能把人折磨得死去活来。
 
 </aside>
 
-Here is the syntax tree for the `print` statement:
+下面是那条 `print` 语句的语法树。
 
-<img src="image/a-virtual-machine/ast.png" alt="The AST for the example
-statement, with numbers marking the order that the nodes are evaluated." />
+<img src="image/a-virtual-machine/ast.png" alt="按从左到右的顺序给子树求值。六次 echo() 调用依次打印 1、2、3、4、5、9，最外层的 print 语句打印 12。" />
 
-Given left-to-right evaluation, and the way the expressions are nested, any
-correct Lox implementation *must* print these numbers in this order:
+既然规定从左往右求值，再结合这些表达式的嵌套方式，任何正确的 Lox 实现都*必须*按下面的顺序打印这些数字。
 
 ```text
-1  // from echo(1)
-2  // from echo(2)
-3  // from echo(1 + 2)
-4  // from echo(4)
-5  // from echo(5)
-9  // from echo(4 + 5)
-12 // from print 3 + 9
+1  // 来自 echo(1)
+2  // 来自 echo(2)
+3  // 来自 echo(1 + 2)
+4  // 来自 echo(4)
+5  // 来自 echo(5)
+9  // 来自 echo(4 + 5)
+12 // 来自 print 3 + 9
 ```
 
-Our old jlox interpreter accomplishes this by recursively traversing the AST. It
-does a postorder traversal. First it recurses down the left operand branch,
-then the right operand, then finally it evaluates the node itself.
+我们的老朋友 jlox 靠递归遍历 AST 做到这一点。它采用后序遍历。先递归走完左操作数这条分支，再走右操作数，最后才对节点本身求值。
 
-After evaluating the left operand, jlox needs to store that result somewhere
-temporarily while it's busy traversing down through the right operand tree. We
-use a local variable in Java for that. Our recursive tree-walk interpreter
-creates a unique Java call frame for each node being evaluated, so we could have
-as many of these local variables as we needed.
+求出左操作数的值后，jlox 得先找个地方把结果存起来，腾出手去遍历右操作数那棵子树。我们用 Java 的局部变量来暂存结果。递归的树遍历解释器每进入一个待求值的节点，就有一个独立的 Java 调用帧。需要多少这样的局部变量，递归就给我们准备多少。
 
-In clox, our `run()` function is not recursive -- the nested expression tree is
-flattened out into a linear series of instructions. We don't have the luxury of
-using C local variables, so how and where should we store these temporary
-values? You can probably <span name="guess">guess</span> already, but I want to
-really drill into this because it's an aspect of programming that we take for
-granted, but we rarely learn *why* computers are architected this way.
+到了 clox，`run()` 这个函数并不递归。原本层层嵌套的表达式树已经摊平成一串线性的指令。没法再舒舒服服地借用 C 的局部变量了。这些临时值该怎样存，又该存在哪儿？你大概已经<span name="guess">猜到了</span>，可我还是想好好刨刨根儿。编程时，我们对这件事习以为常，却很少有机会弄懂，计算机*为什么*会设计成这样。
 
 <aside name="guess">
 
-Hint: it's in the name of this section, and it's how Java and C manage recursive
-calls to functions.
+给个提示，答案就在这一节的标题里。Java 和 C 管理递归函数调用，用的也是它。
 
 </aside>
 
-Let's do a weird exercise. We'll walk through the execution of the above program
-a step at a time:
+来做个不太寻常的练习。我们把上面那段程序的执行过程一步一步走一遍。
 
-<img src="image/a-virtual-machine/bars.png" alt="The series of instructions with
-bars showing which numbers need to be preserved across which instructions." />
+<img src="image/a-virtual-machine/bars.png" alt="长条表示数字从产生到用完的时间段。数字 3 要一直留着，等右边的 4 加 5 算出 9，两个结果才能相加。" />
 
-On the left are the steps of code. On the right are the values we're tracking.
-Each bar represents a number. It starts when the value is first produced --
-either a constant or the result of an addition. The length of the bar tracks
-when a previously produced value needs to be kept around, and it ends when that
-value finally gets consumed by an operation.
+<div class="figure-caption">左边自上而下是执行顺序。constant 读入常量，echo() 打印并原样返回实参，add 把两个数相加，最后由 print 打印结果。</div>
 
-As you step through, you see values appear and then later get eaten. The
-longest-lived ones are the values produced from the left-hand side of an
-addition. Those stick around while we work through the right-hand operand
-expression.
+左边是代码的执行步骤，右边是我们要记住的值。每根长条代表一个数字。数字刚产生时，长条就开始了。它可能来自一个常量，也可能是一次加法的结果。长条延伸的那段时间，表示已经产生的值还得留着。直到某个操作最终用掉了它，长条才结束。
 
-In the above diagram, I gave each unique number its own visual column. Let's be
-a little more parsimonious. Once a number is consumed, we allow its column to be
-reused for another later value. In other words, we take all of those gaps
-up there and fill them in, pushing in numbers from the right:
+一步步往下看，数字一个个冒出来，过一会儿又被吃掉。活得最久的那些值来自加法的左操作数。在我们忙着对右操作数求值的时候，它们得一直留在原地。
 
-<img src="image/a-virtual-machine/bars-stacked.png" alt="Like the previous
-diagram, but with number bars pushed to the left, forming a stack." />
+上图里，每个不同的数字都独占一列。我们节俭一点儿。一个数字一旦被用掉，空出来的列就允许后来的值复用。换句话说，把右边的数字尽量往左推，填满前面留下的空位。
 
-There's some interesting stuff going on here. When we shift everything over,
-each number still manages to stay in a single column for its entire life. Also,
-there are no gaps left. In other words, whenever a number appears earlier than
-another, then it will live at least as long as that second one. The first number
-to appear is the last to be consumed. Hmm... last-in, first-out... why, that's a
-<span name="pancakes">stack</span>!
+<img src="image/a-virtual-machine/bars-stacked.png" alt="把上一幅图里代表各个数字的长条向左推紧，就形成了一个栈。" />
+
+有意思的事发生了。把长条都挪过来之后，每个数字从产生到消失，仍然能一直待在同一列里。而且，所有空当都填满了。也就是说，两个数字只要有一段时间同时存在，先出现的那一个就至少得留到后一个被用掉的时候。先来的最后走。嗯……后进先出……这不就是个<span name="pancakes">栈</span>吗！
 
 <aside name="pancakes">
 
-This is also a stack:
+英语里的 stack 既是“栈”，也是“一摞”。瞧，这也是一“栈”。
 
-<img src="image/a-virtual-machine/pancakes.png" alt="A stack... of pancakes." />
+<img src="image/a-virtual-machine/pancakes.png" alt="一摞叠起来的薄煎饼。" />
 
 </aside>
 
-In the second diagram, each time we introduce a number, we push it onto the
-stack from the right. When numbers are consumed, they are always popped off from
-rightmost to left.
+在第二幅图里，每引入一个数字，我们就从右边把它压进栈。用掉数字时，则总是从最右边开始，依次向左弹出。
 
-Since the temporary values we need to track naturally have stack-like behavior,
-our VM will use a stack to manage them. When an instruction "produces" a value,
-it pushes it onto the stack. When it needs to consume one or more values, it
-gets them by popping them off the stack.
+既然需要跟踪的临时值天然遵循栈的规律，虚拟机就用一个栈来管理它们。一条指令“产生”一个值，就是把它压入栈。需要用掉一个或多个值时，就把它们从栈顶弹出来。
 
-### The VM's Stack
+### 虚拟机的栈 <!-- #the-vms-stack -->
 
-Maybe this doesn't seem like a revelation, but I *love* stack-based VMs. When
-you first see a magic trick, it feels like something actually magical. But then
-you learn how it works -- usually some mechanical gimmick or misdirection -- and
-the sense of wonder evaporates. There are a <span name="wonder">couple</span> of
-ideas in computer science where even after I pulled them apart and learned all
-the ins and outs, some of the initial sparkle remained. Stack-based VMs are one
-of those.
+你也许不觉得这是什么了不起的发现，可我*爱极了*基于栈的虚拟机。头一回看魔术，真觉得有魔法。等弄清了其中的窍门，往往是某个小机关，或者声东击西的手法，那股惊奇劲儿就烟消云散了。计算机科学里却有<span name="wonder">那么几个</span>点子，我把它们一件件拆开，里里外外都弄明白了，最初的那点儿光彩还是没有褪去。基于栈的虚拟机就是其中一个。
 
 <aside name="wonder">
 
-Heaps -- [the data structure][heap], not [the memory management thing][heap mem]
--- are another. And Vaughan Pratt's top-down operator precedence parsing scheme,
-which we'll learn about [in due time][pratt].
+堆也是一个，我说的是[堆这种数据结构][heap]，跟[内存管理里的堆][heap mem]是两码事。还有沃恩·普拉特（Vaughan Pratt）的自顶向下算符优先分析法，[时机一到][pratt]，我们就会学到它。
 
 [heap]: https://en.wikipedia.org/wiki/Heap_(data_structure)
 [heap mem]: https://en.wikipedia.org/wiki/Memory_management#HEAP
@@ -451,273 +283,188 @@ which we'll learn about [in due time][pratt].
 
 </aside>
 
-As you'll see in this chapter, executing instructions in a stack-based VM is
-dead <span name="cheat">simple</span>. In later chapters, you'll also discover
-that compiling a source language to a stack-based instruction set is a piece of
-cake. And yet, this architecture is fast enough to be used by production
-language implementations. It almost feels like cheating at the programming
-language game.
+这一章你就会看到，在基于栈的虚拟机里执行指令，<span name="cheat">简单</span>得不能再简单了。后面几章还会发现，把源语言编译成基于栈的指令集，也轻而易举。偏偏这种架构跑得还挺快，快到足以用于生产环境中的语言实现。玩编程语言这场游戏，走这条路简直有点儿像开了挂。
 
 <aside name="cheat">
 
-To take a bit of the sheen off: stack-based interpreters aren't a silver bullet.
-They're often *adequate*, but modern implementations of the JVM, the CLR, and
-JavaScript all use sophisticated [just-in-time compilation][jit] pipelines to
-generate *much* faster native code on the fly.
+先给它泼点儿冷水。基于栈的解释器并非万能良药。它往往*够用*，可今天的 JVM、CLR 和 JavaScript 实现都用上了精巧的[即时编译][jit]流程，能在运行时生成快*得多*的本机代码。
 
 [jit]: https://en.wikipedia.org/wiki/Just-in-time_compilation
 
 </aside>
 
-Alrighty, it's codin' time! Here's the stack:
+好了，动手写代码！栈在这里。
 
 ^code vm-stack (3 before, 1 after)
 
-We implement the stack semantics ourselves on top of a raw C array. The bottom
-of the stack -- the first value pushed and the last to be popped -- is at
-element zero in the array, and later pushed values follow it. If we push the
-letters of "crepe" -- my favorite stackable breakfast item -- onto the stack, in
-order, the resulting C array looks like this:
+我们在一个普通的 C 数组上自己实现栈的语义。栈底的值，也就是最先压入、最后弹出的那个值，放在数组下标为零的位置。随后压入的值依次排在它后面。把“crepe”（法式薄饼，我最喜欢摞起来吃的早餐）这个词里的字母按顺序压栈，得到的 C 数组就是这样。
 
-<img src="image/a-virtual-machine/array.png" alt="An array containing the
-letters in 'crepe' in order starting at element 0." />
+<img src="image/a-virtual-machine/array.png" alt="从左侧栈底开始，下标 0 到 4 依次存放 crepe 的五个字母。栈向右增长。" />
 
-Since the stack grows and shrinks as values are pushed and popped, we need to
-track where the top of the stack is in the array. As with `ip`, we use a direct
-pointer instead of an integer index since it's faster to dereference the pointer
-than calculate the offset from the index each time we need it.
+随着值的压入和弹出，栈的高度不断变化，我们得记住栈顶在数组里的位置。跟 `ip` 一样，我们直接用指针。这样访问时就可以直接解引用，省得每回都拿整数下标去算偏移量。
 
-The pointer points at the array element just *past* the element containing the
-top value on the stack. That seems a little odd, but almost every implementation
-does this. It means we can indicate that the stack is empty by pointing at
-element zero in the array.
+这个指针指向栈顶元素*后面紧挨着的那个位置*。看着有点儿别扭，不过几乎所有实现都这么干。这样，只要让指针指向数组中下标为零的元素，就能表示栈是空的。
 
-<img src="image/a-virtual-machine/stack-empty.png" alt="An empty array with
-stackTop pointing at the first element." />
+<img src="image/a-virtual-machine/stack-empty.png" alt="栈为空，stackTop 指向数组的第一个元素。" />
 
-If we pointed to the top element, then for an empty stack we'd need to point at
-element -1. That's <span name="defined">undefined</span> in C. As we push values
-onto the stack...
+如果指针直接指向栈顶元素，栈空的时候，它就得指向下标为 −1 的位置了。在 C 里，构造这样的指针会导致<span name="defined">未定义行为</span>。现在，让我们往栈里压入几个值……
 
 <aside name="defined">
 
-What about when the stack is *full*, you ask, Clever Reader? The C standard is
-one step ahead of you. It *is* allowed and well-specified to have an array
-pointer that points just past the end of an array.
+聪明的读者，你是不是要问，栈*满了*怎么办？C 标准比你先想了一步。它明确*允许*指针指向数组末尾之后紧邻的那个位置，而且清楚地规定了这种指针的用法。（当然，不能对这个位置解引用。）
 
 </aside>
 
-<img src="image/a-virtual-machine/stack-c.png" alt="An array with 'c' at element
-zero." />
+<img src="image/a-virtual-machine/stack-c.png" alt="字母 c 存在下标为 0 的位置。stackTop 已经指向下一个空位，下标为 1。" />
 
-...`stackTop` always points just past the last item.
+……`stackTop` 始终指向最后一个已用元素的后一格。
 
-<img src="image/a-virtual-machine/stack-crepe.png" alt="An array with 'c', 'r',
-'e', 'p', and 'e' in the first five elements." />
+<img src="image/a-virtual-machine/stack-crepe.png" alt="下标 0 到 4 依次存着 c、r、e、p、e。stackTop 指向下标为 5 的空位。" />
 
-I remember it like this: `stackTop` points to where the next value to be pushed
-will go. The maximum number of values we can store on the stack (for now, at
-least) is:
+我是这么记的。`stackTop` 指向下一个值入栈时要放的位置。目前，栈里最多能放这么多个值。
 
 ^code stack-max (1 before, 2 after)
 
-Giving our VM a fixed stack size means it's possible for some sequence of
-instructions to push too many values and run out of stack space -- the classic
-"stack overflow". We could grow the stack dynamically as needed, but for now
-we'll keep it simple. Since VM uses Value, we need to include its declaration.
+给虚拟机的栈规定了固定大小，就意味着某段指令序列有可能压入太多的值，用光栈空间。也就是大名鼎鼎的“栈溢出”（stack overflow）。我们当然可以按需动态扩展栈，不过眼下先从简。VM 用到了 Value，得把它的声明包含进来。
 
 ^code vm-include-value (1 before, 2 after)
 
-Now that VM has some interesting state, we get to initialize it.
+现在 VM 里总算有了值得初始化的状态。
 
 ^code call-reset-stack (1 before, 1 after)
 
-That uses this helper function:
+这里用到一个辅助函数。
 
 ^code reset-stack
 
-Since the stack array is declared directly inline in the VM struct, we don't
-need to allocate it. We don't even need to clear the unused cells in the
-array -- we simply won't access them until after values have been stored in
-them. The only initialization we need is to set `stackTop` to point to the
-beginning of the array to indicate that the stack is empty.
+栈数组直接声明在 VM 结构体内部，不用另行分配内存。就连数组里没用到的槽位，也无须事先清空，反正往里面写入值之前我们不会去读。唯一需要的初始化操作，就是让 `stackTop` 指向数组开头，表示栈是空的。
 
-The stack protocol supports two operations:
+栈对外提供两种操作。
 
 ^code push-pop (1 before, 2 after)
 
-You can push a new value onto the top of the stack, and you can pop the most
-recently pushed value back off. Here's the first function:
+可以把一个新值压到栈顶，也可以把最近压入的那个值弹出来。先看第一个函数。
 
 ^code push
 
-If you're rusty on your C pointer syntax and operations, this is a good warm-up.
-The first line stores `value` in the array element at the top of the stack.
-Remember, `stackTop` points just *past* the last used element, at the next
-available one. This stores the value in that slot. Then we increment the pointer
-itself to point to the next unused slot in the array now that the previous slot
-is occupied.
+如果你对 C 的指针语法和指针运算有点儿生疏，这正好是个热身。第一行把 `value` 存到数组的栈顶位置。别忘了，`stackTop` 指在最后一个已用元素*后一格*，也就是下一个空位。先把值放进这一格。现在这格被占了，就把指针本身加一，让它指向数组里的下一个空位。
 
-Popping is the mirror image.
+弹栈的步骤正好反过来。
 
 ^code pop
 
-First, we move the stack pointer *back* to get to the most recent used slot in
-the array. Then we look up the value at that index and return it. We don't need
-to explicitly "remove" it from the array -- moving `stackTop` down is enough to
-mark that slot as no longer in use.
+先把栈指针*往回挪*一格，指到数组里最后一个已用的槽位。再读出那里的值并返回。用不着特意从数组里“删除”它。把 `stackTop` 往下挪一格，就已经表示这个位置不再使用了。
 
-### Stack tracing
+### 跟踪栈的变化 <!-- #stack-tracing -->
 
-We have a working stack, but it's hard to *see* that it's working. When we start
-implementing more complex instructions and compiling and running larger pieces
-of code, we'll end up with a lot of values crammed into that array. It would
-make our lives as VM hackers easier if we had some visibility into the stack.
+栈能工作了，可我们还很难*看出*它是怎么工作的。等指令越来越复杂，编译运行的代码越来越长，这个数组里就会塞满各种值。要是能随时瞅一眼栈的内容，咱们写虚拟机的人就轻松多了。
 
-To that end, whenever we're tracing execution, we'll also show the current
-contents of the stack before we interpret each instruction.
+为此，开启执行跟踪后，在解释执行每条指令之前，我们把栈的当前内容也显示出来。
 
 ^code trace-stack (1 before, 1 after)
 
-We loop, printing each value in the array, starting at the first (bottom of the
-stack) and ending when we reach the top. This lets us observe the effect of each
-instruction on the stack. The output is pretty verbose, but it's useful when
-we're surgically extracting a nasty bug from the bowels of the interpreter.
+从数组的第一个元素，也就是栈底开始，一路循环到栈顶，把每个值都打印出来。这样就能观察每条指令对栈有什么影响。输出是啰唆了点儿，不过要给解释器动手术，从肚子里取出个难缠的 bug 时，这些信息可就有用了。
 
-Stack in hand, let's revisit our two instructions. First up:
+栈到手了，回头看看我们已有的两条指令。先看这一条。
 
 ^code push-constant (2 before, 1 after)
 
-In the last chapter, I was hand-wavey about how the `OP_CONSTANT` instruction
-"loads" a constant. Now that we have a stack you know what it means to actually
-produce a value: it gets pushed onto the stack.
+上一章，讲到 `OP_CONSTANT` 指令怎样“加载”一个常量时，我说得含含糊糊。现在有了栈，你就知道所谓产生一个值，具体指的就是把它压到栈上。
 
 ^code print-return (1 before, 1 after)
 
-Then we make `OP_RETURN` pop the stack and print the top value before exiting.
-When we add support for real functions to clox, we'll change this code. But, for
-now, it gives us a way to get the VM executing simple instruction sequences and
-displaying the result.
+接着，改一改 `OP_RETURN`，让它在退出前把栈顶的值弹出来，打印一下。等 clox 支持真正的函数后，这段代码还得再改。不过眼下，有了它，虚拟机就能执行一些简单的指令序列并显示结果了。
 
-## An Arithmetic Calculator
+## 算术计算器 <!-- #an-arithmetic-calculator -->
 
-The heart and soul of our VM are in place now. The bytecode loop dispatches and
-executes instructions. The stack grows and shrinks as values flow through it.
-The two halves work, but it's hard to get a feel for how cleverly they interact
-with only the two rudimentary instructions we have so far. So let's teach our
-interpreter to do arithmetic.
+虚拟机的核心部件都就位了。字节码循环负责分派和执行指令，值在栈里进进出出，栈也随之伸缩。两部分都能工作，可光凭手头这两条最基本的指令，还很难体会它们配合得有多巧妙。我们来教解释器做算术吧。
 
-We'll start with the simplest arithmetic operation, unary negation.
+先从最简单的算术运算开始，一元取负。
 
 ```lox
 var a = 1.2;
 print -a; // -1.2.
 ```
 
-The prefix `-` operator takes one operand, the value to negate. It produces a
-single result. We aren't fussing with a parser yet, but we can add the
-bytecode instruction that the above syntax will compile to.
+前缀运算符 `-` 接收一个操作数，也就是要取负的值，产生一个结果。虽然还没打算跟语法分析器打交道，我们已经可以加上将来这段语法要编译成的那条字节码指令了。
 
 ^code negate-op (1 before, 1 after)
 
-We execute it like so:
+执行方法如下。
 
 ^code op-negate (1 before, 1 after)
 
-The instruction needs a value to operate on, which it gets by popping from the
-stack. It negates that, then pushes the result back on for later instructions to
-use. Doesn't get much easier than that. We can disassemble it too.
+指令需要一个值来做运算，就从栈顶弹出一个。对它取负，再把结果压回栈里，供后续指令使用。再简单不过了。我们也能反汇编它。
 
 ^code disassemble-negate (2 before, 1 after)
 
-And we can try it out in our test chunk.
+还可以把它放进测试用的字节码块里试一试。
 
 ^code main-negate (1 before, 2 after)
 
-After loading the constant, but before returning, we execute the negate
-instruction. That replaces the constant on the stack with its negation. Then the
-return instruction prints that out:
+加载常量之后，返回之前，插入一条取负指令。这样，栈上的常量就被替换成了它的相反数。随后，返回指令把结果打印出来。
 
 ```text
 -1.2
 ```
 
-Magical!
+神奇吧！
 
-### Binary operators
+### 二元运算符 <!-- #binary-operators -->
 
-OK, unary operators aren't *that* impressive. We still only ever have a single
-value on the stack. To really see some depth, we need binary operators. Lox has
-four binary <span name="ops">arithmetic</span> operators: addition, subtraction,
-multiplication, and division. We'll go ahead and implement them all at the same
-time.
+好吧，一元运算符确实没*那么*了不起。到头来，栈里最多也才放了一个值。想让栈真有点儿深度，还得靠二元运算符。Lox 有四个二元<span name="ops">算术</span>运算符，加、减、乘、除。我们索性一口气全实现了。
 
 <aside name="ops">
 
-Lox has some other binary operators -- comparison and equality -- but those
-don't produce numbers as a result, so we aren't ready for them yet.
+Lox 还有其他二元运算符，用来比较大小和判断相等。不过，那些运算的结果不是数字，眼下还没准备好处理它们。
 
 </aside>
 
 ^code binary-ops (1 before, 1 after)
 
-Back in the bytecode loop, they are executed like this:
+回到字节码循环，执行这几条指令的代码如下。
 
 ^code op-binary (1 before, 1 after)
 
-The only difference between these four instructions is which underlying C
-operator they ultimately use to combine the two operands. Surrounding that core
-arithmetic expression is some boilerplate code to pull values off the stack and
-push the result. When we later add dynamic typing, that boilerplate will grow.
-To avoid repeating that code four times, I wrapped it up in a macro.
+四条指令唯一的差别，在于最终用哪个 C 运算符来处理两个操作数。围绕中间那个算术表达式，还有一些从栈里取值、把结果压栈的固定步骤。等以后加上动态类型，这部分代码还会变长。为了不把同样的代码写四遍，我把它包进了一个宏。
 
 ^code binary-op (1 before, 2 after)
 
-I admit this is a fairly <span name="operator">adventurous</span> use of the C
-preprocessor. I hesitated to do this, but you'll be glad in later chapters when
-we need to add the type checking for each operand and stuff. It would be a chore
-to walk you through the same code four times.
+我承认，这算是 C 预处理器的一种相当<span name="operator">大胆</span>的用法。当初我也犹豫过，不过等到后面几章，得给每个操作数加上类型检查之类的逻辑，你就会庆幸我这么做了。同样的代码带着你走四遍，那才叫折腾。
 
 <aside name="operator">
 
-Did you even know you can pass an *operator* as an argument to a macro? Now you
-do. The preprocessor doesn't care that operators aren't first class in C. As far
-as it's concerned, it's all just text tokens.
+你以前知道，连*运算符*都能当作实参传给宏吗？现在知道啦。预处理器可不管 C 里的运算符算不算一等公民。在它眼里，一切都只是些文本形式的词法单元。
 
-I know, you can just *feel* the temptation to abuse this, can't you?
+我懂。你是不是已经*感觉到*，自己快忍不住要滥用这招了？
 
 </aside>
 
-If you aren't familiar with the trick already, that outer `do while` loop
-probably looks really weird. This macro needs to expand to a series of
-statements. To be careful macro authors, we want to ensure those statements all
-end up in the same scope when the macro is expanded. Imagine if you defined:
+如果没见过这个小窍门，外面那层 `do-while` 循环大概会让你觉得特别古怪。这个宏要展开成一连串语句。谨慎的宏作者得保证，宏展开后，这几条语句合起来仍能当作一条语句使用。假设你定义了这样一个宏。
 
 ```c
 #define WAKE_UP() makeCoffee(); drinkCoffee();
 ```
 
-And then used it like:
+然后这样用。
 
 ```c
 if (morning) WAKE_UP();
 ```
 
-The intent is to execute both statements of the macro body only if `morning` is
-true. But it expands to:
+你的本意是，只有 `morning` 为真，宏里的两条语句才会执行。可它展开后是这样的。
 
 ```c
 if (morning) makeCoffee(); drinkCoffee();;
 ```
 
-Oops. The `if` attaches only to the *first* statement. You might think you could
-fix this using a block.
+哎呀。`if` 只管得住*第一条*语句。你也许会想，加个块不就解决了吗？
 
 ```c
 #define WAKE_UP() { makeCoffee(); drinkCoffee(); }
 ```
 
-That's better, but you still risk:
+这下好多了，可下面这种写法依然会出问题。
 
 ```c
 if (morning)
@@ -726,80 +473,47 @@ else
   sleepIn();
 ```
 
-Now you get a compile error on the `else` because of that trailing `;` after the
-macro's block. Using a `do while` loop in the macro looks funny, but it gives
-you a way to contain multiple statements inside a block that *also* permits a
-semicolon at the end.
+宏展开得到的块后面多了一个 `;`，编译器会在 `else` 那里报错。在宏里套一个只执行一次的 `do-while` 循环，看上去古怪，却能把多条语句装进同一个块里，末尾*还*能名正言顺地加上分号。
 
-Where were we? Right, so what the body of that macro does is straightforward. A
-binary operator takes two operands, so it pops twice. It performs the operation
-on those two values and then pushes the result.
+刚才说到哪儿了？对，宏本身做的事很简单。二元运算符要用两个操作数，所以弹栈两次。拿这两个值做运算，然后把结果压回栈里。
 
-Pay close attention to the *order* of the two pops. Note that we assign the
-first popped operand to `b`, not `a`. It looks backwards. When the operands
-themselves are calculated, the left is evaluated first, then the right. That
-means the left operand gets pushed before the right operand. So the right
-operand will be on top of the stack. Thus, the first value we pop is `b`.
+请特别留意两次弹栈的*顺序*。第一个弹出的操作数赋给了 `b`，第二个才赋给 `a`。看着像是反了。可计算操作数时，我们先求左边，再求右边。左操作数先入栈，右操作数后入栈，于是右操作数就在栈顶。所以，第一个弹出来的值才是 `b`。
 
-For example, if we compile `3 - 1`, the data flow between the instructions looks
-like so:
+比如，编译 `3 - 1` 时，各条指令之间的数据流动如下。
 
-<img src="image/a-virtual-machine/reverse.png" alt="A sequence of instructions
-with the stack for each showing how pushing and then popping values reverses
-their order." />
+<img src="image/a-virtual-machine/reverse.png" alt="先把 3 和 1 依次压栈。执行减法时，先弹出右操作数 1，再弹出左操作数 3，最后把结果 2 压栈。" />
 
-As we did with the other macros inside `run()`, we clean up after ourselves at
-the end of the function.
+跟 `run()` 里的其他宏一样，在函数末尾做个清理。
 
 ^code undef-binary-op (1 before, 1 after)
 
-Last is disassembler support.
+最后，让反汇编器支持这些指令。
 
 ^code disassemble-binary (2 before, 1 after)
 
-The arithmetic instruction formats are simple, like `OP_RETURN`. Even though the
-arithmetic *operators* take operands -- which are found on the stack -- the
-arithmetic *bytecode instructions* do not.
+算术指令的格式跟 `OP_RETURN` 一样简单。请留意这个区别。算术*运算符*需要操作数，这些数值从栈里取。算术*字节码指令*本身却不带指令操作数。
 
-Let's put some of our new instructions through their paces by evaluating a
-larger expression:
+拿一个稍大些的表达式，试试刚才加的几条指令。
 
-<img src="image/a-virtual-machine/chunk.png" alt="The expression being
-evaluated: -((1.2 + 3.4) / 5.6)" />
+<img src="image/a-virtual-machine/chunk.png" alt="要计算的表达式为 -((1.2 + 3.4) / 5.6)。" />
 
-Building on our existing example chunk, here's the additional instructions we
-need to hand-compile that AST to bytecode.
+沿用现有的示例块，再补上下面这些指令，就能手工把这棵 AST 编译成字节码。
 
 ^code main-chunk (3 before, 3 after)
 
-The addition goes first. The instruction for the left constant, 1.2, is already
-there, so we add another for 3.4. Then we add those two using `OP_ADD`, leaving
-it on the stack. That covers the left side of the division. Next we push the
-5.6, and divide the result of the addition by it. Finally, we negate the result
-of that.
+先做加法。加载左边常量 1.2 的指令已经有了，再添一条加载 3.4 的指令。然后用 `OP_ADD` 把两个数相加，和留在栈上。这就算完了除号的左半边。接着把 5.6 压栈，拿刚才的和除以它。最后，对所得的商取负。
 
-Note how the output of the `OP_ADD` implicitly flows into being an operand of
-`OP_DIVIDE` without either instruction being directly coupled to each other.
-That's the magic of the stack. It lets us freely compose instructions without
-them needing any complexity or awareness of the data flow. The stack acts like a
-shared workspace that they all read from and write to.
+注意，`OP_ADD` 的输出自然而然地成了 `OP_DIVIDE` 的一个操作数，两条指令却不必显式引用对方。这就是栈的妙处。我们可以自由组合指令，无须让每条指令都操心复杂的数据流，甚至无须让它们知道值从哪儿来、到哪儿去。栈就像一块公用的工作台，所有指令都从上面拿东西，又往上面放东西。
 
-In this tiny example chunk, the stack still only gets two values tall, but when
-we start compiling Lox source to bytecode, we'll have chunks that use much more
-of the stack. In the meantime, try playing around with this hand-authored chunk
-to calculate different nested arithmetic expressions and see how values flow
-through the instructions and stack.
+在这个小例子里，栈上最多只有两个值。等我们开始把 Lox 源码编译成字节码，就会看到有些字节码块要用到的栈空间可大多了。眼下，不妨摆弄一下这个手写的块，算几个不同的嵌套算术表达式，观察值怎样在指令和栈之间流转。
 
-You may as well get it out of your system now. This is the last chunk we'll
-build by hand. When we next revisit bytecode, we will be writing a compiler to
-generate it for us.
+想玩就趁现在过足瘾吧。这是我们最后一次手工拼装字节码块了。下次再见到字节码，我们就要写个编译器，让它代劳了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  What bytecode instruction sequences would you generate for the following
-    expressions:
+1.  对于下面这些表达式，你会分别生成怎样的字节码指令序列？
 
     ```lox
     1 * 2 + 3
@@ -808,71 +522,47 @@ generate it for us.
     1 + 2 * 3 - 4 / -5
     ```
 
-    (Remember that Lox does not have a syntax for negative number literals, so
-    the `-5` is negating the number 5.)
+    （别忘了，Lox 没有负数字面量的语法，所以 `-5` 表示对数值 5 取负。）
 
-1.  If we really wanted a minimal instruction set, we could eliminate either
-    `OP_NEGATE` or `OP_SUBTRACT`. Show the bytecode instruction sequence you
-    would generate for:
+2.  要是真的想把指令集精简到极点，可以从 `OP_NEGATE` 和 `OP_SUBTRACT` 里删掉一条。请为下面的表达式写出相应的字节码指令序列。
 
     ```lox
     4 - 3 * -2
     ```
 
-    First, without using `OP_NEGATE`. Then, without using `OP_SUBTRACT`.
+    先写一个不用 `OP_NEGATE` 的版本，再写一个不用 `OP_SUBTRACT` 的版本。
 
-    Given the above, do you think it makes sense to have both instructions? Why
-    or why not? Are there any other redundant instructions you would consider
-    including?
+    有了前面的结果，你觉得同时保留这两条指令有道理吗？为什么？还有哪些看似多余的指令，你会考虑加进来？
 
-1.  Our VM's stack has a fixed size, and we don't check if pushing a value
-    overflows it. This means the wrong series of instructions could cause our
-    interpreter to crash or go into undefined behavior. Avoid that by
-    dynamically growing the stack as needed.
+3.  虚拟机的栈大小固定，压入值时我们也没检查是否会溢出。这意味着，碰上某些指令序列，解释器可能崩溃，或者触发未定义行为。请让栈根据需要动态扩容，避免这个问题。
 
-    What are the costs and benefits of doing so?
+    这样做有哪些代价，又有哪些好处？
 
-1.  To interpret `OP_NEGATE`, we pop the operand, negate the value, and then
-    push the result. That's a simple implementation, but it increments and
-    decrements `stackTop` unnecessarily, since the stack ends up the same height
-    in the end. It might be faster to simply negate the value in place on the
-    stack and leave `stackTop` alone. Try that and see if you can measure a
-    performance difference.
+4.  解释执行 `OP_NEGATE` 时，我们弹出操作数，对它取负，再把结果压栈。实现是简单，可栈的高度到头来根本没变，`stackTop` 却白白减了一次，又加了一次。直接在栈上对那个值就地取负，让 `stackTop` 原地不动，兴许会更快。试试看，能不能量出性能差别来。
 
-    Are there other instructions where you can do a similar optimization?
+    还有哪些指令能做类似的优化？
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Register-Based Bytecode
+## 设计笔记：基于寄存器的字节码
 
-For the remainder of this book, we'll meticulously implement an interpreter
-around a stack-based bytecode instruction set. There's another family of
-bytecode architectures out there -- *register-based*. Despite the name, these
-bytecode instructions aren't quite as difficult to work with as the registers in
-an actual chip like <span name="x64">x64</span>. With real hardware registers,
-you usually have only a handful for the entire program, so you spend a lot of
-effort [trying to use them efficiently and shuttling stuff in and out of
-them][register allocation].
+本书余下的篇幅里，我们会围绕一套基于栈的字节码指令集，仔仔细细地实现一个解释器。字节码架构还有另一大家族，叫作*基于寄存器*的架构。虽然名字里有“寄存器”，跟这种字节码指令打交道，可没有摆弄 <span name="x64">x64</span> 等真实芯片上的寄存器那么难。真到了硬件上，整个程序能用的寄存器通常就那么几个，[分配寄存器][register allocation]得精打细算，还得不停地把数据搬进搬出。
 
 [register allocation]: https://en.wikipedia.org/wiki/Register_allocation
 
 <aside name="x64">
 
-Register-based bytecode is a little closer to the [*register windows*][window]
-supported by SPARC chips.
+基于寄存器的字节码跟 SPARC 芯片支持的[*寄存器窗口*][window]更相似一些。
 
 [window]: https://en.wikipedia.org/wiki/Register_window
 
 </aside>
 
-In a register-based VM, you still have a stack. Temporary values still get
-pushed onto it and popped when no longer needed. The main difference is that
-instructions can read their inputs from anywhere in the stack and can store
-their outputs into specific stack slots.
+在基于寄存器的虚拟机里，栈仍然存在。临时值照样可以压栈，不再需要时也会弹出。主要区别在于，指令能从当前调用帧里的任意栈槽读取输入，也可以指定把输出存入哪个栈槽。
 
-Take this little Lox script:
+拿这个小小的 Lox 脚本为例。
 
 ```lox
 var a = 1;
@@ -880,67 +570,41 @@ var b = 2;
 var c = a + b;
 ```
 
-In our stack-based VM, the last statement will get compiled to something like:
+假设这些变量都是局部变量。在典型的栈式虚拟机里，最后一条语句可以编译成下面这样的伪指令。（后面你会看到，clox 在声明局部变量时还能省去最后那条存储指令。）
 
 ```lox
-load <a>  // Read local variable a and push onto stack.
-load <b>  // Read local variable b and push onto stack.
-add       // Pop two values, add, push result.
-store <c> // Pop value and store in local variable c.
+load <a>  // 读取局部变量 a 的值并压栈。
+load <b>  // 读取局部变量 b 的值并压栈。
+add       // 弹出两个值，相加，把结果压栈。
+store <c> // 弹出一个值，存入局部变量 c。
 ```
 
-(Don't worry if you don't fully understand the load and store instructions yet.
-We'll go over them in much greater detail [when we implement
-variables][variables].) We have four separate instructions. That means four
-times through the bytecode interpret loop, four instructions to decode and
-dispatch. It's at least seven bytes of code -- four for the opcodes and another
-three for the operands identifying which locals to load and store. Three pushes
-and three pops. A lot of work!
+（还没完全弄懂加载和存储指令也没关系，等到[实现变量时][variables]，我们会讲得详细得多。）这里有四条独立的指令。也就是说，字节码解释循环要走四圈，要解码和分派四条指令。代码至少占七个字节，其中四个用来存放操作码，另三个用来指明要读写哪些局部变量。还得压栈三次，弹栈三次。活儿真不少！
 
 [variables]: global-variables.html
 
-In a register-based instruction set, instructions can read from and store
-directly into local variables. The bytecode for the last statement above looks
-like:
+换成基于寄存器的指令集，指令可以直接读写局部变量。上面最后一条语句的字节码就成了这样。
 
 ```lox
-add <a> <b> <c> // Read values from a and b, add, store in c.
+add <a> <b> <c> // 从 a 和 b 取值，相加，把结果存入 c。
 ```
 
-The add instruction is bigger -- it has three instruction operands that define
-where in the stack it reads its inputs from and writes the result to. But since
-local variables live on the stack, it can read directly from `a` and `b` and
-then store the result right into `c`.
+这条加法指令个头大了些，带有三个指令操作数，指明从栈上哪些位置读取输入，又把结果写到哪儿。不过，既然局部变量就放在栈上，它便能直接读取 `a` 和 `b`，再把结果直接写进 `c`。
 
-There's only a single instruction to decode and dispatch, and the whole thing
-fits in four bytes. Decoding is more complex because of the additional operands,
-but it's still a net win. There's no pushing and popping or other stack
-manipulation.
+只需解码和分派一条指令，全部代码用四个字节就装下了。多了几个操作数，解码确实复杂了些，可总账算下来仍然划算。压栈、弹栈和其他调整栈的操作，全都省了。
 
-The main implementation of Lua used to be stack-based. For <span name="lua">Lua
-5.0</span>, the implementers switched to a register instruction set and noted a
-speed improvement. The amount of improvement, naturally, depends heavily on the
-details of the language semantics, specific instruction set, and compiler
-sophistication, but that should get your attention.
+Lua 的主流实现曾经也是基于栈的。到了 <span name="lua">Lua 5.0</span>，开发者换用了基于寄存器的指令集，观察到了速度上的提升。到底能快多少，自然在很大程度上取决于语言语义的细节、具体的指令集，以及编译器有多高明。不过，这个结果应该足以引起你的兴趣了。
 
 <aside name="lua">
 
-The Lua dev team -- Roberto Ierusalimschy, Waldemar Celes, and Luiz Henrique de
-Figueiredo -- wrote a *fantastic* paper on this, one of my all time favorite
-computer science papers, "[The Implementation of Lua 5.0][lua]" (PDF).
+Lua 开发团队的三位成员 Roberto Ierusalimschy、Waldemar Celes 和 Luiz Henrique de Figueiredo 为此写过一篇*精彩绝伦*的论文，《[Lua 5.0 的实现][lua]》（PDF）。这是我历来最喜欢的计算机科学论文之一。
 
 [lua]: https://www.lua.org/doc/jucs05.pdf
 
 </aside>
 
-That raises the obvious question of why I'm going to spend the rest of the book
-doing a stack-based bytecode. Register VMs are neat, but they are quite a bit
-harder to write a compiler for. For what is likely to be your very first
-compiler, I wanted to stick with an instruction set that's easy to generate and
-easy to execute. Stack-based bytecode is marvelously simple.
+那就有个再明显不过的问题了。既然如此，为什么这本书剩下的篇幅还要花在基于栈的字节码上？基于寄存器的虚拟机固然漂亮，可要为它写一个编译器，难度就高多了。这很可能是你写的第一个编译器，我想选一套既容易生成、又容易执行的指令集。基于栈的字节码在这方面简单得令人愉快。
 
-It's also *much* better known in the literature and the community. Even though
-you may eventually move to something more advanced, it's a good common ground to
-share with the rest of your language hacker peers.
+而且，介绍这种架构的文献多得多，开发者社群里熟悉它的人也多*得多*。即便以后你会转向更高级的方案，跟其他爱折腾编程语言的同行交流时，它也是个很好的共同起点。
 
 </div>

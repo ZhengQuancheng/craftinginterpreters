@@ -1,42 +1,28 @@
-> And that is also the way the human mind works -- by the compounding of old
-> ideas into new structures that become new ideas that can themselves be used in
-> compounds, and round and round endlessly, growing ever more remote from the
-> basic earthbound imagery that is each language's soil.
+> 人的心智也是这样运转的。旧的想法组合成新的结构，新的结构化作新的想法，又可以拿去参与下一轮组合。如此循环往复，永无止境，离那片孕育了每一种语言的土壤，离那些源自尘世的朴素意象，也就越来越远。
 >
-> <cite>Douglas R. Hofstadter, <em>I Am a Strange Loop</em></cite>
+> <cite>道格拉斯·R. 霍夫施塔特，<em>《我是个怪圈》</em></cite>
 
-This chapter marks the culmination of a lot of hard work. The previous chapters
-add useful functionality in their own right, but each also supplies a piece of a
-<span name="lambda">puzzle</span>. We'll take those pieces -- expressions,
-statements, variables, control flow, and lexical scope -- add a couple more, and
-assemble them all into support for real user-defined functions and function
-calls.
+前面下的许多功夫，在这一章终于要开花结果了。前几章加进来的功能，单独看都很有用，合起来看，每一样又都是一块<span name="lambda">拼图</span>。表达式、语句、变量、控制流、词法作用域，我们把这些拼图拿出来，再添上几块，就能拼出货真价实的用户自定义函数和函数调用了。
 
 <aside name="lambda">
 
-<img src="image/functions/lambda.png" alt="A lambda puzzle." />
+<img src="image/functions/lambda.png" alt="拼成希腊字母 λ 的一幅拼图。" />
 
 </aside>
 
-## Function Calls
+## 函数调用 <!-- #function-calls -->
 
-You're certainly familiar with C-style function call syntax, but the grammar is
-more subtle than you may realize. Calls are typically to named functions like:
+C 风格的函数调用写法，你肯定很熟悉。不过，它的文法比你想的更微妙。我们通常会像这样，通过名字来调用函数。
 
 ```lox
 average(1, 2);
 ```
 
-But the <span name="pascal">name</span> of the function being called isn't
-actually part of the call syntax. The thing being called -- the **callee** --
-can be any expression that evaluates to a function. (Well, it does have to be a
-pretty *high precedence* expression, but parentheses take care of that.) For
-example:
+其实，被调用函数的<span name="pascal">名字</span>并不属于调用语法本身。被调用的那一方叫作**被调用者**（callee），任何求值结果为函数的表达式都能充当它。（好吧，这个表达式的*优先级*还得相当高，不过套上括号就能解决。）比如这样。
 
 <aside name="pascal">
 
-The name *is* part of the call syntax in Pascal. You can call only named
-functions or functions stored directly in variables.
+在 Pascal 里，名字*确实*是调用语法的一部分。你只能调用有名字的函数，或是直接存放在变量里的函数。
 
 </aside>
 
@@ -44,15 +30,9 @@ functions or functions stored directly in variables.
 getCallback()();
 ```
 
-There are two call expressions here. The first pair of parentheses has
-`getCallback` as its callee. But the second call has the entire `getCallback()`
-expression as its callee. It is the parentheses following an expression that
-indicate a function call. You can think of a call as sort of like a postfix
-operator that starts with `(`.
+这里有两个调用表达式。第一对圆括号调用的是 `getCallback`，第二对调用的却是整个 `getCallback()` 表达式返回的函数。表示函数调用的，正是跟在表达式后面的那对圆括号。你可以把调用看作一种以 `(` 开头的后缀运算符。
 
-This "operator" has higher precedence than any other operator, even the unary
-ones. So we slot it into the grammar by having the `unary` rule bubble up to a
-new `call` rule.
+这个“运算符”的优先级比其他运算符都高，连一元运算符也不例外。所以，我们让 `unary` 规则在匹配不到一元运算符时，转向优先级更高的新规则 `call`，把调用语法接入文法。
 
 <span name="curry"></span>
 
@@ -61,24 +41,13 @@ unary          → ( "!" | "-" ) unary | call ;
 call           → primary ( "(" arguments? ")" )* ;
 ```
 
-This rule matches a primary expression followed by zero or more function calls.
-If there are no parentheses, this parses a bare primary expression. Otherwise,
-each call is recognized by a pair of parentheses with an optional list of
-arguments inside. The argument list grammar is:
+这条规则匹配一个基本表达式，后面跟零次或多次函数调用。如果后面没有圆括号，分析出来的就只是一个基本表达式。否则，每一对圆括号表示一次调用，括号里还可以有一份实参列表。实参列表的文法如下。
 
 <aside name="curry">
 
-The rule uses `*` to allow matching a series of calls like `fn(1)(2)(3)`. Code
-like that isn't common in C-style languages, but it is in the family of
-languages derived from ML. There, the normal way of defining a function that
-takes multiple arguments is as a series of nested functions. Each function takes
-one argument and returns a new function. That function consumes the next
-argument, returns yet another function, and so on. Eventually, once all of the
-arguments are consumed, the last function completes the operation.
+这里用 `*`，是为了能匹配 `fn(1)(2)(3)` 这样一连串的调用。这种写法在 C 风格语言中并不多见，在 ML 衍生出来的语言家族里却很常见。那里，要定义一个接收多个实参的函数，通常会写成一连串嵌套的函数。每个函数接收一个实参，返回一个新函数。这个新函数吃进下一个实参，再返回一个函数，如此继续。等所有实参都接收完毕，最后一个函数就完成整个运算。
 
-This style, called **currying**, after Haskell Curry (the same guy whose first
-name graces that *other* well-known functional language), is baked directly into
-the language syntax so it's not as weird looking as it would be here.
+这种做法叫作**柯里化**（currying），得名于哈斯凯尔·柯里（Haskell Curry）。没错，*另一门*大名鼎鼎的函数式语言用的就是他的名字 Haskell。ML 家族把柯里化直接融入了语言的语法，写出来就不像这里这么古怪了。
 
 </aside>
 
@@ -86,184 +55,117 @@ the language syntax so it's not as weird looking as it would be here.
 arguments      → expression ( "," expression )* ;
 ```
 
-This rule requires at least one argument expression, followed by zero or more
-other expressions, each preceded by a comma. To handle zero-argument calls, the
-`call` rule itself considers the entire `arguments` production to be optional.
+这条规则要求至少有一个实参表达式，后面可以再跟零个或多个表达式，每个前面都要有逗号。那不带实参的调用怎么办？在 `call` 规则里，我们把整个 `arguments` 产生式都标成了可选。
 
-I admit, this seems more grammatically awkward than you'd expect for the
-incredibly common "zero or more comma-separated things" pattern. There are some
-sophisticated metasyntaxes that handle this better, but in our BNF and in many
-language specs I've seen, it is this cumbersome.
+我承认，“零个或多个用逗号分隔的东西”是个再常见不过的模式，写成文法却麻烦得出人意料。有些更精巧的元语法能把它写得利落些。不过，用我们的 BNF 来写，就是这么绕。我见过的许多语言规范里也一样。
 
-Over in our syntax tree generator, we add a <span name="call-ast">new
-node</span>.
+到语法树生成器里，添加一个<span name="call-ast">新节点</span>。
 
 ^code call-expr (1 before, 1 after)
 
 <aside name="call-ast">
 
-The generated code for the new node is in [Appendix II][appendix-call].
+新节点的生成代码见[附录二][appendix-call]。
 
 [appendix-call]: appendix-ii.html#call-expression
 
 </aside>
 
-It stores the callee expression and a list of expressions for the arguments. It
-also stores the token for the closing parenthesis. We'll use that token's
-location when we report a runtime error caused by a function call.
+它保存着被调用者表达式和一个由实参表达式组成的列表，还额外保留了右括号这个词法单元。以后函数调用引发运行时错误，我们就用它的位置来报错。
 
-Crack open the parser. Where `unary()` used to jump straight to `primary()`,
-change it to call, well, `call()`.
+打开语法分析器的代码。原先 `unary()` 会直接跳到 `primary()`，现在改成调用，嗯，`call()`。
 
 ^code unary-call (3 before, 1 after)
 
-Its definition is:
+这个方法定义如下。
 
 ^code call
 
-The code here doesn't quite line up with the grammar rules. I moved a few things
-around to make the code cleaner -- one of the luxuries we have with a
-handwritten parser. But it's roughly similar to how we parse infix operators.
-First, we parse a primary expression, the "left operand" to the call. Then, each
-time we see a `(`, we call `finishCall()` to parse the call expression using the
-previously parsed expression as the callee. The returned expression becomes the
-new `expr` and we loop to see if the result is itself called.
+这里的代码没有跟文法规则一一对应。为了写得更清楚，我挪动了几处逻辑，这也是手写语法分析器才能享受到的自由。整体上，它跟分析中缀运算符有点像。先分析一个基本表达式，作为调用的“左操作数”。此后，每看到一个 `(`，就调用 `finishCall()`，拿先前分析出来的表达式当被调用者，分析出一个调用表达式。返回的表达式成了新的 `expr`，再循环回去，看看这个结果本身是不是又被调用了。
 
 <aside name="while-true">
 
-This code would be simpler as `while (match(LEFT_PAREN))` instead of the silly
-`while (true)` and `break`. Don't worry, it will make sense when we expand the
-parser later to handle properties on objects.
+直接写成 `while (match(LEFT_PAREN))`，显然比这里傻乎乎地写 `while (true)` 再加 `break` 简单。别着急，以后扩充语法分析器，让它能处理对象的属性时，你就知道为什么要这么写了。
 
 </aside>
 
-The code to parse the argument list is in this helper:
+分析实参列表的代码放在下面这个辅助方法里。
 
 ^code finish-call
 
-This is more or less the `arguments` grammar rule translated to code, except
-that we also handle the zero-argument case. We check for that case first by
-seeing if the next token is `)`. If it is, we don't try to parse any arguments.
+这差不多就是把 `arguments` 文法规则翻译成代码，只是额外处理了没有实参的情况。先看下一个词法单元是不是 `)`。如果是，就不用试着分析实参了。
 
-Otherwise, we parse an expression, then look for a comma indicating that there
-is another argument after that. We keep doing that as long as we find commas
-after each expression. When we don't find a comma, then the argument list must
-be done and we consume the expected closing parenthesis. Finally, we wrap the
-callee and those arguments up into a call AST node.
+否则，我们就分析一个表达式，然后找逗号。看到逗号，就知道后面还有一个实参。只要每个表达式后面都能找到逗号，就一直这样做下去。一旦没找到逗号，实参列表就该结束了，于是读掉预期中的右括号。最后，把被调用者和这些实参包进一个表示调用的 AST 节点里。
 
-### Maximum argument counts
+### 实参个数的上限 <!-- #maximum-argument-counts -->
 
-Right now, the loop where we parse arguments has no bound. If you want to call a
-function and pass a million arguments to it, the parser would have no problem
-with it. Do we want to limit that?
+现在，分析实参的循环没有次数限制。哪怕你想给一次函数调用传上一百万个实参，语法分析器也没意见。我们要给它设个上限吗？
 
-Other languages have various approaches. The C standard says a conforming
-implementation has to support *at least* 127 arguments to a function, but
-doesn't say there's any upper limit. The Java specification says a method can
-accept *no more than* <span name="254">255</span> arguments.
+不同语言有不同的做法。从 C99 起，C 标准要求实现*至少*能支持一次传入 127 个实参的函数调用，但没有规定上限。Java 规范则从另一头限制了方法的形参总长度，*最多*占用 <span name="254">255</span> 个参数槽。
 
 <aside name="254">
 
-The limit is 25*4* arguments if the method is an instance method. That's because
-`this` -- the receiver of the method -- works like an argument that is
-implicitly passed to the method, so it claims one of the slots.
+如果是实例方法，显式形参最多只能占 *254* 个槽。因为 `this`，也就是方法的接收者，相当于一个隐式传入的实参，自己要占掉一个槽。这里说的是槽数，Java 的 long 和 double 各要占两个槽。
 
 </aside>
 
-Our Java interpreter for Lox doesn't really need a limit, but having a maximum
-number of arguments will simplify our bytecode interpreter in [Part III][]. We
-want our two interpreters to be compatible with each other, even in weird corner
-cases like this, so we'll add the same limit to jlox.
+用 Java 写的 Lox 解释器其实不需要这个限制，不过，规定实参个数的上限，能让[第三部分][part iii]的字节码解释器更容易实现。我们希望两个解释器彼此兼容，连这种少见的边界情形也不例外，所以我们也规定 jlox 每次调用最多接收 255 个实参。
 
 [part iii]: a-bytecode-virtual-machine.html
 
 ^code check-max-arity (1 before, 1 after)
 
-Note that the code here *reports* an error if it encounters too many arguments,
-but it doesn't *throw* the error. Throwing is how we kick into panic mode which
-is what we want if the parser is in a confused state and doesn't know where it
-is in the grammar anymore. But here, the parser is still in a perfectly valid
-state -- it just found too many arguments. So it reports the error and keeps on
-keepin' on.
+注意，发现实参太多时，这段代码会*报告*错误，却不会*抛出*异常。抛异常是为了进入恐慌模式，适用于语法分析器已经乱了阵脚、连自己走到文法的哪一步都不知道的情况。可这里，语法分析器的状态完全正常，只是数出来的实参太多罢了。报完错，继续往下走就好。
 
-### Interpreting function calls
+### 解释执行函数调用 <!-- #interpreting-function-calls -->
 
-We don't have any functions we can call, so it seems weird to start implementing
-calls first, but we'll worry about that when we get there. First, our
-interpreter needs a new import.
+手里还没有函数可调，就先来实现调用，感觉有点怪。不过，等碰上这个问题再说吧。第一步，解释器需要新导入一个类。
 
 ^code import-array-list (1 after)
 
-As always, interpretation starts with a new visit method for our new call
-expression node.
+跟往常一样，解释执行从给新加的调用表达式节点写访问方法开始。
 
 ^code visit-call
 
-First, we evaluate the expression for the callee. Typically, this expression is
-just an identifier that looks up the function by its name, but it could be
-anything. Then we evaluate each of the argument expressions in order and store
-the resulting values in a list.
+先给被调用者表达式求值。通常，这个表达式只是一个标识符，用来按名字查找函数，不过，换成别的表达式也行。然后，按从左到右的顺序对各个实参表达式求值，把得到的值存在一个列表里。
 
 <aside name="in-order">
 
-This is another one of those subtle semantic choices. Since argument expressions
-may have side effects, the order they are evaluated could be user visible. Even
-so, some languages like Scheme and C don't specify an order. This gives
-compilers freedom to reorder them for efficiency, but means users may be
-unpleasantly surprised if arguments aren't evaluated in the order they expect.
+这又是一处微妙的语义选择。实参表达式可能有副作用，所以求值顺序的差异可能被用户察觉。即便如此，Scheme 和 C 等语言也没有规定求值顺序。这样，编译器可以为提高效率而自由调整顺序。可要是实参的求值顺序跟用户预想的不一样，等着他们的没准儿就是一场不太愉快的意外。
 
 </aside>
 
-Once we've got the callee and the arguments ready, all that remains is to
-perform the call. We do that by casting the callee to a <span
-name="callable">LoxCallable</span> and then invoking a `call()` method on it.
-The Java representation of any Lox object that can be called like a function
-will implement this interface. That includes user-defined functions, naturally,
-but also class objects since classes are "called" to construct new instances.
-We'll also use it for one more purpose shortly.
+被调用者和实参都准备好了，剩下的就是发起调用。把被调用者强制转换成 <span name="callable">LoxCallable</span>，然后调用它的 `call()` 方法。在 Lox 里，凡是能像函数一样调用的对象，它在 Java 里的表示都要实现这个接口。自然包括用户定义的函数，也包括类对象，因为要通过“调用”类来构造新实例。马上我们还会给它找到另一个用场。
 
 <aside name="callable">
 
-I stuck "Lox" before the name to distinguish it from the Java standard library's
-own Callable interface. Alas, all the good simple names are already taken.
+我在名字前面加上了“Lox”，好跟 Java 标准库自带的 Callable 接口区分开。唉，好听又简短的名字都让人占了。
 
 </aside>
 
-There isn't too much to this new interface.
+这个新接口没多少内容。
 
 ^code callable
 
-We pass in the interpreter in case the class implementing `call()` needs it. We
-also give it the list of evaluated argument values. The implementer's job is
-then to return the value that the call expression produces.
+我们把解释器也传进去，以备实现 `call()` 的类使用。另外，还要把求值后得到的实参值列表交给它。接下来，就该由实现这个接口的类负责返回调用表达式的结果了。
 
-### Call type errors
+### 调用时的类型错误 <!-- #call-type-errors -->
 
-Before we get to implementing LoxCallable, we need to make the visit method a
-little more robust. It currently ignores a couple of failure modes that we can't
-pretend won't occur. First, what happens if the callee isn't actually something
-you can call? What if you try to do this:
+先不急着实现 LoxCallable，得把访问方法写得再结实一点。它现在忽略了几种失败的可能性，我们可不能假装这些情况永远不会发生。头一个问题，被调用者要是个根本不能调用的东西呢？比如有人这么写。
 
 ```lox
 "totally not a function"();
 ```
 
-Strings aren't callable in Lox. The runtime representation of a Lox string is a
-Java string, so when we cast that to LoxCallable, the JVM will throw a
-ClassCastException. We don't want our interpreter to vomit out some nasty Java
-stack trace and die. Instead, we need to check the type ourselves first.
+在 Lox 里，字符串不能调用。一个 Lox 字符串在运行时用 Java 字符串表示，把它强制转换成 LoxCallable，JVM 就会抛出 ClassCastException。我们可不想让解释器吐出一大串吓人的 Java 栈跟踪，然后一命呜呼。还是得先自己检查类型。
 
 ^code check-is-callable (2 before, 1 after)
 
-We still throw an exception, but now we're throwing our own exception type, one
-that the interpreter knows to catch and report gracefully.
+异常照样会抛，不过这次抛出的是我们自己定义的异常。解释器知道该怎么捕获它，也知道怎样把错误好好告诉用户。
 
-### Checking arity
+### 检查元数 <!-- #checking-arity -->
 
-The other problem relates to the function's **arity**. Arity is the fancy term
-for the number of arguments a function or operation expects. Unary operators
-have arity one, binary operators two, etc. With functions, the arity is
-determined by the number of parameters it declares.
+另一个问题跟函数的**元数**（arity）有关。这个听上去挺高深的词，说的就是一个函数或一种运算期望接收几个实参或操作数。一元运算符的元数是 1，二元运算符的元数是 2，依此类推。对函数来说，声明了几个形参，元数就是几。
 
 ```lox
 fun add(a, b, c) {
@@ -271,179 +173,94 @@ fun add(a, b, c) {
 }
 ```
 
-This function defines three parameters, `a`, `b`, and `c`, so its arity is
-three and it expects three arguments. So what if you try to call it like this:
+这个函数定义了三个形参，分别是 `a`、`b` 和 `c`，所以元数是 3，调用时应该传三个实参。那么，要是像下面这样调用它呢？
 
 ```lox
-add(1, 2, 3, 4); // Too many.
-add(1, 2);       // Too few.
+add(1, 2, 3, 4); // 实参太多。
+add(1, 2);       // 实参太少。
 ```
 
-Different languages take different approaches to this problem. Of course, most
-statically typed languages check this at compile time and refuse to compile the
-code if the argument count doesn't match the function's arity. JavaScript
-discards any extra arguments you pass. If you don't pass enough, it fills in the
-missing parameters with the magic sort-of-like-null-but-not-really value
-`undefined`. Python is stricter. It raises a runtime error if the argument list
-is too short or too long.
+各门语言有不同的应对办法。大多数静态类型语言当然是在编译时检查，实参个数跟函数的元数对不上，编译就通不过。JavaScript 允许多传实参，多出来的没有对应的形参。实参给得不够，就用那个有点像 null 又不完全是 null 的神奇值 `undefined` 来填补空缺。Python 更严格，对这种固定参数的函数，实参太多或太少都会引发运行时错误。
 
-I think the latter is a better approach. Passing the wrong number of arguments
-is almost always a bug, and it's a mistake I do make in practice. Given that,
-the sooner the implementation draws my attention to it, the better. So for Lox,
-we'll take Python's approach. Before invoking the callable, we check to see if
-the argument list's length matches the callable's arity.
+我觉得后一种办法更好。传错实参个数，十有八九是个 bug，何况我平时还真会犯这种错。既然如此，语言实现越早提醒我越好。所以 Lox 采用 Python 的做法。发起调用前，先检查实参列表的长度跟它的元数是不是一致。
 
 ^code check-arity (1 before, 1 after)
 
-That requires a new method on the LoxCallable interface to ask it its arity.
+为此，得给 LoxCallable 接口添个方法，好让我们问问它的元数是多少。
 
 ^code callable-arity (1 before, 1 after)
 
-We *could* push the arity checking into the concrete implementation of `call()`.
-But, since we'll have multiple classes implementing LoxCallable, that would end
-up with redundant validation spread across a few classes. Hoisting it up into
-the visit method lets us do it in one place.
+我们*也可以*把元数检查推给 `call()` 的具体实现去做。可将来会有好几个类实现 LoxCallable，这么一来，同样的检查代码就得散落在好几个类里。把检查提到访问方法里，只写一遍就够了。
 
-## Native Functions
+## 原生函数 <!-- #native-functions -->
 
-We can theoretically call functions, but we have no functions to call yet.
-Before we get to user-defined functions, now is a good time to introduce a vital
-but often overlooked facet of language implementations -- <span
-name="native">**native functions**</span>. These are functions that the
-interpreter exposes to user code but that are implemented in the host language
-(in our case Java), not the language being implemented (Lox).
+理论上已经能调用函数了，可我们手里一个能调的函数都没有。趁着还没开始实现用户自定义函数，正好介绍一下语言实现中至关重要、却常被忽视的一环——<span name="native">**原生函数**</span>（native function）。解释器把这些函数提供给用户代码调用，而函数本身是用宿主语言（这里是 Java）写的，并不用我们正在实现的语言（Lox）来写。
 
-Sometimes these are called **primitives**, **external functions**, or **foreign
-functions**. Since these functions can be called while the user's program is
-running, they form part of the implementation's runtime. A lot of programming
-language books gloss over these because they aren't conceptually interesting.
-They're mostly grunt work.
+它们有时也叫**原语**（primitive）、**外部函数**（external function）或**外来函数**（foreign function）。用户程序运行时能调用它们，因此它们也是运行时系统的一部分。许多讲编程语言的书对此一笔带过，概念上没多少新鲜东西，大多是苦力活。
 
 <aside name="native">
 
-Curiously, two names for these functions -- "native" and "foreign" -- are
-antonyms. Maybe it depends on the perspective of the person choosing the term.
-If you think of yourself as "living" within the runtime's implementation (in our
-case, Java) then functions written in that are "native". But if you have the
-mindset of a *user* of your language, then the runtime is implemented in some
-other "foreign" language.
+有趣的是，这些函数的两个称呼，“原生”和“外来”，意思正好相反。瞧图里那两位，隔着河，异口同声地指着对方喊“外来的！”看来全凭你站在哪一边。要是觉得自己“住”在实现运行时的语言里（这里是 Java），用它写的函数当然是“原生”的。可要是站在语言*用户*的立场上，运行时用的就是另一门“外来的”语言了。
 
-Or it may be that "native" refers to the machine code language of the underlying
-hardware. In Java, "native" methods are ones implemented in C or C++ and
-compiled to native machine code.
+还有一种可能，“原生”指的是底层硬件的机器码。Java 里的 native 方法，就是用 C 或 C++ 等语言实现，再编译成本机代码的方法。
 
-<img src="image/functions/foreign.png" class="above" alt="All a matter of perspective." />
+<img src="image/functions/foreign.png" class="above" alt="河两岸的人指着对方，异口同声地喊“外来的！”全看你站在哪一边。" />
 
 </aside>
 
-But when it comes to making your language actually good at doing useful stuff,
-the native functions your implementation provides are key. They provide access
-to the fundamental services that all programs are defined in terms of. If you
-don't provide native functions to access the file system, a user's going to have
-a hell of a time writing a program that reads and <span
-name="print">displays</span> a file.
+可一门语言能不能派上实际用场，很大程度上取决于它的实现提供了哪些原生函数。所有程序都建立在一些基本服务之上，原生函数正是通往这些服务的入口。要是没有提供访问文件系统的原生函数，用户想写个读出并<span name="print">显示</span>文件内容的程序，可就得费老大劲了。
 
 <aside name="print">
 
-A classic native function almost every language provides is one to print text to
-stdout. In Lox, I made `print` a built-in statement so that we could get stuff
-on screen in the chapters before this one.
+几乎每门语言都有一个很典型的原生函数，用来把文字打印到标准输出流。Lox 把 `print` 做成了内置语句，这样，不用等到这一章，我们就能在屏幕上看到东西了。
 
-Once we have functions, we could simplify the language by tearing out the old
-print syntax and replacing it with a native function. But that would mean that
-examples early in the book wouldn't run on the interpreter from later chapters
-and vice versa. So, for the book, I'll leave it alone.
+有了函数之后，其实可以把原来的打印语法拆掉，换成一个原生函数，让语言再精简一点。不过这样一来，书前面的示例就没法在后面几章的解释器上跑了，反过来也一样。所以，在这本书里我就不动它了。
 
-If you're building an interpreter for your *own* language, though, you may want
-to consider it.
+要是你在给*自己的*语言写解释器，倒不妨考虑一下。
 
 </aside>
 
-Many languages also allow users to provide their own native functions. The
-mechanism for doing so is called a **foreign function interface** (**FFI**),
-**native extension**, **native interface**, or something along those lines.
-These are nice because they free the language implementer from providing access
-to every single capability the underlying platform supports. We won't define an
-FFI for jlox, but we will add one native function to give you an idea of what it
-looks like.
+许多语言还允许用户提供自己的原生函数。支持这种做法的机制，有的叫**外部函数接口**（foreign function interface，简称 **FFI**），有的叫**原生扩展**、**原生接口**，还有些类似的叫法。好处是，语言实现者不必为底层平台支持的每一项功能都亲自提供访问途径。我们不会给 jlox 设计一套 FFI，不过会加一个原生函数，让你看看它是怎么回事。
 
-### Telling time
+### 看看时间 <!-- #telling-time -->
 
-When we get to [Part III][] and start working on a much more efficient
-implementation of Lox, we're going to care deeply about performance. Performance
-work requires measurement, and that in turn means **benchmarks**. These are
-programs that measure the time it takes to exercise some corner of the
-interpreter.
+等到[第三部分][part iii]动手编写效率更高的 Lox 实现时，性能就会成为我们十分关心的问题。要做性能优化，先要能测量，这就用得上**基准测试**（benchmark）了。基准测试程序会集中用到解释器的某一部分，让我们能测量这部分代码运行起来要花多长时间。
 
-We could measure the time it takes to start up the interpreter, run the
-benchmark, and exit, but that adds a lot of overhead -- JVM startup time, OS
-shenanigans, etc. That stuff does matter, of course, but if you're just trying
-to validate an optimization to some piece of the interpreter, you don't want
-that overhead obscuring your results.
+可以从启动解释器一直计时到跑完基准测试、退出程序。可这样会算进一大堆额外开销，比如 JVM 的启动时间、操作系统折腾这折腾那花掉的时间，等等。这些当然也很重要，可要是只想验证解释器里某一处优化是否奏效，你可不希望这些开销把真正的效果给淹没了。
 
-A nicer solution is to have the benchmark script itself measure the time elapsed
-between two points in the code. To do that, a Lox program needs to be able to
-tell time. There's no way to do that now -- you can't implement a useful clock
-"from scratch" without access to the underlying clock on the computer.
+更好的办法是让基准测试脚本自己测量从一处代码运行到另一处花了多少时间。为此，Lox 程序得能看时间。现在还办不到。连计算机底层的时钟都接触不到，光靠“白手起家”可造不出一只能用的钟。
 
-So we'll add `clock()`, a native function that returns the number of seconds
-that have passed since some fixed point in time. The difference between two
-successive invocations tells you how much time elapsed between the two calls.
-This function is defined in the global scope, so let's ensure the interpreter
-has access to that.
+所以，我们要添加一个原生函数 `clock()`，返回从某个固定起点算起经过的秒数。先后两次调用，读数相减，就知道两次调用之间过了多久。这个函数定义在全局作用域里，先保证解释器随时能访问到它。
 
 ^code global-environment (2 before, 2 after)
 
-The `environment` field in the interpreter changes as we enter and exit local
-scopes. It tracks the *current* environment. This new `globals` field holds a
-fixed reference to the outermost global environment.
+每当进入或退出局部作用域，解释器的 `environment` 字段都会变化。它跟踪的是*当前*环境。新增的 `globals` 字段则始终指向最外层的全局环境。
 
-When we instantiate an Interpreter, we stuff the native function in that global
-scope.
+创建 Interpreter 实例时，把这个原生函数放进全局作用域。
 
 ^code interpreter-constructor (2 before, 1 after)
 
-This defines a <span name="lisp-1">variable</span> named "clock". Its value is a
-Java anonymous class that implements LoxCallable. The `clock()` function takes
-no arguments, so its arity is zero. The implementation of `call()` calls the
-corresponding Java function and converts the result to a double value in
-seconds.
+这段代码定义了一个名为“clock”的<span name="lisp-1">变量</span>，值是一个实现了 LoxCallable 接口的 Java 匿名类的实例。`clock()` 函数不接收实参，所以元数为零。`call()` 的实现调用了相应的 Java 函数，并把结果转换成以秒为单位的双精度浮点数。
 
 <aside name="lisp-1">
 
-In Lox, functions and variables occupy the same namespace. In Common Lisp, the
-two live in their own worlds. A function and variable with the same name don't
-collide. If you call the name, it looks up the function. If you refer to it, it
-looks up the variable. This does require jumping through some hoops when you do
-want to refer to a function as a first-class value.
+在 Lox 里，函数和变量共用一个命名空间。在 Common Lisp 里，两者却各有各的天地。函数和变量可以同名，互不干扰。用这个名字发起调用，找到的就是函数。直接引用这个名字，找到的就是变量。当然，真想把函数当作一等值来引用，就得多绕几个弯了。
 
-Richard P. Gabriel and Kent Pitman coined the terms "Lisp-1" to refer to
-languages like Scheme that put functions and variables in the same namespace,
-and "Lisp-2" for languages like Common Lisp that partition them. Despite being
-totally opaque, those names have since stuck. Lox is a Lisp-1.
+理查德·P. 加布里埃尔（Richard P. Gabriel）和肯特·皮特曼（Kent Pitman）创造了两个术语。像 Scheme 这样把函数和变量放在同一个命名空间里的语言，叫作“Lisp-1”。像 Common Lisp 这样把两者分开的语言，叫作“Lisp-2”。光看名字压根儿猜不出是什么意思，可这两个叫法居然就这么流传下来了。按这种分法，Lox 属于 Lisp-1。
 
 </aside>
 
-If we wanted to add other native functions -- reading input from the user,
-working with files, etc. -- we could add them each as their own anonymous class
-that implements LoxCallable. But for the book, this one is really all we need.
+如果想再加几个原生函数，譬如读取用户输入、操作文件，给每个函数各写一个实现了 LoxCallable 的匿名类就行。不过，就这本书而言，有这一个函数就够了。
 
-Let's get ourselves out of the function-defining business and let our users
-take over...
+替用户定义函数的活儿，咱们就干到这里。接下来，让用户自己动手吧……
 
-## Function Declarations
+## 函数声明 <!-- #function-declarations -->
 
-We finally get to add a new production to the `declaration` rule we introduced
-back when we added variables. Function declarations, like variables, bind a new
-<span name="name">name</span>. That means they are allowed only in places where
-a declaration is permitted.
+还记得添加变量时引入的 `declaration` 规则吗？终于轮到给它添一条产生式了。声明函数跟声明变量一样，要绑定一个新<span name="name">名字</span>。所以，只有允许出现声明的地方，才可以声明函数。
 
 <aside name="name">
 
-A named function declaration isn't really a single primitive operation. It's
-syntactic sugar for two distinct steps: (1) creating a new function object, and
-(2) binding a new variable to it. If Lox had syntax for anonymous functions, we
-wouldn't need function declaration statements. You could just do:
+声明一个有名字的函数，其实并非一步就能完成的基本操作。这是一种语法糖，把两个独立的步骤合在了一起。第一步，创建一个新的函数对象。第二步，把一个新变量绑定到这个对象上。如果 Lox 有匿名函数的语法，连函数声明语句都可以省掉，直接这么写就行。
 
 ```lox
 var add = fun (a, b) {
@@ -451,8 +268,7 @@ var add = fun (a, b) {
 };
 ```
 
-However, since named functions are the common case, I went ahead and gave Lox
-nice syntax for them.
+不过，大多数时候我们都要给函数起个名字，所以我还是给 Lox 加了一套顺手的语法。
 
 </aside>
 
@@ -462,136 +278,94 @@ declaration    → funDecl
                | statement ;
 ```
 
-The updated `declaration` rule references this new rule:
+更新后的 `declaration` 规则引用了下面的新规则。
 
 ```ebnf
 funDecl        → "fun" function ;
 function       → IDENTIFIER "(" parameters? ")" block ;
 ```
 
-The main `funDecl` rule uses a separate helper rule `function`. A function
-*declaration statement* is the `fun` keyword followed by the actual function-y
-stuff. When we get to classes, we'll reuse that `function` rule for declaring
-methods. Those look similar to function declarations, but aren't preceded by
-<span name="fun">`fun`</span>.
+主规则 `funDecl` 用到了一条单独的辅助规则 `function`。函数的*声明语句*由关键字 `fun` 和后面真正描述函数的那部分组成。等讲到类时，我们还会复用 `function` 规则来声明方法。方法声明跟函数声明很像，只是前面没有 <span name="fun">`fun`</span>。
 
 <aside name="fun">
 
-Methods are too classy to have fun.
+方法都进了“类”（class），得有点儿格调（class），哪还能只顾着玩（fun）？
 
 </aside>
 
-The function itself is a name followed by the parenthesized parameter list and
-the body. The body is always a braced block, using the same grammar rule that
-block statements use. The parameter list uses this rule:
+函数本身由三部分组成，依次是名字、用圆括号括起来的形参列表和函数体。函数体一律是用花括号括起来的块，跟块语句共用一条文法规则。形参列表的规则如下。
 
 ```ebnf
 parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 ```
 
-It's like the earlier `arguments` rule, except that each parameter is an
-identifier, not an expression. That's a lot of new syntax for the parser to chew
-through, but the resulting AST <span name="fun-ast">node</span> isn't too bad.
+这跟前面的 `arguments` 规则很像，只不过每个形参都必须是标识符，实参则可以是表达式。一下子有这么多新语法要交给语法分析器处理，好在对应的 AST <span name="fun-ast">节点</span>还算简单。
 
 ^code function-ast (1 before, 1 after)
 
 <aside name="fun-ast">
 
-The generated code for the new node is in [Appendix II][appendix-fun].
+新节点的生成代码见[附录二][appendix-fun]。
 
 [appendix-fun]: appendix-ii.html#function-statement
 
 </aside>
 
-A function node has a name, a list of parameters (their names), and then the
-body. We store the body as the list of statements contained inside the curly
-braces.
+函数节点里有函数名、形参列表（也就是各个形参的名字），以及函数体。存放函数体时，我们只需要保存花括号里的语句列表。
 
-Over in the parser, we weave in the new declaration.
+回到语法分析器，把新的声明接进来。
 
 ^code match-fun (1 before, 1 after)
 
-Like other statements, a function is recognized by the leading keyword. When we
-encounter `fun`, we call `function`. That corresponds to the `function` grammar
-rule since we already matched and consumed the `fun` keyword. We'll build the
-method up a piece at a time, starting with this:
+跟其他语句一样，我们也靠开头的关键字来识别函数声明。遇到 `fun`，就调用 `function()`。这个方法对应的是文法里的 `function` 规则，因为关键字 `fun` 已经匹配并读掉了。我们分几步来写这个方法，先看开头。
 
 ^code parse-function
 
-Right now, it only consumes the identifier token for the function's name. You
-might be wondering about that funny little `kind` parameter. Just like we reuse
-the grammar rule, we'll reuse the `function()` method later to parse methods
-inside classes. When we do that, we'll pass in "method" for `kind` so that the
-error messages are specific to the kind of declaration being parsed.
+目前，它只读掉一个标识符词法单元，也就是函数名。你可能在琢磨，那个有点儿古怪的 `kind` 形参是干什么用的？还记得我们要复用文法规则吗？以后分析类里的方法声明时，也会复用这个 `function()` 方法。到时候，我们会给 `kind` 传入“method”，这样报错信息就能指明当前分析的是哪种声明。
 
-Next, we parse the parameter list and the pair of parentheses wrapped around it.
+接下来，分析形参列表和包在它两边的圆括号。
 
 ^code parse-parameters (1 before, 1 after)
 
-This is like the code for handling arguments in a call, except not split out
-into a helper method. The outer `if` statement handles the zero parameter case,
-and the inner `while` loop parses parameters as long as we find commas to
-separate them. The result is the list of tokens for each parameter's name.
+这段代码跟处理调用实参的代码很像，只是没有单独抽出一个辅助方法。外层 `if` 语句用来应对没有形参的情况。内层 `do-while` 循环负责分析形参，只要还能找到分隔形参的逗号，就继续往下读。最后得到一个词法单元列表，每个词法单元代表一个形参名。
 
-Just like we do with arguments to function calls, we validate at parse time
-that you don't exceed the maximum number of parameters a function is allowed to
-have.
+跟分析函数调用的实参时一样，我们会在语法分析阶段检查形参数量有没有超过上限。
 
-Finally, we parse the body and wrap it all up in a function node.
+最后，分析函数体，把所有这些信息打包成一个函数节点。
 
 ^code parse-body (1 before, 1 after)
 
-Note that we consume the `{` at the beginning of the body here before calling
-`block()`. That's because `block()` assumes the brace token has already been
-matched. Consuming it here lets us report a more precise error message if the
-`{` isn't found since we know it's in the context of a function declaration.
+注意，我们先在这里读掉函数体开头的 `{`，然后才调用 `block()`。因为 `block()` 假定左花括号已经匹配过了。在这里读还有个好处。万一没找到 `{`，我们知道当前正在分析函数声明，就能给出更有针对性的错误提示。
 
-## Function Objects
+## 函数对象 <!-- #function-objects -->
 
-We've got some syntax parsed so usually we're ready to interpret, but first we
-need to think about how to represent a Lox function in Java. We need to keep
-track of the parameters so that we can bind them to argument values when the
-function is called. And, of course, we need to keep the code for the body of the
-function so that we can execute it.
+一段新语法分析完，照惯例该动手解释执行了。不过，这回得先想想如何用 Java 表示一个 Lox 函数。我们要记住它的形参，好在调用时把形参绑定到实参的值上。当然，还得保存函数体的代码，才能执行它。
 
-That's basically what the Stmt.Function class is. Could we just use that?
-Almost, but not quite. We also need a class that implements LoxCallable so that
-we can call it. We don't want the runtime phase of the interpreter to bleed into
-the front end's syntax classes so we don't want Stmt.Function itself to
-implement that. Instead, we wrap it in a new class.
+这不就是 Stmt.Function 类里存的东西吗？直接用它行不行？还差一点儿。要能调用这个对象，它所属的类还得实现 LoxCallable。我们希望前端的语法类能独立于解释器运行时的逻辑，所以不打算让 Stmt.Function 本身去实现这个接口。另写一个类，把它包起来就行。
 
 ^code lox-function
 
-We implement the `call()` of LoxCallable like so:
+LoxCallable 接口里的 `call()` 方法这样实现。
 
 ^code function-call
 
-This handful of lines of code is one of the most fundamental, powerful pieces of
-our interpreter. As we saw in [the chapter on statements and <span
-name="env">state</span>][statements], managing name environments is a core part
-of a language implementation. Functions are deeply tied to that.
+这短短几行代码，是整个解释器里最基础、也最有威力的部分之一。我们在[《语句与<span name="env">状态</span>》一章][statements]见过，管理名字所在的环境，是实现一门语言的核心工作。函数跟这件事有着千丝万缕的联系。
 
 [statements]: statements-and-state.html
 
 <aside name="env">
 
-We'll dig even deeper into environments in the [next chapter][].
+[下一章][next chapter]我们还要更深入地研究环境。
 
 [next chapter]: resolving-and-binding.html
 
 </aside>
 
-Parameters are core to functions, especially the fact that a function
-*encapsulates* its parameters -- no other code outside of the function can see
-them. This means each function gets its own environment where it stores those
-variables.
+形参是函数的核心。其中尤为关键的一点是，函数把形参*封装*在自己内部，函数外的其他代码都看不到它们。这就意味着，每个函数都得有自己的环境来存放这些变量。
 
-Further, this environment must be created dynamically. Each function *call* gets
-its own environment. Otherwise, recursion would break. If there are multiple
-calls to the same function in play at the same time, each needs its *own*
-environment, even though they are all calls to the same function.
+而且，这个环境必须动态创建。每*调用*一次函数，都得有一个独立的环境，否则递归就行不通了。同一个函数可能同时有好几次调用都还没结束。即使调用的都是它，每次调用也得有*自己*的环境。
 
-For example, here's a convoluted way to count to three:
+举个例子，下面这个程序绕了好大一个弯子，就为了从一数到三。
 
 ```lox
 fun count(n) {
@@ -602,21 +376,13 @@ fun count(n) {
 count(3);
 ```
 
-Imagine we pause the interpreter right at the point where it's about to print 1
-in the innermost nested call. The outer calls to print 2 and 3 haven't printed
-their values yet, so there must be environments somewhere in memory that still
-store the fact that `n` is bound to 3 in one context, 2 in another, and 1 in the
-innermost, like:
+想象一下，在最里层的调用即将打印 1 时，我们暂停了解释器。外面两层调用还等着打印 2 和 3 呢。所以，内存里一定有几个环境，分别记着 `n` 在最外层绑定到 3，在中间那层绑定到 2，在最里层绑定到 1。就像这样。
 
-<img src="image/functions/recursion.png" alt="A separate environment for each recursive call." />
+<img src="image/functions/recursion.png" alt="递归调用 count(3)、count(2)、count(1) 时，各自的环境把 n 分别绑定到 3、2、1。" />
 
-That's why we create a new environment at each *call*, not at the function
-*declaration*. The `call()` method we saw earlier does that. At the beginning of
-the call, it creates a new environment. Then it walks the parameter and argument
-lists in lockstep. For each pair, it creates a new variable with the parameter's
-name and binds it to the argument's value.
+这就是为什么要在每次*调用*时创建新环境。只在*声明*函数时创建一次可不行。前面看到的 `call()` 方法就是这么做的。调用刚开始，它就创建一个新环境，然后同步遍历形参列表和实参列表。每取出一对，就用形参的名字创建一个新变量，并把它绑定到实参的值上。
 
-So, for a program like this:
+比如，来看这段程序。
 
 ```lox
 fun add(a, b, c) {
@@ -626,72 +392,47 @@ fun add(a, b, c) {
 add(1, 2, 3);
 ```
 
-At the point of the call to `add()`, the interpreter creates something like
-this:
+在调用 `add()` 的那一刻，解释器创建的环境大致如下。
 
-<img src="image/functions/binding.png" alt="Binding arguments to their parameters." />
+<img src="image/functions/binding.png" alt="调用 add(1, 2, 3)，形参 a、b、c 分别绑定到实参值 1、2、3。" />
 
-Then `call()` tells the interpreter to execute the body of the function in this
-new function-local environment. Up until now, the current environment was the
-environment where the function was being called. Now, we teleport from there
-inside the new parameter space we've created for the function.
+然后，`call()` 让解释器在这个新的函数局部环境里执行函数体。就在刚才，我们还身处调用者的环境。这一跃，就跳进了刚刚为被调用函数的形参开辟的新天地。
 
-This is all that's required to pass data into the function. By using different
-environments when we execute the body, calls to the same function with the
-same code can produce different results.
+把数据传进函数所需的工作，就这么多。执行函数体时用的环境不同，哪怕调用的是同一个函数，运行的是同一段代码，也能得到不同的结果。
 
-Once the body of the function has finished executing, `executeBlock()` discards
-that function-local environment and restores the previous one that was active
-back at the callsite. Finally, `call()` returns `null`, which returns `nil` to
-the caller. (We'll add return values later.)
+函数体执行完毕后，`executeBlock()` 就丢掉这个函数的局部环境，恢复调用处原先的环境。最后，`call()` 返回 `null`，调用者拿到的就是 `nil`。（稍后我们再支持指定返回值。）
 
-Mechanically, the code is pretty simple. Walk a couple of lists. Bind some new
-variables. Call a method. But this is where the crystalline *code* of the
-function declaration becomes a living, breathing *invocation*. This is one of my
-favorite snippets in this entire book. Feel free to take a moment to meditate on
-it if you're so inclined.
+单看操作，代码很简单。遍历两个列表，绑定几个新变量，调用一个方法。可正是在这里，函数声明里凝固的*代码*活了过来，变成了一次实实在在的*调用*。这是整本书里我最喜欢的几段代码之一。你要是愿意，不妨停下来，细细品味一下。
 
-Done? OK. Note when we bind the parameters, we assume the parameter and argument
-lists have the same length. This is safe because `visitCallExpr()` checks the
-arity before calling `call()`. It relies on the function reporting its arity to
-do that.
+品完了？好。注意，绑定形参时，我们直接假定形参列表和实参列表一样长。这么做很安全，因为在调用 `call()` 之前，`visitCallExpr()` 已经检查过元数了。为此，函数得能报出自己的元数。
 
 ^code function-arity
 
-That's most of our object representation. While we're in here, we may as well
-implement `toString()`.
+至此，函数对象的表示差不多就齐了。既然还在这个类里，不妨顺手实现一下 `toString()`。
 
 ^code function-to-string
 
-This gives nicer output if a user decides to print a function value.
+这样一来，用户要是打算打印一个函数值，看到的结果就顺眼多了。
 
 ```lox
 fun add(a, b) {
   print a + b;
 }
 
-print add; // "<fn add>".
+print add; // 打印 "<fn add>"。
 ```
 
-### Interpreting function declarations
+### 解释函数声明 <!-- #interpreting-function-declarations -->
 
-We'll come back and refine LoxFunction soon, but that's enough to get started.
-Now we can visit a function declaration.
+我们很快还会回头改进 LoxFunction，不过眼下已经够用了。现在可以来访问函数声明了。
 
 ^code visit-function
 
-This is similar to how we interpret other literal expressions. We take a
-function *syntax node* -- a compile-time representation of the function -- and
-convert it to its runtime representation. Here, that's a LoxFunction that wraps
-the syntax node.
+这跟解释其他字面量表达式有些像。我们拿到函数的*语法节点*，也就是函数在编译时的表示，把它转换成运行时的表示。在这里，运行时的表示就是包着那个语法节点的 LoxFunction 对象。
 
-Function declarations are different from other literal nodes in that the
-declaration *also* binds the resulting object to a new variable. So, after
-creating the LoxFunction, we create a new binding in the current environment and
-store a reference to it there.
+函数声明还有一点特别之处。它*还要*把一个新变量绑定到刚得到的对象上。所以，创建好 LoxFunction 之后，我们又在当前环境里建立了一个新绑定，存入指向该对象的引用。
 
-With that, we can define and call our own functions all within Lox. Give it a
-try:
+这下，光用 Lox 就能定义并调用自己的函数了。试试看。
 
 ```lox
 fun sayHi(first, last) {
@@ -701,22 +442,15 @@ fun sayHi(first, last) {
 sayHi("Dear", "Reader");
 ```
 
-I don't know about you, but that looks like an honest-to-God programming
-language to me.
+你怎么想我不知道，反正在我眼里，这已经是一门如假包换的编程语言了。
 
-## Return Statements
+## 返回语句 <!-- #return-statements -->
 
-We can get data into functions by passing parameters, but we've got no way to
-get results back <span name="hotel">*out*</span>. If Lox were an
-expression-oriented language like Ruby or Scheme, the body would be an
-expression whose value is implicitly the function's result. But in Lox, the body
-of a function is a list of statements which don't produce values, so we need
-dedicated syntax for emitting a result. In other words, `return` statements. I'm
-sure you can guess the grammar already.
+借助参数，我们能把数据送进函数，却没法让结果从里面<span name="hotel">*出来*</span>。如果 Lox 像 Ruby 或 Scheme 一样以表达式为中心，函数体本身就会是一个表达式，它的值自然成了函数的返回值。可在 Lox 里，函数体是一串语句，语句不产生值。要把结果送出来，就得有专门的语法。换句话说，我们需要 `return` 语句。文法怎么写，想必你已经猜到了。
 
 <aside name="hotel">
 
-The Hotel California of data.
+简直是数据的“加州旅馆”，进得去，出不来。
 
 </aside>
 
@@ -732,16 +466,9 @@ statement      → exprStmt
 returnStmt     → "return" expression? ";" ;
 ```
 
-We've got one more -- the final, in fact -- production under the venerable
-`statement` rule. A `return` statement is the `return` keyword followed by an
-optional expression and terminated with a semicolon.
+老朋友 `statement` 规则又多了一条产生式。这也是我们给它加的最后一条。`return` 语句以关键字 `return` 开头，中间可以有一个表达式，末尾是分号。
 
-The return value is optional to support exiting early from a function that
-doesn't return a useful value. In statically typed languages, "void" functions
-don't return a value and non-void ones do. Since Lox is dynamically typed, there
-are no true void functions. The compiler has no way of preventing you from
-taking the result value of a call to a function that doesn't contain a `return`
-statement.
+为什么可以省略返回值？有些函数没什么有用的结果可返回，但我们也想能提前退出这样的函数。在 Java 这样的静态类型语言中，返回类型为 void 的函数不返回值，非 void 函数正常返回时则要交出一个值。Lox 采用动态类型，没有真正意义上的 void 函数。即便某个函数压根儿就没有 `return` 语句，编译器也没法阻止你取用调用它的结果。
 
 ```lox
 fun procedure() {
@@ -752,53 +479,39 @@ var result = procedure();
 print result; // ?
 ```
 
-This means every Lox function must return *something*, even if it contains no
-`return` statements at all. We use `nil` for this, which is why LoxFunction's
-implementation of `call()` returns `null` at the end. In that same vein, if you
-omit the value in a `return` statement, we simply treat it as equivalent to:
+这意味着，每个 Lox 函数都得返回*某个值*，即使里面一条 `return` 语句也没有。我们选用 `nil` 作为默认值。这就是为什么 LoxFunction 的 `call()` 方法最后会返回 `null`。同理，如果你在 `return` 语句里省略了返回值，我们就把它当成下面这条语句。
 
 ```lox
 return nil;
 ```
 
-Over in our AST generator, we add a <span name="return-ast">new node</span>.
+到 AST 生成器里添加一个<span name="return-ast">新节点</span>。
 
 ^code return-ast (1 before, 1 after)
 
 <aside name="return-ast">
 
-The generated code for the new node is in [Appendix II][appendix-return].
+新节点的生成代码见[附录二][appendix-return]。
 
 [appendix-return]: appendix-ii.html#return-statement
 
 </aside>
 
-It keeps the `return` keyword token so we can use its location for error
-reporting, and the value being returned, if any. We parse it like other
-statements, first by recognizing the initial keyword.
+它保存着关键字 `return` 对应的词法单元，方便我们报错时取用它的位置。如果指定了返回值，还会保存相应的表达式。语法分析的步骤跟其他语句一样，先认出开头的关键字。
 
 ^code match-return (1 before, 1 after)
 
-That branches out to:
+接着转到这里。
 
 ^code parse-return-statement
 
-After snagging the previously consumed `return` keyword, we look for a value
-expression. Since many different tokens can potentially start an expression,
-it's hard to tell if a return value is *present*. Instead, we check if it's
-*absent*. Since a semicolon can't begin an expression, if the next token is
-that, we know there must not be a value.
+先取回刚刚读掉的关键字 `return`，然后看看有没有表示返回值的表达式。能作为表达式开头的词法单元有很多种，直接判断*有没有*返回值表达式不太方便。我们反过来，看看能不能断定*没有*这个表达式。分号不可能出现在表达式开头，所以下一个词法单元要是分号，就知道这里省略了返回值表达式。
 
-### Returning from calls
+### 从调用中返回 <!-- #returning-from-calls -->
 
-Interpreting a `return` statement is tricky. You can return from anywhere within
-the body of a function, even deeply nested inside other statements. When the
-return is executed, the interpreter needs to jump all the way out of whatever
-context it's currently in and cause the function call to complete, like some
-kind of jacked up control flow construct.
+解释 `return` 语句有点儿棘手。在函数体里，哪怕嵌在其他语句的最深处，也能随时返回。一旦执行到返回语句，无论解释器当时身处何处，都得一口气跳出去，结束这次函数调用。这简直是个威力加强版的控制流结构。
 
-For example, say we're running this program and we're about to execute the
-`return` statement:
+比如，假设我们正在运行下面的程序，马上就要执行箭头所指的 `return` 语句了。
 
 ```lox
 fun count(n) {
@@ -812,7 +525,7 @@ fun count(n) {
 count(1);
 ```
 
-The Java call stack currently looks roughly like this:
+此刻，Java 的调用栈大致是这样的。
 
 ```text
 Interpreter.visitReturnStmt()
@@ -825,50 +538,31 @@ LoxFunction.call()
 Interpreter.visitCallExpr()
 ```
 
-We need to get from the top of the stack all the way back to `call()`. I don't
-know about you, but to me that sounds like exceptions. When we execute a
-`return` statement, we'll use an exception to unwind the interpreter past the
-visit methods of all of the containing statements back to the code that began
-executing the body.
+我们得从栈顶一路退回 `call()`。不知道你想到了什么，我反正立刻想到了异常。执行 `return` 语句时，我们就用一个异常来展开调用栈，一路退出包围这条语句的各层访问方法，回到开始执行函数体的那段代码。
 
-The visit method for our new AST node looks like this:
+新 AST 节点的访问方法如下。
 
 ^code visit-return
 
-If we have a return value, we evaluate it, otherwise, we use `nil`. Then we take
-that value and wrap it in a custom exception class and throw it.
+如果有返回值表达式，就对它求值，否则就用 `nil`。接着，把这个值装进一个自定义异常里，抛出去。
 
 ^code return-exception
 
-This class wraps the return value with the accoutrements Java requires for a
-runtime exception class. The weird super constructor call with those `null` and
-`false` arguments disables some JVM machinery that we don't need. Since we're
-using our exception class for <span name="exception">control flow</span> and not
-actual error handling, we don't need overhead like stack traces.
+除了存放返回值，这个类几乎什么都没做。调用超类构造器时传进去的 `null` 和 `false` 看着有点儿奇怪。前两个参数表示没有错误消息和致因异常，后两个参数分别关闭了异常抑制和栈跟踪。我们借助异常来实现<span name="exception">控制流</span>，这里并没有真的出错，没必要为收集这些信息付出额外开销。
 
 <aside name="exception">
 
-For the record, I'm not generally a fan of using exceptions for control flow.
-But inside a heavily recursive tree-walk interpreter, it's the way to go. Since
-our own syntax tree evaluation is so heavily tied to the Java call stack, we're
-pressed to do some heavyweight call stack manipulation occasionally, and
-exceptions are a handy tool for that.
+先声明一下，平时我并不提倡拿异常来实现控制流。不过，在这样一个大量使用递归的树遍历解释器里，它再合适不过了。我们对语法树的求值跟 Java 调用栈绑得太紧，有时难免要对调用栈大动干戈，异常恰好是件趁手的工具。
 
 </aside>
 
-We want this to unwind all the way to where the function call began, the
-`call()` method in LoxFunction.
+我们希望调用栈一直展开到函数调用开始的地方，也就是 LoxFunction 的 `call()` 方法。
 
 ^code catch-return (3 before, 1 after)
 
-We wrap the call to `executeBlock()` in a try-catch block. When it catches a
-return exception, it pulls out the value and makes that the return value from
-`call()`. If it never catches one of these exceptions, it means the function
-reached the end of its body without hitting a `return` statement. In that case,
-it implicitly returns `nil`.
+用一个 try-catch 块包住对 `executeBlock()` 的调用。捕获到表示返回的异常时，就取出里面的值，作为 `call()` 的返回值。要是一直没捕获到这种异常，就说明函数走到了函数体末尾，途中没有执行过 `return` 语句。这时，函数隐式返回 `nil`。
 
-Let's try it out. We finally have enough power to support this classic
-example -- a recursive function to calculate Fibonacci numbers:
+来试一试吧。我们的解释器终于有本事运行这个经典的例子了。下面用一个递归函数计算斐波那契数。
 
 <span name="slow"></span>
 
@@ -883,43 +577,27 @@ for (var i = 0; i < 20; i = i + 1) {
 }
 ```
 
-This tiny program exercises almost every language feature we have spent the past
-several chapters implementing -- expressions, arithmetic, branching, looping,
-variables, functions, function calls, parameter binding, and returns.
+别看程序短，过去几章里费心实现的语言特性，几乎都用上了。表达式、算术运算、分支、循环、变量、函数、函数调用、形参绑定，还有返回，一个都没落下。
 
 <aside name="slow">
 
-You might notice this is pretty slow. Obviously, recursion isn't the most
-efficient way to calculate Fibonacci numbers, but as a microbenchmark, it does
-a good job of stress testing how fast our interpreter implements function calls.
+你可能发现了，这段程序跑得挺慢。像这样递归地计算斐波那契数，显然效率不高。不过，用它做微基准测试倒是很合适，正好给解释器施加足够的压力，看看函数调用到底有多快。
 
-As you can see, the answer is "not very fast". That's OK. Our C interpreter will
-be faster.
+结果你也看见了，“不怎么快”。没关系，我们用 C 写的解释器会快一些。
 
 </aside>
 
-## Local Functions and Closures
+## 局部函数与闭包 <!-- #local-functions-and-closures -->
 
-Our functions are pretty full featured, but there is one hole to patch. In fact,
-it's a big enough gap that we'll spend most of the [next chapter][] sealing it
-up, but we can get started here.
+我们的函数已经相当完备了，但还有个漏洞要补。这个漏洞还挺大，[下一章][next chapter]大半章的篇幅都得花在它身上。不过，这里就可以先动手了。
 
-LoxFunction's implementation of `call()` creates a new environment where it
-binds the function's parameters. When I showed you that code, I glossed over one
-important point: What is the *parent* of that environment?
+LoxFunction 的 `call()` 方法会创建一个新环境，在里面绑定函数的形参。刚才讲这段代码时，我对一个重要问题一带而过。这个环境的*父环境*是谁？
 
-Right now, it is always `globals`, the top-level global environment. That way,
-if an identifier isn't defined inside the function body itself, the interpreter
-can look outside the function in the global scope to find it. In the Fibonacci
-example, that's how the interpreter is able to look up the recursive call to
-`fib` inside the function's own body -- `fib` is a global variable.
+目前，它一律是 `globals`，也就是最外层的全局环境。这样一来，函数体内没有定义的标识符，解释器就可以到函数外面的全局作用域里去找。斐波那契数那个例子中，函数体里递归调用的 `fib` 就是这么找到的，因为 `fib` 是个全局变量。
 
-But recall that in Lox, function declarations are allowed *anywhere* a name can
-be bound. That includes the top level of a Lox script, but also the inside of
-blocks or other functions. Lox supports **local functions** that are defined
-inside another function, or nested inside a block.
+不过，别忘了，在 Lox 里，凡是能绑定名字的地方，*都能*声明函数。既可以在 Lox 脚本的顶层声明，也可以在块里，甚至在另一个函数里声明。定义在另一个函数里或嵌套在块里的函数，叫作**局部函数**（local function）。Lox 支持这样的函数。
 
-Consider this classic example:
+来看看这个经典的例子。
 
 ```lox
 fun makeCounter() {
@@ -933,112 +611,67 @@ fun makeCounter() {
 }
 
 var counter = makeCounter();
-counter(); // "1".
-counter(); // "2".
+counter(); // 打印 "1"。
+counter(); // 打印 "2"。
 ```
 
-Here, `count()` uses `i`, which is declared outside of itself in the containing
-function `makeCounter()`. `makeCounter()` returns a reference to the `count()`
-function and then its own body finishes executing completely.
+这里，`count()` 用到了 `i`。这个变量在它外面声明，属于包围它的函数 `makeCounter()`。`makeCounter()` 返回一个指向 `count()` 函数的引用，至此，它自己的函数体就彻底执行完了。
 
-Meanwhile, the top-level code invokes the returned `count()` function. That
-executes the body of `count()`, which assigns to and reads `i`, even though the
-function where `i` was defined has already exited.
+随后，顶层代码调用了返回的 `count()` 函数。执行 `count()` 的函数体时，既要给 `i` 赋值，又要读取它。可定义 `i` 的那个函数早就退出了。
 
-If you've never encountered a language with nested functions before, this might
-seem crazy, but users do expect it to work. Alas, if you run it now, you get an
-undefined variable error in the call to `counter()` when the body of `count()`
-tries to look up `i`. That's because the environment chain in effect looks like
-this:
+如果你以前没接触过支持嵌套函数的语言，这事儿听着可能有点儿离谱，可用户确实希望这段代码能正常工作。遗憾的是，现在运行它，调用 `counter()` 时就会碰到“变量未定义”的错误。错误发生在 `count()` 的函数体试图查找 `i` 的时候，因为当时的环境链是这样的。
 
-<img src="image/functions/global.png" alt="The environment chain from count()'s body to the global scope." />
+<img src="image/functions/global.png" alt="count() 函数体的空环境直接指向全局环境。两者都没有变量 i。" />
 
-When we call `count()` (through the reference to it stored in `counter`), we
-create a new empty environment for the function body. The parent of that is the
-global environment. We lost the environment for `makeCounter()` where `i` is
-bound.
+我们通过 `counter` 里保存的引用调用 `count()` 时，为函数体创建了一个新的空环境。它的父环境是全局环境。于是，`makeCounter()` 的环境丢了，偏偏 `i` 就绑定在那里。
 
-Let's go back in time a bit. Here's what the environment chain looked like right
-when we declared `count()` inside the body of `makeCounter()`:
+把时间往回拨一点儿，回到 `makeCounter()` 的函数体里，看看刚声明 `count()` 的那一刻。当时的环境链是这样的。
 
-<img src="image/functions/body.png" alt="The environment chain inside the body of makeCounter()." />
+<img src="image/functions/body.png" alt="makeCounter() 函数体的环境里有局部变量 i，值为 0。它的父环境是全局环境。" />
 
-So at the point where the function is declared, we can see `i`. But when we
-return from `makeCounter()` and exit its body, the interpreter discards that
-environment. Since the interpreter doesn't keep the environment surrounding
-`count()` around, it's up to the function object itself to hang on to it.
+可见，在声明函数的地方，我们看得到 `i`。但一从 `makeCounter()` 返回，退出它的函数体，解释器就丢掉了那个环境。既然解释器不会替 `count()` 留住它外围的环境，就只能由函数对象自己把它保留下来了。
 
-This data structure is called a <span name="closure">**closure**</span> because
-it "closes over" and holds on to the surrounding variables where the function is
-declared. Closures have been around since the early Lisp days, and language
-hackers have come up with all manner of ways to implement them. For jlox, we'll
-do the simplest thing that works. In LoxFunction, we add a field to store an
-environment.
+把函数和它捕获的环境放在一起，得到的数据结构就叫作<span name="closure">**闭包**</span>（closure）。之所以这么叫，是因为它把声明函数时周围的变量“封”在里面，一直保留着。早在 Lisp 诞生之初就有闭包了，这些年，折腾编程语言的人想出了五花八门的实现办法。对 jlox 来说，挑个最简单又管用的就好。在 LoxFunction 里加一个字段，用它来保存环境。
 
 <aside name="closure">
 
-"Closure" is yet another term coined by Peter J. Landin. I assume before he came
-along that computer scientists communicated with each other using only primitive
-grunts and pawing hand gestures.
+“闭包”又是彼得·J. 兰丁（Peter J. Landin）创造的术语。我猜在他出现之前，计算机科学家之间只能一边哼哼唧唧，一边连比带画地交流。
 
 </aside>
 
 ^code closure-field (1 before, 1 after)
 
-We initialize that in the constructor.
+在构造器里初始化这个字段。
 
 ^code closure-constructor (1 after)
 
-When we create a LoxFunction, we capture the current environment.
+创建 LoxFunction 时，我们捕获当前环境。
 
 ^code visit-closure (1 before, 1 after)
 
-This is the environment that is active when the function is *declared* not when
-it's *called*, which is what we want. It represents the lexical scope
-surrounding the function declaration. Finally, when we call the function, we use
-that environment as the call's parent instead of going straight to `globals`.
+捕获的是*声明*函数时的环境。等到*调用*函数时，当前环境很可能早就变了。我们要的恰好就是前者，因为它代表包围着函数声明的词法作用域。最后，调用函数时，让这次调用的环境以捕获到的环境为父环境，不再直接连到 `globals`。
 
 ^code call-closure (1 before, 1 after)
 
-This creates an environment chain that goes from the function's body out through
-the environments where the function is declared, all the way out to the global
-scope. The runtime environment chain matches the textual nesting of the source
-code like we want. The end result when we call that function looks like this:
+这样就得到了一条环境链。从函数体出发，依次穿过声明函数处的各层外围环境，最终到达全局作用域。现在，运行时的环境链终于跟源码里的嵌套关系对上了。调用刚才那个函数时，结果如下。
 
-<img src="image/functions/closure.png" alt="The environment chain with the closure." />
+<img src="image/functions/closure.png" alt="有了闭包，count() 的父环境就是 makeCounter() 的环境，里面保存着 i。再往上才是全局环境。" />
 
-Now, as you can see, the interpreter can still find `i` when it needs to because
-it's in the middle of the environment chain. Try running that `makeCounter()`
-example now. It works!
+看，`i` 就在环境链的中间，解释器需要它时仍然找得到。现在再运行一次 `makeCounter()` 的例子。成功了！
 
-Functions let us abstract over, reuse, and compose code. Lox is much more
-powerful than the rudimentary arithmetic calculator it used to be. Alas, in our
-rush to cram closures in, we have let a tiny bit of dynamic scoping leak into
-the interpreter. In the [next chapter][], we will explore deeper into lexical
-scope and close that hole.
+有了函数，我们就能对代码做抽象，能复用代码，还能把代码组合起来。跟当初那个简陋的算术计算器相比，Lox 强大多了。可惜，我们急着把闭包塞进去，一不留神，让一点儿动态作用域的行为溜进了解释器。[下一章][next chapter]，我们会深入研究词法作用域，把这个漏洞补上。
 
 [next chapter]: resolving-and-binding.html
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Our interpreter carefully checks that the number of arguments passed to a
-    function matches the number of parameters it expects. Since this check is
-    done at runtime on every call, it has a performance cost. Smalltalk
-    implementations don't have that problem. Why not?
+1.  解释器会仔细核对，传给函数的实参数量跟它要求的形参数量是否相等。每次调用都要在运行时检查一遍，自然会付出性能代价。Smalltalk 的实现却没有这个问题。为什么？
 
-1.  Lox's function declaration syntax performs two independent operations. It
-    creates a function and also binds it to a name. This improves usability for
-    the common case where you do want to associate a name with the function.
-    But in functional-styled code, you often want to create a function to
-    immediately pass it to some other function or return it. In that case, it
-    doesn't need a name.
+2.  Lox 的函数声明语法完成了两件彼此独立的事。它创建一个函数，又把一个名字绑定到这个函数上。通常我们都想给函数起个名字，这样写很方便。不过，写函数式风格的代码时，我们常常想创建一个函数，马上把它传给另一个函数，或是直接把它返回。这时就用不着给它起名字了。
 
-    Languages that encourage a functional style usually support **anonymous
-    functions** or **lambdas** -- an expression syntax that creates a function
-    without binding it to a name. Add anonymous function syntax to Lox so that
-    this works:
+    鼓励函数式编程风格的语言，通常都支持**匿名函数**（anonymous function），也叫 **lambda 表达式**。这种表达式用来创建函数，无须给它绑定名字。给 Lox 增加匿名函数的语法，让下面这段代码能跑起来。
 
     ```lox
     fun thrice(fn) {
@@ -1050,19 +683,18 @@ scope and close that hole.
     thrice(fun (a) {
       print a;
     });
-    // "1".
-    // "2".
-    // "3".
+    // 打印 "1"。
+    // 打印 "2"。
+    // 打印 "3"。
     ```
 
-    How do you handle the tricky case of an anonymous function expression
-    occurring in an expression statement:
+    还有个棘手的情况。要是匿名函数表达式出现在表达式语句的开头，像下面这样，你打算怎么处理？
 
     ```lox
     fun () {};
     ```
 
-1.  Is this program valid?
+3.  下面这个程序合法吗？
 
     ```lox
     fun scope(a) {
@@ -1070,8 +702,6 @@ scope and close that hole.
     }
     ```
 
-    In other words, are a function's parameters in the *same* scope as its local
-    variables, or in an outer scope? What does Lox do? What about other
-    languages you are familiar with? What do you think a language *should* do?
+    换句话说，函数的形参跟局部变量处在*同一个*作用域里，还是在外面一层？Lox 是怎么处理的？你熟悉的其他语言呢？你觉得一门语言*应该*怎么做？
 
 </div>

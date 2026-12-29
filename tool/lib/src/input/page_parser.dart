@@ -8,6 +8,8 @@ import '../util/text.dart';
 
 final _codePattern = RegExp(r'^\^code ([-a-z0-9]+)( \(([^)]+)\))?$');
 final _headingPattern = RegExp(r'^(#{1,3}) ');
+// A translated heading can retain its original URL with <!-- #original-id -->.
+final _anchorPattern = RegExp(r' <!-- #([-a-z0-9_]+) -->$');
 final _beforePattern = RegExp(r'(\d+) before');
 final _afterPattern = RegExp(r'(\d+) after');
 
@@ -41,6 +43,8 @@ PageFile parsePage(Page page) {
       // Keep track of the headings so we can add section navigation for them.
       var level = headingType.length;
       var name = line.substring(level).trim().pretty;
+      var anchor = _anchorPattern.match1(name);
+      if (anchor != null) name = name.replaceFirst(_anchorPattern, '');
 
       if (level == 2) {
         headingIndex += 1;
@@ -54,11 +58,12 @@ PageFile parsePage(Page page) {
         headingIndex,
         level == 3 ? subheadingIndex : null,
         name,
+        anchor,
       );
 
       if (heading.isChallenges) hasChallenges = true;
       if (heading.isDesignNote) {
-        designNote = heading.name.substring('Design Note: '.length);
+        designNote = heading.name.substring(Heading.designNotePrefix.length);
       }
 
       headings[line] = heading;

@@ -1,85 +1,44 @@
-> All my life, my heart has yearned for a thing I cannot name.
+> 这一生，我心里一直渴望着一样东西，却叫不出它的名字。
 >
-> <cite>Andr&eacute; Breton, <em>Mad Love</em></cite>
+> <cite>安德烈·布勒东，<em>《狂爱》</em></cite>
 
-The interpreter we have so far feels less like programming a real language and
-more like punching buttons on a calculator. "Programming" to me means building
-up a system out of smaller pieces. We can't do that yet because we have no way
-to bind a name to some data or function. We can't compose software without a way
-to refer to the pieces.
+用起眼下这个解释器，感觉就像在按计算器，还谈不上用一门真正的语言编程。在我看来，所谓“编程”，就是拿一个个小部件搭出一整套系统。我们现在还做不到，因为还没有办法给一份数据或一个函数绑定一个名字。连指代这些部件的办法都没有，又怎么能拿它们来组装软件呢？
 
-To support bindings, our interpreter needs internal state. When you define a
-variable at the beginning of the program and use it at the end, the interpreter
-has to hold on to the value of that variable in the meantime. So in this
-chapter, we will give our interpreter a brain that can not just process, but
-*remember*.
+为了支持绑定，解释器内部得有状态。要是你在程序开头定义了一个变量，到程序末尾才用它，那么在这期间，解释器就得一直保存着这个变量的值。这一章，我们来给解释器装上一颗大脑，让它除了会处理信息，还能*记住*信息。
 
-<img src="image/statements-and-state/brain.png" alt="A brain, presumably remembering stuff." />
+<img src="image/statements-and-state/brain.png" alt="大脑记住了变量 drink 的值是 tea，稍后执行 print drink 时就能把它打印出来。" />
 
-State and <span name="expr">statements</span> go hand in hand. Since statements,
-by definition, don't evaluate to a value, they need to do something else to be
-useful. That something is called a **side effect**. It could mean producing
-user-visible output or modifying some state in the interpreter that can be
-detected later. The latter makes them a great fit for defining variables or
-other named entities.
+状态（state）和<span name="expr">语句</span>（statement）总是相伴而行。按定义，语句不会求出一个值来。要想有用，它就得做点别的事。这些“别的事”叫作**副作用**（side effect）。语句可以产生用户看得见的输出，也可以改变解释器内部的某种状态，让这种变化在稍后体现出来。凭着后一种本领，语句尤其适合用来定义变量或其他有名字的东西。
 
 <aside name="expr">
 
-You could make a language that treats variable declarations as expressions that
-both create a binding and produce a value. The only language I know that does
-that is Tcl. Scheme seems like a contender, but note that after a `let`
-expression is evaluated, the variable it bound is forgotten. The `define` syntax
-is not an expression.
+你也可以把语言设计成这样，变量声明本身就是表达式，既创建绑定，又产生一个值。我知道这样做的语言只有 Tcl。Scheme 看起来也有可能，不过注意，一出 `let` 表达式，就出了它所绑定的变量的作用域。而 `define` 这一语法形式又不是表达式。
 
 </aside>
 
-In this chapter, we'll do all of that. We'll define statements that produce
-output (`print`) and create state (`var`). We'll add expressions to access and
-assign to variables. Finally, we'll add blocks and local scope. That's a lot to
-stuff into one chapter, but we'll chew through it all one bite at a time.
+这一章，我们就来实现这些功能。先定义能产生输出的语句（`print`）和能建立状态的语句（`var`），再添加能读取变量和给变量赋值的表达式，最后引入块和局部作用域。一章里塞下这么多东西，分量不小，咱们一口一口慢慢吃。
 
-## Statements
+## 语句 <!-- #statements -->
 
-We start by extending Lox's grammar with statements. They aren't very different
-from expressions. We start with the two simplest kinds:
+先扩充 Lox 的文法，把语句加进去。语句跟表达式差别不算大。我们先看最简单的两种。
 
-1.  An **expression statement** lets you place an expression where a statement
-    is expected. They exist to evaluate expressions that have side effects. You
-    may not notice them, but you use them all the time in <span
-    name="expr-stmt">C</span>, Java, and other languages. Any time you see a
-    function or method call followed by a `;`, you're looking at an expression
-    statement.
+1.  **表达式语句**让我们可以在需要语句的地方写一个表达式。它的用处是给带有副作用的表达式求值。在 <span name="expr-stmt">C</span>、Java 等语言里，你天天都在用表达式语句，自己却未必留意过。每当你看见一次函数或方法调用后面跟着一个 `;`，眼前的就是一条表达式语句。
 
     <aside name="expr-stmt">
 
-    Pascal is an outlier. It distinguishes between *procedures* and *functions*.
-    Functions return values, but procedures cannot. There is a statement form
-    for calling a procedure, but functions can only be called where an
-    expression is expected. There are no expression statements in Pascal.
+    Pascal 是个例外。它区分*过程*和*函数*。函数会返回值，过程则不能。调用过程有专门的语句形式，函数调用则只能出现在需要表达式的地方。Pascal 里没有表达式语句。
 
     </aside>
 
-2.  A **`print` statement** evaluates an expression and displays the result to
-    the user. I admit it's weird to bake printing right into the language
-    instead of making it a library function. Doing so is a concession to the
-    fact that we're building this interpreter one chapter at a time and want to
-    be able to play with it before it's all done. To make print a library
-    function, we'd have to wait until we had all of the machinery for defining
-    and calling functions <span name="print">before</span> we could witness any
-    side effects.
+2.  **打印语句**（`print`）对一个表达式求值，把结果显示给用户。我承认，直接把打印做进语言里，没把它写成库函数，是有点奇怪。不过，我们要一章一章地搭起解释器，又希望没等完工就能拿它玩一玩，只好做点让步。要把打印写成库函数，我们就得等到函数定义和调用的整套机制都实现了<span name="print">之后</span>，才能亲眼看到一点副作用。
 
     <aside name="print">
 
-    I will note with only a modicum of defensiveness that BASIC and Python
-    have dedicated `print` statements and they are real languages. Granted,
-    Python did remove their `print` statement in 3.0...
+    容我稍稍辩解一句，BASIC 和 Python 可都是正经的编程语言，也都有专门的 `print` 语句。好吧，Python 到了 3.0 版，的确把 `print` 语句取消了……
 
     </aside>
 
-New syntax means new grammar rules. In this chapter, we finally gain the ability
-to parse an entire Lox script. Since Lox is an imperative, dynamically typed
-language, the "top level" of a script is simply a list of statements. The new
-rules are:
+有了新语法，就得有新的文法规则。这一章，我们终于可以分析一整个 Lox 脚本了。Lox 是一门命令式的动态类型语言，脚本的“顶层”很简单，就是一列语句。新规则如下。
 
 ```ebnf
 program        → statement* EOF ;
@@ -91,38 +50,21 @@ exprStmt       → expression ";" ;
 printStmt      → "print" expression ";" ;
 ```
 
-The first rule is now `program`, which is the starting point for the grammar and
-represents a complete Lox script or REPL entry. A program is a list of
-statements followed by the special "end of file" token. The mandatory end token
-ensures the parser consumes the entire input and doesn't silently ignore
-erroneous unconsumed tokens at the end of a script.
+现在，第一条规则是 `program`。它是整套文法的起点，代表一个完整的 Lox 脚本，或在 REPL 中一次输入的代码。程序由一列语句组成，末尾跟着一个特殊的“文件结束”词法单元。强制要求匹配这个结束标记，能确保语法分析器读完整份输入，免得脚本末尾还剩几个有问题的词法单元，却被它悄悄忽略了。
 
-Right now, `statement` only has two cases for the two kinds of statements we've
-described. We'll fill in more later in this chapter and in the following ones.
-The next step is turning this grammar into something we can store in memory --
-syntax trees.
+目前，`statement` 只有两个分支，对应刚刚介绍的两种语句。这一章后面和接下来的几章还会陆续增加。下一步，是把文法转换成能存放在内存里的东西——语法树。
 
-### Statement syntax trees
+### 语句的语法树 <!-- #statement-syntax-trees -->
 
-There is no place in the grammar where both an expression and a statement are
-allowed. The operands of, say, `+` are always expressions, never statements. The
-body of a `while` loop is always a statement.
+在这套文法里，没有哪个位置既可以填表达式，又可以填语句。比如，`+` 的操作数一定是表达式，绝不可能是语句。`while` 循环的循环体则一定是语句。
 
-Since the two syntaxes are disjoint, we don't need a single base class that they
-all inherit from. Splitting expressions and statements into separate class
-hierarchies enables the Java compiler to help us find dumb mistakes like passing
-a statement to a Java method that expects an expression.
+既然两类语法各有各的位置，就用不着让它们都继承自同一个基类。给表达式和语句各建一套独立的类层次结构，Java 编译器还能帮我们揪出一些低级错误，比如不小心把语句传给了一个需要表达式的 Java 方法。
 
-That means a new base class for statements. As our elders did before us, we will
-use the cryptic name "Stmt". With great <span name="foresight">foresight</span>,
-I have designed our little AST metaprogramming script in anticipation of this.
-That's why we passed in "Expr" as a parameter to `defineAst()`. Now we add
-another call to define Stmt and its <span name="stmt-ast">subclasses</span>.
+所以，我们得给语句新建一个基类。循着前辈的足迹，就用“Stmt”这个让人摸不着头脑的名字吧。我在设计那个生成 AST 的小脚本时，颇有<span name="foresight">先见之明</span>，早就给这一步留好了位置。当初之所以把“Expr”作为参数传给 `defineAst()`，就是为了这个。现在再调用一次，定义 Stmt 和它的<span name="stmt-ast">子类</span>。
 
 <aside name="foresight">
 
-Not really foresight: I wrote all the code for the book before I sliced it into
-chapters.
+其实哪有什么先见之明。我是先把整本书的代码都写完了，才分成一章一章的。
 
 </aside>
 
@@ -130,7 +72,7 @@ chapters.
 
 <aside name="stmt-ast">
 
-The generated code for the new nodes is in [Appendix II][appendix-ii]: [Expression statement][], [Print statement][].
+新节点的生成代码见[附录二][appendix-ii]中的“[表达式语句][expression statement]”和“[打印语句][print statement]”。
 
 [appendix-ii]: appendix-ii.html
 [expression statement]: appendix-ii.html#expression-statement
@@ -138,137 +80,97 @@ The generated code for the new nodes is in [Appendix II][appendix-ii]: [Expressi
 
 </aside>
 
-Run the AST generator script and behold the resulting "Stmt.java" file with the
-syntax tree classes we need for expression and `print` statements. Don't forget
-to add the file to your IDE project or makefile or whatever.
+运行 AST 生成脚本，欣赏一下刚出炉的“Stmt.java”吧。里面就有我们表示表达式语句和 `print` 语句所需的语法树节点类。别忘了把这个文件加进 IDE 项目或 Makefile，或者你用的其他构建工具里。
 
-### Parsing statements
+### 分析语句 <!-- #parsing-statements -->
 
-The parser's `parse()` method that parses and returns a single expression was a
-temporary hack to get the last chapter up and running. Now that our grammar has
-the correct starting rule, `program`, we can turn `parse()` into the real deal.
+之前，语法分析器的 `parse()` 方法只分析并返回一个表达式。这是为了让上一章的代码能跑起来，临时想的办法。现在文法有了正式的起始规则 `program`，终于可以让 `parse()` 干正事了。
 
 ^code parse
 
 <aside name="parse-error-handling">
 
-What about the code we had in here for catching `ParseError` exceptions? We'll
-put better parse error handling in place soon when we add support for additional
-statement types.
+原来这里捕获 `ParseError` 异常的代码呢？很快，等到支持更多种语句时，我们就会用上更好的语法错误处理机制。
 
 </aside>
 
-This parses a series of statements, as many as it can find until it hits the end
-of the input. This is a pretty direct translation of the `program` rule into
-recursive descent style. We must also chant a minor prayer to the Java verbosity
-gods since we are using ArrayList now.
+这个方法会接连分析语句，能找到多少就分析多少，直至输入结束。几乎是把 `program` 规则原封不动地翻译成了递归下降代码。既然现在用到了 ArrayList，还得念一句短咒，拜一拜 Java 的繁文缛节之神。
 
 ^code parser-imports (2 before, 1 after)
 
-A program is a list of statements, and we parse one of those statements using
-this method:
+程序是一列语句。要分析其中的一条，就用下面这个方法。
 
 ^code parse-statement
 
-A little bare bones, but we'll fill it in with more statement types later. We
-determine which specific statement rule is matched by looking at the current
-token. A `print` token means it's obviously a `print` statement.
+看起来简陋了点，往后会有更多语句类型来充实它。看一眼当前的词法单元，我们就能决定该匹配哪条具体的语句规则。要是看见了 `print` 词法单元，那显然就是一条 `print` 语句。
 
-If the next token doesn't look like any known kind of statement, we assume it
-must be an expression statement. That's the typical final fallthrough case when
-parsing a statement, since it's hard to proactively recognize an expression from
-its first token.
+如果下一个词法单元看起来不像任何一种已知语句的开头，我们就假定这是一条表达式语句。做语句分析时，这通常是最后的兜底分支，毕竟表达式的开头五花八门，光看第一个词法单元很难一一辨认。
 
-Each statement kind gets its own method. First `print`:
+每种语句都有自己的分析方法。先看 `print`。
 
 ^code parse-print-statement
 
-Since we already matched and consumed the `print` token itself, we don't need to
-do that here. We parse the subsequent expression, consume the terminating
-semicolon, and emit the syntax tree.
+`print` 这个词法单元本身已经在前面匹配并读掉了，这里无须再做一遍。我们分析紧随其后的表达式，读掉末尾的分号，交出语法树。
 
-If we didn't match a `print` statement, we must have one of these:
+如果没匹配到 `print` 语句，剩下的可能性就只有这一种。
 
 ^code parse-expression-statement
 
-Similar to the previous method, we parse an expression followed by a semicolon.
-We wrap that Expr in a Stmt of the right type and return it.
+跟上一个方法类似，先分析一个表达式，再读一个分号。把得到的 Expr 包进相应类型的 Stmt 里，返回即可。
 
-### Executing statements
+### 执行语句 <!-- #executing-statements -->
 
-We're running through the previous couple of chapters in microcosm, working our
-way through the front end. Our parser can now produce statement syntax trees, so
-the next and final step is to interpret them. As in expressions, we use the
-Visitor pattern, but we have a new visitor interface, Stmt.Visitor, to
-implement since statements have their own base class.
+一路写完前端，简直像把前几章浓缩起来又过了一遍。现在，语法分析器能生成语句的语法树了，下一步也是最后一步，就是解释执行它们。和处理表达式时一样，我们采用访问者模式。不过，语句有自己的基类，所以又有一个新接口 Stmt.Visitor 等着我们实现。
 
-We add that to the list of interfaces Interpreter implements.
+把它加到 Interpreter 所实现的接口列表里。
 
 ^code interpreter (1 after)
 
 <aside name="void">
 
-Java doesn't let you use lowercase "void" as a generic type argument for obscure
-reasons having to do with type erasure and the stack. Instead, there is a
-separate "Void" type specifically for this use. Sort of a "boxed void", like
-"Integer" is for "int".
+出于一些跟类型擦除和栈有关、说来颇费周折的原因，Java 不允许用小写的 void 作为泛型的类型实参。为此，它专门提供了一个大写开头的 Void 类型。你可以把它想成“装了箱的 void”，有点像 int 和 Integer 的关系。
 
 </aside>
 
-Unlike expressions, statements produce no values, so the return type of the
-visit methods is Void, not Object. We have two statement types, and we need a
-visit method for each. The easiest is expression statements.
+语句不像表达式那样产生值，因此访问方法的返回类型是 Void，不再是 Object。我们有两种语句，各需要一个访问方法。最简单的是表达式语句。
 
 ^code visit-expression-stmt
 
-We evaluate the inner expression using our existing `evaluate()` method and
-<span name="discard">discard</span> the value. Then we return `null`. Java
-requires that to satisfy the special capitalized Void return type. Weird, but
-what can you do?
+用已有的 `evaluate()` 方法给语句里的表达式求值，把得到的值<span name="discard">丢掉</span>，然后返回 `null`。为了符合首字母大写的 Void 这个特殊返回类型，Java 要求我们这么写。是有点怪，可又能怎么办呢？
 
 <aside name="discard">
 
-Appropriately enough, we discard the value returned by `evaluate()` by placing
-that call inside a *Java* expression statement.
+很应景的是，为了丢掉 `evaluate()` 的返回值，我们把这次调用写成了一条 *Java* 表达式语句。
 
 </aside>
 
-The `print` statement's visit method isn't much different.
+`print` 语句的访问方法也差不多。
 
 ^code visit-print
 
-Before discarding the expression's value, we convert it to a string using the
-`stringify()` method we introduced in the last chapter and then dump it to
-stdout.
+只是在丢掉表达式的值之前，我们先用上一章介绍的 `stringify()` 方法把它转换成字符串，再输出到标准输出流。
 
-Our interpreter is able to visit statements now, but we have some work to do to
-feed them to it. First, modify the old `interpret()` method in the Interpreter
-class to accept a list of statements -- in other words, a program.
+现在解释器已经能访问语句了，可还得做点工作，才能把语句送进去。首先，修改 Interpreter 类里原来的 `interpret()` 方法，让它接收一列语句，换句话说，就是一个程序。
 
 ^code interpret
 
-This replaces the old code which took a single expression. The new code relies
-on this tiny helper method:
+这段代码替换掉了原先接收单个表达式的代码。新版还要用到一个小小的辅助方法。
 
 ^code execute
 
-That's the statement analogue to the `evaluate()` method we have for
-expressions. Since we're working with lists now, we need to let Java know.
+它对语句的作用，正如 `evaluate()` 对表达式的作用。现在用上了列表，得跟 Java 打声招呼。
 
 ^code import-list (2 before, 2 after)
 
-The main Lox class is still trying to parse a single expression and pass it to
-the interpreter. We fix the parsing line like so:
+主类 Lox 还在试图分析单个表达式，再把它传给解释器。把做语法分析的那一行改成这样。
 
 ^code parse-statements (1 before, 2 after)
 
-And then replace the call to the interpreter with this:
+然后把调用解释器的地方换成下面这行。
 
 ^code interpret-statements (2 before, 1 after)
 
-Basically just plumbing the new syntax through. OK, fire up the interpreter and
-give it a try. At this point, it's worth sketching out a little Lox program in a
-text file to run as a script. Something like:
+基本上就是把新语法经过的各个环节接起来。好了，启动解释器试试吧。到了这一步，值得在文本文件里写个小小的 Lox 程序，当脚本运行一下。比如这样。
 
 ```lox
 print "one";
@@ -276,95 +178,63 @@ print true;
 print 2 + 1;
 ```
 
-It almost looks like a real program! Note that the REPL, too, now requires you
-to enter a full statement instead of a simple expression. Don't forget your
-semicolons.
+快有点儿正经程序的样子了！注意，REPL 现在也要求你输入完整的语句，光写个表达式已经不够了。别忘了分号。
 
-## Global Variables
+## 全局变量 <!-- #global-variables -->
 
-Now that we have statements, we can start working on state. Before we get into
-all of the complexity of lexical scoping, we'll start off with the easiest kind
-of variables -- <span name="globals">globals</span>. We need two new constructs.
+有了语句，就可以开始处理状态了。在一头扎进词法作用域的种种细节之前，先从最简单的变量入手——<span name="globals">全局变量</span>。我们需要两种新的语法结构。
 
-1.  A **variable declaration** statement brings a new variable into the world.
+1.  **变量声明**语句让一个新变量诞生。
 
     ```lox
     var beverage = "espresso";
     ```
 
-    This creates a new binding that associates a name (here "beverage") with a
-    value (here, the string `"espresso"`).
+    它创建了一条新的绑定，把一个名字（这里是“beverage”）跟一个值（这里是字符串 `"espresso"`）关联起来。
 
-2.  Once that's done, a **variable expression** accesses that binding. When the
-    identifier "beverage" is used as an expression, it looks up the value bound
-    to that name and returns it.
+2.  有了绑定，就可以用**变量表达式**来访问它。把标识符“beverage”用作表达式时，解释器会查找绑定在这个名字上的值，再把它返回。
 
     ```lox
-    print beverage; // "espresso".
+    print beverage; // 打印 "espresso"。
     ```
 
-Later, we'll add assignment and block scope, but that's enough to get moving.
+赋值和块作用域留待稍后再加，起步有这些就够了。
 
 <aside name="globals">
 
-Global state gets a bad rap. Sure, lots of global state -- especially *mutable*
-state -- makes it hard to maintain large programs. It's good software
-engineering to minimize how much you use.
+全局状态名声不大好。没错，全局状态太多，尤其是*可变的*全局状态太多，会让大型程序难以维护。尽量少用全局状态，确实是良好的软件工程习惯。
 
-But when you're slapping together a simple programming language or, heck, even
-learning your first language, the flat simplicity of global variables helps. My
-first language was BASIC and, though I outgrew it eventually, it was nice that I
-didn't have to wrap my head around scoping rules before I could make a computer
-do fun stuff.
+可要是你只想赶紧搭出一门简单的编程语言，或是刚开始学人生中第一门编程语言，全局变量这种不分层次的简单做法就很有用。我学的第一门语言是 BASIC。虽然后来它渐渐满足不了我的需要，但当初不用先把作用域的规矩琢磨透，就能让计算机干些好玩的事，那感觉可真好。
 
 </aside>
 
-### Variable syntax
+### 变量的语法 <!-- #variable-syntax -->
 
-As before, we'll work through the implementation from front to back, starting
-with the syntax. Variable declarations are statements, but they are different
-from other statements, and we're going to split the statement grammar in two to
-handle them. That's because the grammar restricts where some kinds of statements
-are allowed.
+跟之前一样，我们从语法开始，顺着前端一路往后实现。变量声明虽说也是语句，跟其他语句却有些不同。为了处理它，我们要把语句的文法拆成两层。这是因为文法对某些语句能出现的位置有限制。
 
-The clauses in control flow statements -- think the then and else branches of
-an `if` statement or the body of a `while` -- are each a single statement. But
-that statement is not allowed to be one that declares a name. This is OK:
+控制流语句里的每个子句，比如 `if` 语句的 then 分支和 else 分支，或是 `while` 的循环体，都只容纳一条语句。不过，这条语句不能直接声明一个名字。下面这样写就可以。
 
 ```lox
 if (monday) print "Ugh, already?";
 ```
 
-But this is not:
+这样写却不行。
 
 ```lox
 if (monday) var beverage = "espresso";
 ```
 
-We *could* allow the latter, but it's confusing. What is the scope of that
-`beverage` variable? Does it persist after the `if` statement? If so, what is
-its value on days other than Monday? Does the variable exist at all on those
-days?
+我们*可以*允许后一种写法，可它会让人犯糊涂。变量 `beverage` 的作用域在哪儿？过了 `if` 语句，它还在吗？要是还在，那今天不是星期一的话，它的值是什么？或者说，其他日子里这个变量到底存不存在？
 
-Code like this is weird, so C, Java, and friends all disallow it. It's as if
-there are two levels of <span name="brace">"precedence"</span> for statements.
-Some places where a statement is allowed -- like inside a block or at the top
-level -- allow any kind of statement, including declarations. Others allow only
-the "higher" precedence statements that don't declare names.
+这样的代码实在别扭，所以 C、Java 等语言都不允许这么写。可以把语句想象成也有两级<span name="brace">“优先级”</span>。有些能写语句的地方，比如块内部或脚本顶层，任何语句都能写，声明也不例外。另一些地方只接受“优先级较高”的语句，也就是不直接声明名字的那些语句。
 
 <aside name="brace">
 
-In this analogy, block statements work sort of like parentheses do for
-expressions. A block is itself in the "higher" precedence level and can be used
-anywhere, like in the clauses of an `if` statement. But the statements it
-*contains* can be lower precedence. You're allowed to declare variables and
-other names inside the block. The curlies let you escape back into the full
-statement grammar from a place where only some statements are allowed.
+继续打这个比方，块语句的作用就有点像表达式里的圆括号。块本身属于“优先级较高”的那一层，放哪儿都行，比如可以放在 `if` 语句的分支上。可它*里面*的语句优先级可以低些。在块里，你可以声明变量，也可以声明其他名字。靠着这一对花括号，就能从只允许出现部分语句的地方，回到可以使用整套语句文法的天地。
 
 </aside>
 
-To accommodate the distinction, we add another rule for kinds of statements that
-declare names.
+为了体现这种区别，我们给能声明名字的那些语句另加一条规则。
 
 ```ebnf
 program        → declaration* EOF ;
@@ -376,24 +246,17 @@ statement      → exprStmt
                | printStmt ;
 ```
 
-Declaration statements go under the new `declaration` rule. Right now, it's only
-variables, but later it will include functions and classes. Any place where a
-declaration is allowed also allows non-declaring statements, so the
-`declaration` rule falls through to `statement`. Obviously, you can declare
-stuff at the top level of a script, so `program` routes to the new rule.
+能声明名字的语句都归到新的 `declaration` 规则下面。目前只有变量声明，以后还会有函数和类。凡是允许写声明的地方，也允许写不作声明的语句，所以 `declaration` 规则最后还有个 `statement` 分支。脚本顶层显然允许声明东西，于是 `program` 也改为引用新规则。
 
-The rule for declaring a variable looks like:
+声明变量的规则如下。
 
 ```ebnf
 varDecl        → "var" IDENTIFIER ( "=" expression )? ";" ;
 ```
 
-Like most statements, it starts with a leading keyword. In this case, `var`.
-Then an identifier token for the name of the variable being declared, followed
-by an optional initializer expression. Finally, we put a bow on it with the
-semicolon.
+跟大多数语句一样，它用关键字打头，这里是 `var`。接着是一个标识符词法单元，给出要声明的变量名。名字后面可以跟一个用于初始化的表达式。最后再系个蝴蝶结，用分号收尾。
 
-To access a variable, we define a new kind of primary expression.
+为了访问变量，我们再定义一种基本表达式。
 
 ```ebnf
 primary        → "true" | "false" | "nil"
@@ -402,209 +265,139 @@ primary        → "true" | "false" | "nil"
                | IDENTIFIER ;
 ```
 
-That `IDENTIFIER` clause matches a single identifier token, which is understood
-to be the name of the variable being accessed.
+这里的 `IDENTIFIER` 分支匹配单个标识符词法单元，把它当作要访问的变量的名字。
 
-These new grammar rules get their corresponding syntax trees. Over in the AST
-generator, we add a <span name="var-stmt-ast">new statement</span> node for a
-variable declaration.
+新的文法规则也得有对应的语法树。回到 AST 生成器里，为变量声明添加一个<span name="var-stmt-ast">新的语句节点</span>。
 
 ^code var-stmt-ast (1 before, 1 after)
 
 <aside name="var-stmt-ast">
 
-The generated code for the new node is in [Appendix II][appendix-var-stmt].
+新节点的生成代码见[附录二][appendix-var-stmt]。
 
 [appendix-var-stmt]: appendix-ii.html#variable-statement
 
 </aside>
 
-It stores the name token so we know what it's declaring, along with the
-initializer expression. (If there isn't an initializer, that field is `null`.)
+这个节点保存变量名的词法单元，让我们知道声明的是什么，同时还保存初始化表达式。（没有初始化表达式时，相应的字段就是 `null`。）
 
-Then we add an expression node for accessing a variable.
+然后加上一个用于读取变量的表达式节点。
 
 ^code var-expr (1 before, 1 after)
 
-<span name="var-expr-ast">It's</span> simply a wrapper around the token for the
-variable name. That's it. As always, don't forget to run the AST generator
-script so that you get updated "Expr.java" and "Stmt.java" files.
+<span name="var-expr-ast">它</span>只是给变量名的词法单元包了一层，仅此而已。跟往常一样，别忘了运行 AST 生成脚本，更新“Expr.java”和“Stmt.java”。
 
 <aside name="var-expr-ast">
 
-The generated code for the new node is in [Appendix II][appendix-var-expr].
+新节点的生成代码见[附录二][appendix-var-expr]。
 
 [appendix-var-expr]: appendix-ii.html#variable-expression
 
 </aside>
 
-### Parsing variables
+### 分析变量 <!-- #parsing-variables -->
 
-Before we parse variable statements, we need to shift around some code to make
-room for the new `declaration` rule in the grammar. The top level of a program
-is now a list of declarations, so the entrypoint method to the parser changes.
+分析变量声明语句之前，得先挪动几处代码，给文法里新增的 `declaration` 规则腾出地方。程序的顶层现在是一列声明，语法分析器的入口方法也得跟着改。
 
 ^code parse-declaration (3 before, 4 after)
 
-That calls this new method:
+这里调用了一个新方法。
 
 ^code declaration
 
-Hey, do you remember way back in that [earlier chapter][parsing] when we put the
-infrastructure in place to do error recovery? We are finally ready to hook that
-up.
+嘿，还记得[讲表达式语法分析的那一章][parsing]里，我们为错误恢复搭好的那套架子吗？终于能把它接上了。
 
 [parsing]: parsing-expressions.html
 [error recovery]: parsing-expressions.html#panic-mode-error-recovery
 
-This `declaration()` method is the method we call repeatedly when parsing a
-series of statements in a block or a script, so it's the right place to
-synchronize when the parser goes into panic mode. The whole body of this method
-is wrapped in a try block to catch the exception thrown when the parser begins
-error recovery. This gets it back to trying to parse the beginning of the next
-statement or declaration.
+分析一个块或脚本里的一连串语句时，我们会反复调用 `declaration()` 方法。语法分析器进入恐慌模式后，正适合在这个位置做同步。我们把整个方法体包进 try 块，捕获语法分析器开始错误恢复时抛出的异常。这样一来，它就能回到语句或声明的开头，试着分析下一条了。
 
-The real parsing happens inside the try block. First, it looks to see if we're
-at a variable declaration by looking for the leading `var` keyword. If not, it
-falls through to the existing `statement()` method that parses `print` and
-expression statements.
+真正的语法分析在 try 块里进行。先检查开头有没有关键字 `var`，看看眼前是不是一条变量声明。如果不是，就转到已有的 `statement()` 方法，由它来分析 `print` 语句和表达式语句。
 
-Remember how `statement()` tries to parse an expression statement if no other
-statement matches? And `expression()` reports a syntax error if it can't parse
-an expression at the current token? That chain of calls ensures we report an
-error if a valid declaration or statement isn't parsed.
+还记得吗？要是没匹配上其他种类的语句，`statement()` 就会尝试分析一条表达式语句。而 `expression()` 如果没法从当前词法单元开始分析出一个表达式，就会报告语法错误。这串调用保证了，只要没能分析出合法的声明或语句，我们总会报错。
 
-When the parser matches a `var` token, it branches to:
+匹配到 `var` 词法单元时，语法分析器转到下面这个方法。
 
 ^code parse-var-declaration
 
-As always, the recursive descent code follows the grammar rule. The parser has
-already matched the `var` token, so next it requires and consumes an identifier
-token for the variable name.
+照例，递归下降的代码紧跟着文法规则走。语法分析器已经匹配了 `var`，接下来就要求有一个标识符词法单元作为变量名，并把它读掉。
 
-Then, if it sees an `=` token, it knows there is an initializer expression and
-parses it. Otherwise, it leaves the initializer `null`. Finally, it consumes the
-required semicolon at the end of the statement. All this gets wrapped in a
-Stmt.Var syntax tree node and we're groovy.
+随后，如果看见 `=`，就知道还有个初始化表达式，接着把它分析出来。否则，初始化表达式就保持为 `null`。最后，读掉语句末尾必不可少的分号。把这些信息装进一个 Stmt.Var 语法树节点，齐活。
 
-Parsing a variable expression is even easier. In `primary()`, we look for an
-identifier token.
+分析变量表达式就更简单了。在 `primary()` 里找一个标识符词法单元就行。
 
 ^code parse-identifier (2 before, 2 after)
 
-That gives us a working front end for declaring and using variables. All that's
-left is to feed it into the interpreter. Before we get to that, we need to talk
-about where variables live in memory.
+至此，声明和使用变量所需的前端就能工作了。接下来只要把结果交给解释器。不过，动手之前，我们得先谈谈变量在内存里住哪儿。
 
-## Environments
+## 环境 <!-- #environments -->
 
-The bindings that associate variables to values need to be stored somewhere.
-Ever since the Lisp folks invented parentheses, this data structure has been
-called an <span name="env">**environment**</span>.
+把变量和值关联起来的绑定，总得有个地方存放。自从搞 Lisp 的那帮人发明了圆括号，存放这些绑定的数据结构就一直叫作<span name="env">**环境**</span>（environment）。
 
-<img src="image/statements-and-state/environment.png" alt="An environment containing two bindings." />
+<img src="image/statements-and-state/environment.png" alt="环境中有两条绑定，a 的值为 1，b 的值为 2。" />
 
 <aside name="env">
 
-I like to imagine the environment literally, as a sylvan wonderland where
-variables and values frolic.
+我喜欢照着“环境”的字面意思去想象它，仿佛那是一片林木葱茏的仙境，变量和值在其间嬉戏。
 
 </aside>
 
-You can think of it like a <span name="map">map</span> where the keys are
-variable names and the values are the variable's, uh, values. In fact, that's
-how we'll implement it in Java. We could stuff that map and the code to manage
-it right into Interpreter, but since it forms a nicely delineated concept, we'll
-pull it out into its own class.
+你可以把它看作一张<span name="map">映射表</span>，键是变量名，值嘛，呃，就是变量的值。事实上，我们在 Java 里还真就要这么实现。把这张表和管理它的代码直接塞进 Interpreter 也行，不过“环境”本身就是个界定得很清楚的概念，值得单独提出来写成一个类。
 
-Start a new file and add:
+新建一个文件，加上下面的代码。
 
 <aside name="map">
 
-Java calls them **maps** or **hashmaps**. Other languages call them **hash
-tables**, **dictionaries** (Python and C#), **hashes** (Ruby and Perl),
-**tables** (Lua), or **associative arrays** (PHP). Way back when, they were
-known as **scatter tables**.
+在 Java 里，这类数据结构叫**映射**（map）或**哈希映射**（hashmap）。在其他语言里，还有**哈希表**（hash table）、**字典**（Python 和 C#）、**哈希**（Ruby 和 Perl）、**表**（Lua）或**关联数组**（PHP）等叫法。很早以前，人们还叫它**散列表**（scatter table）。
 
 </aside>
 
 ^code environment-class
 
-There's a Java Map in there to store the bindings. It uses bare strings for the
-keys, not tokens. A token represents a unit of code at a specific place in the
-source text, but when it comes to looking up variables, all identifier tokens
-with the same name should refer to the same variable (ignoring scope for now).
-Using the raw string ensures all of those tokens refer to the same map key.
+里面有一个 Java Map，用来存放绑定。键用的是普通字符串，而非词法单元。一个词法单元代表源文本里某个具体位置上的一小段代码。可查找变量时，暂且不考虑作用域，所有名字相同的标识符词法单元都应该指向同一个变量。直接用名字的字符串作键，就能保证这些词法单元在表里查的是同一个键。
 
-There are two operations we need to support. First, a variable definition binds
-a new name to a value.
+我们需要支持两种操作。第一种是定义变量，把一个新名字绑定到一个值上。
 
 ^code environment-define
 
-Not exactly brain surgery, but we have made one interesting semantic choice.
-When we add the key to the map, we don't check to see if it's already present.
-That means that this program works:
+这算不上什么高难度手术，可我们已经做出了一项有意思的语义选择。往表里添加键时，我们没去检查这个键是不是已经存在。也就是说，下面这段程序能正常运行。
 
 ```lox
 var a = "before";
-print a; // "before".
+print a; // 打印 "before"。
 var a = "after";
-print a; // "after".
+print a; // 打印 "after"。
 ```
 
-A variable statement doesn't just define a *new* variable, it can also be used
-to *re*define an existing variable. We could <span name="scheme">choose</span>
-to make this an error instead. The user may not intend to redefine an existing
-variable. (If they did mean to, they probably would have used assignment, not
-`var`.) Making redefinition an error would help them find that bug.
+一条变量声明语句既能定义*新*变量，也能*重新定义*已有的变量。当然，我们也可以<span name="scheme">选择</span>把后一种情况判为错误。用户未必是有意要重新定义已有变量的。（如果真想改它的值，大概就会用赋值，而不会用 `var`。）禁止重复定义，有助于用户发现这种 bug。
 
-However, doing so interacts poorly with the REPL. In the middle of a REPL
-session, it's nice to not have to mentally track which variables you've already
-defined. We could allow redefinition in the REPL but not in scripts, but then
-users would have to learn two sets of rules, and code copied and pasted from one
-form to the other might not work.
+可这个规矩跟 REPL 不大合得来。在 REPL 里一边写一边试，要是不必时刻记着之前定义过哪些变量，会轻松许多。我们也可以允许在 REPL 里重复定义，在脚本里却不允许。可那样一来，用户就得学两套规则，从一处复制粘贴到另一处的代码还未必能跑。
 
 <aside name="scheme">
 
-My rule about variables and scoping is, "When in doubt, do what Scheme does".
-The Scheme folks have probably spent more time thinking about variable scope
-than we ever will -- one of the main goals of Scheme was to introduce lexical
-scoping to the world -- so it's hard to go wrong if you follow in their
-footsteps.
+关于变量和作用域，我有个准则：“拿不定主意，就看 Scheme 怎么做。”搞 Scheme 的人花在研究变量作用域上的时间，恐怕比我们这辈子能花的都多。毕竟，向世人推广词法作用域就是 Scheme 的主要目标之一。跟着他们的脚步走，多半错不了。
 
-Scheme allows redefining variables at the top level.
+Scheme 允许在顶层重新定义变量。
 
 </aside>
 
-So, to keep the two modes consistent, we'll allow it -- at least for global
-variables. Once a variable exists, we need a way to look it up.
+所以，为了让两种运行方式的行为一致，我们也允许重复定义，至少对全局变量如此。变量有了，还得能找到它。
 
 ^code environment-get (2 before, 1 after)
 
-This is a little more semantically interesting. If the variable is found, it
-simply returns the value bound to it. But what if it's not? Again, we have a
-choice:
+这里的语义就更值得琢磨了。找到了变量，直接返回绑定在它上面的值就好。可要是没找到呢？我们又有几种选择。
 
-* Make it a syntax error.
+* 当作静态错误。
 
-* Make it a runtime error.
+* 当作运行时错误。
 
-* Allow it and return some default value like `nil`.
+* 允许这么做，返回某个默认值，比如 `nil`。
 
-Lox is pretty lax, but the last option is a little *too* permissive to me.
-Making it a syntax error -- a compile-time error -- seems like a smart choice.
-Using an undefined variable is a bug, and the sooner you detect the mistake, the
-better.
+Lox 对用户相当宽容，可在我看来，最后一个选项还是宽容得有点*过头*了。把它当作静态错误，在编译时就报出来，听起来倒是明智之举。用到没定义的变量是个 bug，越早发现越好。
 
-The problem is that *using* a variable isn't the same as *referring* to it. You
-can refer to a variable in a chunk of code without immediately evaluating it if
-that chunk of code is wrapped inside a function. If we make it a static error to
-*mention* a variable before it's been declared, it becomes much harder to define
-recursive functions.
+问题在于，实际*使用*一个变量，跟在代码里*提到*它是两回事。只要把一段代码包在函数里，就能先在里面引用一个变量，却不马上对它求值。要是规定变量声明之前连名字都不能*提*，提了就算静态错误，定义递归函数可就难多了。
 
-We could accommodate single recursion -- a function that calls itself -- by
-declaring the function's own name before we examine its body. But that doesn't
-help with mutually recursive procedures that call each other. Consider:
+直接递归倒还好办。要让函数调用自己，只需先声明它自己的名字，再检查函数体就行。可要是两个函数相互调用，构成相互递归，这一招就不灵了。来看个例子。
 
 <span name="contrived"></span>
 
@@ -622,89 +415,57 @@ fun isEven(n) {
 
 <aside name="contrived">
 
-Granted, this is probably not the most efficient way to tell if a number is even
-or odd (not to mention the bad things that happen if you pass a non-integer or
-negative number to them). Bear with me.
+我承认，这恐怕不是判断奇偶性最高效的方法。至于传进来的要是个非整数或者负数会有什么惨况，咱们就更别提了。先将就着看吧。
 
 </aside>
 
-The `isEven()` function isn't defined by the <span name="declare">time</span> we
-are looking at the body of `isOdd()` where it's called. If we swap the order of
-the two functions, then `isOdd()` isn't defined when we're looking at
-`isEven()`'s body.
+在 `isOdd()` 的函数体里看到对 `isEven()` 的调用<span name="declare">时</span>，后者还没定义。调换两个函数的顺序呢？检查 `isEven()` 的函数体时，`isOdd()` 又还没定义。
 
 <aside name="declare">
 
-Some statically typed languages like Java and C# solve this by specifying that
-the top level of a program isn't a sequence of imperative statements. Instead, a
-program is a set of declarations which all come into being simultaneously. The
-implementation declares *all* of the names before looking at the bodies of *any*
-of the functions.
+Java 和 C# 等静态类型语言有一种解决办法。它们规定，程序的顶层由一组同时生效的声明构成，而非一串依次执行的命令式语句。实现时，先把*所有*名字都声明好，才开始检查*任何一个*函数的函数体。
 
-Older languages like C and Pascal don't work like this. Instead, they force you
-to add explicit *forward declarations* to declare a name before it's fully
-defined. That was a concession to the limited computing power at the time. They
-wanted to be able to compile a source file in one single pass through the text,
-so those compilers couldn't gather up all of the declarations first before
-processing function bodies.
+C 和 Pascal 这样的老语言用的是另一种办法。名字的完整定义还在后面？那就得显式地写一条*前向声明*，先把名字声明出来。这是向当年有限的计算能力作出的让步。设计者希望只扫描一遍源文件就能完成编译，所以编译器没法在处理函数体之前先收集齐所有声明。
 
 </aside>
 
-Since making it a *static* error makes recursive declarations too difficult,
-we'll defer the error to runtime. It's OK to refer to a variable before it's
-defined as long as you don't *evaluate* the reference. That lets the program
-for even and odd numbers work, but you'd get a runtime error in:
+既然把它当作*静态*错误会让递归声明变得太难写，那就把报错推迟到运行时好了。在定义变量之前引用它没问题，只要别在这时候就对这个引用*求值*。这样，刚才判断奇偶性的程序就能正常工作，而下面的程序会引发运行时错误。
 
 ```lox
 print a;
 var a = "too late!";
 ```
 
-As with type errors in the expression evaluation code, we report a runtime error
-by throwing an exception. The exception contains the variable's token so we can
-tell the user where in their code they messed up.
+跟表达式求值时处理类型错误一样，报告运行时错误靠的是抛出异常。异常里带着变量名的词法单元，这样我们就能指出用户的代码错在什么地方。
 
-### Interpreting global variables
+### 全局变量的定义与读取 <!-- #interpreting-global-variables -->
 
-The Interpreter class gets an instance of the new Environment class.
+给 Interpreter 类配上一个新建的 Environment 实例。
 
 ^code environment-field (2 before, 1 after)
 
-We store it as a field directly in Interpreter so that the variables stay in
-memory as long as the interpreter is still running.
+我们把环境直接保存在 Interpreter 的字段里。只要解释器还在运行，变量就会一直留在内存里。
 
-We have two new syntax trees, so that's two new visit methods. The first is for
-declaration statements.
+新增了两种语法树节点，就得添两个访问方法。先看处理声明语句的那个。
 
 ^code visit-var
 
-If the variable has an initializer, we evaluate it. If not, we have another
-choice to make. We could have made this a syntax error in the parser by
-*requiring* an initializer. Most languages don't, though, so it feels a little
-harsh to do so in Lox.
+如果变量带有初始化表达式，就对它求值。如果没有呢？这又得做个选择。我们本来可以在语法分析器里*强制要求*提供初始化表达式，缺了就算语法错误。不过，大多数语言都不这样要求，Lox 要是如此规定，未免显得有点苛刻。
 
-We could make it a runtime error. We'd let you define an uninitialized variable,
-but if you accessed it before assigning to it, a runtime error would occur. It's
-not a bad idea, but most dynamically typed languages don't do that. Instead,
-we'll keep it simple and say that Lox sets a variable to `nil` if it isn't
-explicitly initialized.
+也可以把它当作运行时错误来处理。允许你定义一个未初始化的变量，可要是在给它赋值前就试图读取它，就会发生运行时错误。这个主意不坏，不过大多数动态类型语言都没这么做。咱们还是简单点，Lox 规定，变量如果没有显式初始化，初值就是 `nil`。
 
 ```lox
 var a;
-print a; // "nil".
+print a; // 打印 "nil"。
 ```
 
-Thus, if there isn't an initializer, we set the value to `null`, which is the
-Java representation of Lox's `nil` value. Then we tell the environment to bind
-the variable to that value.
+所以，如果没有初始化表达式，我们就把值设为 `null`。这正是 Lox 的 `nil` 在 Java 里的表示。接着，告诉环境把变量绑定到这个值上。
 
-Next, we evaluate a variable expression.
+再看怎样给变量表达式求值。
 
 ^code visit-variable
 
-This simply forwards to the environment which does the heavy lifting to make
-sure the variable is defined. With that, we've got rudimentary variables
-working. Try this out:
+这里只管把查找的活儿转交给环境，由它费心确认变量是否已经定义。这样，最基本的变量功能就实现了。试试下面这段代码。
 
 ```lox
 var a = 1;
@@ -712,47 +473,29 @@ var b = 2;
 print a + b;
 ```
 
-We can't reuse *code* yet, but we can start to build up programs that reuse
-*data*.
+我们还不能复用*代码*，不过已经能开始编写复用*数据*的程序了。
 
-## Assignment
+## 赋值 <!-- #assignment -->
 
-It's possible to create a language that has variables but does not let you
-reassign -- or **mutate** -- them. Haskell is one example. SML supports only
-mutable references and arrays -- variables cannot be reassigned. Rust steers you
-away from mutation by requiring a `mut` modifier to enable assignment.
+一门语言完全可以有变量，却不允许重新给变量赋值，也就是不允许**改变**（mutate）变量的值。Haskell 就是个例子。SML 允许修改引用单元和数组，却不能给变量重新赋值。Rust 则要求你显式加上 `mut` 修饰符才能重新赋值，借此引导你少做修改。
 
-Mutating a variable is a side effect and, as the name suggests, some language
-folks think side effects are <span name="pure">dirty</span> or inelegant. Code
-should be pure math that produces values -- crystalline, unchanging ones -- like
-an act of divine creation. Not some grubby automaton that beats blobs of data
-into shape, one imperative grunt at a time.
+改变变量的值会产生副作用。“副作用”这个名字本身就透出了一些语言研究者的态度，在他们看来，副作用有点<span name="pure">不干净</span>，不够优雅。代码理应是纯粹的数学，宛如神明创世，创造出晶莹剔透、亘古不变的值。哪能像台油腻腻的机器，哼哧哼哧执行着一道道命令，把一团团数据捶打成形呢？
 
 <aside name="pure">
 
-I find it delightful that the same group of people who pride themselves on
-dispassionate logic are also the ones who can't resist emotionally loaded terms
-for their work: "pure", "side effect", "lazy", "persistent", "first-class",
-"higher-order".
+有意思的是，最以冷静客观的逻辑推理为傲的那群人，偏偏又忍不住给自己的工作取些感情色彩十足的名字。什么“纯粹”“副作用”“惰性”“持久”“一等”“高阶”，不一而足。
 
 </aside>
 
-Lox is not so austere. Lox is an imperative language, and mutation comes with
-the territory. Adding support for assignment doesn't require much work. Global
-variables already support redefinition, so most of the machinery is there now.
-Mainly, we're missing an explicit assignment notation.
+Lox 没这么清心寡欲。它是命令式语言，修改状态本来就是分内之事。加上赋值功能并不费劲。全局变量已经支持重复定义，需要的机制大半都齐了。现在主要缺的是一种显式的赋值写法。
 
-### Assignment syntax
+### 赋值的语法 <!-- #assignment-syntax -->
 
-That little `=` syntax is more complex than it might seem. Like most C-derived
-languages, assignment is an <span name="assign">expression</span> and not a
-statement. As in C, it is the lowest precedence expression form. That means the
-rule slots between `expression` and `equality` (the next lowest precedence
-expression).
+别看 `=` 只有小小一个符号，语法上却比乍看起来复杂。跟大多数衍生自 C 的语言一样，Lox 里的赋值属于<span name="assign">表达式</span>，不属于语句。在 Lox 里，赋值的优先级最低。（在 C 里，逗号运算符的优先级还要更低。）因此，赋值规则刚好插在 `expression` 和优先级倒数第二的 `equality` 之间。
 
 <aside name="assign">
 
-In some other languages, like Pascal, Python, and Go, assignment is a statement.
+在另一些语言里，比如 Pascal、Python 和 Go，普通赋值则是语句。
 
 </aside>
 
@@ -762,70 +505,48 @@ assignment     → IDENTIFIER "=" assignment
                | equality ;
 ```
 
-This says an `assignment` is either an identifier followed by an `=` and an
-expression for the value, or an `equality` (and thus any other) expression.
-Later, `assignment` will get more complex when we add property setters on
-objects, like:
+这两条规则说的是，`assignment` 可以是一个标识符，后跟一个 `=`，再跟一个算出新值的表达式。它也可以匹配 `equality`，这样一来，判等表达式和优先级更高的各种表达式就都包含在内了。等以后允许给对象的属性赋值时，`assignment` 规则还会变得更复杂些。比如，我们得能处理这样的代码。
 
 ```lox
 instance.field = "value";
 ```
 
-The easy part is adding the <span name="assign-ast">new syntax tree node</span>.
+简单的部分是添加<span name="assign-ast">新的语法树节点</span>。
 
 ^code assign-expr (1 before, 1 after)
 
 <aside name="assign-ast">
 
-The generated code for the new node is in [Appendix II][appendix-assign].
+新节点的生成代码见[附录二][appendix-assign]。
 
 [appendix-assign]: appendix-ii.html#assign-expression
 
 </aside>
 
-It has a token for the variable being assigned to, and an expression for the new
-value. After you run the AstGenerator to get the new Expr.Assign class, swap out
-the body of the parser's existing `expression()` method to match the updated
-rule.
+它有一个词法单元，表示要给哪个变量赋值，还有一个表达式，用来算出新值。运行 AST 生成器，得到新的 Expr.Assign 类之后，替换语法分析器里原有的 `expression()` 方法体，让它跟更新后的规则一致。
 
 ^code expression (1 before, 1 after)
 
-Here is where it gets tricky. A single token lookahead recursive descent parser
-can't see far enough to tell that it's parsing an assignment until *after* it
-has gone through the left-hand side and stumbled onto the `=`. You might wonder
-why it even needs to. After all, we don't know we're parsing a `+` expression
-until after we've finished parsing the left operand.
+难点来了。递归下降语法分析器如果只能前瞻一个词法单元，就看不了那么远。得把左边的部分全分析完，撞上 `=` *之后*，它才知道自己正在分析赋值表达式。你也许会问，干吗非得提前知道？分析 `+` 表达式时，不也是等左操作数分析完才知道的吗？
 
-The difference is that the left-hand side of an assignment isn't an expression
-that evaluates to a value. It's a sort of pseudo-expression that evaluates to a
-"thing" you can assign to. Consider:
+区别在于，赋值左侧的任务并不是算出一个值。它有点像个“准表达式”，算出来的是个能往里面赋值的“东西”。看这个例子。
 
 ```lox
 var a = "before";
 a = "value";
 ```
 
-On the second line, we don't *evaluate* `a` (which would return the string
-"before"). We figure out what variable `a` refers to so we know where to store
-the right-hand side expression's value. The [classic terms][l-value] for these
-two <span name="l-value">constructs</span> are **l-value** and **r-value**. All
-of the expressions that we've seen so far that produce values are r-values. An
-l-value "evaluates" to a storage location that you can assign into.
+第二行里，我们并不对 `a` *求值*（那样会得到字符串“before”）。我们要弄清 `a` 指的是哪个变量，才知道把右侧表达式的值存到哪儿去。指称这两种<span name="l-value">结构</span>的[经典术语][l-value]是**左值**（l-value）和**右值**（r-value）。此前见过的那些能产生值的表达式都是右值。左值“求值”的结果则是一个可以写入的存储位置。
 
 [l-value]: https://en.wikipedia.org/wiki/Value_(computer_science)#lrvalue
 
 <aside name="l-value">
 
-In fact, the names come from assignment expressions: *l*-values appear on the
-*left* side of the `=` in an assignment, and *r*-values on the *right*.
+其实，名字就来自赋值表达式。*左*值出现在赋值号 `=` 的*左边*，*右*值出现在*右边*。
 
 </aside>
 
-We want the syntax tree to reflect that an l-value isn't evaluated like a normal
-expression. That's why the Expr.Assign node has a *Token* for the left-hand
-side, not an Expr. The problem is that the parser doesn't know it's parsing an
-l-value until it hits the `=`. In a complex l-value, that may occur <span
-name="many">many</span> tokens later.
+左值的求值方式跟普通表达式不同，我们希望语法树能体现这一点。因此，Expr.Assign 节点的左侧用的是 *Token*，而非 Expr。可问题是，语法分析器在遇到 `=` 之前，根本不知道自己正在分析左值。碰上复杂的左值，可能要读过<span name="many">许多</span>词法单元才能看见等号。
 
 ```lox
 makeList().head.next = node;
@@ -833,50 +554,31 @@ makeList().head.next = node;
 
 <aside name="many">
 
-Since the receiver of a field assignment can be any expression, and expressions
-can be as long as you want to make them, it may take an *unbounded* number of
-tokens of lookahead to find the `=`.
+给字段赋值时，接收者可以是任意表达式，而表达式想写多长就能写多长。所以，要向前看到 `=`，前瞻长度可能*没有上限*。
 
 </aside>
 
-We have only a single token of lookahead, so what do we do? We use a little
-trick, and it looks like this:
+可我们只能前瞻一个词法单元，怎么办呢？耍个小花招，像这样。
 
 ^code parse-assignment
 
-Most of the code for parsing an assignment expression looks similar to that of
-the other binary operators like `+`. We parse the left-hand side, which can be
-any expression of higher precedence. If we find an `=`, we parse the right-hand
-side and then wrap it all up in an assignment expression tree node.
+赋值表达式的分析代码，大部分跟处理 `+` 之类的二元运算符很像。先分析左侧，它可以是优先级更高的任意表达式。要是找到了 `=`，就再分析右侧，然后把它们一起装进一个赋值表达式节点里。
 
 <aside name="no-throw">
 
-We *report* an error if the left-hand side isn't a valid assignment target, but
-we don't *throw* it because the parser isn't in a confused state where we need
-to go into panic mode and synchronize.
+如果赋值的左侧不是合法的赋值目标，我们会*报告*错误，却不*抛出*异常。语法分析器并没有乱了阵脚，用不着进入恐慌模式做同步。
 
 </aside>
 
-One slight difference from binary operators is that we don't loop to build up a
-sequence of the same operator. Since assignment is right-associative, we instead
-recursively call `assignment()` to parse the right-hand side.
+有一点跟其他二元运算符略有不同。我们没有用循环来处理一连串相同的运算符。赋值是右结合的，所以我们递归调用 `assignment()` 来分析右侧。
 
-The trick is that right before we create the assignment expression node, we look
-at the left-hand side expression and figure out what kind of assignment target
-it is. We convert the r-value expression node into an l-value representation.
+花招就在创建赋值表达式节点的前一刻。我们回头看一眼左边的表达式，判断它属于哪种赋值目标，再把这个表示右值的表达式节点转换成左值的表示形式。
 
-This conversion works because it turns out that every valid assignment target
-happens to also be <span name="converse">valid syntax</span> as a normal
-expression. Consider a complex field assignment like:
+之所以能这样转换，是因为每一个合法的赋值目标，恰好也都符合普通表达式的<span name="converse">语法规则</span>。比如下面这个稍微复杂点的字段赋值。
 
 <aside name="converse">
 
-You can still use this trick even if there are assignment targets that are not
-valid expressions. Define a **cover grammar**, a looser grammar that accepts
-all of the valid expression *and* assignment target syntaxes. When you hit
-an `=`, report an error if the left-hand side isn't within the valid assignment
-target grammar. Conversely, if you *don't* hit an `=`, report an error if the
-left-hand side isn't a valid *expression*.
+就算有些赋值目标不能用作合法的表达式，这一招照样能用。可以先定义一套**覆盖文法**（cover grammar），把规则放宽，让它既能接受所有合法的表达式，*也能*接受所有合法的赋值目标。碰到 `=` 时，如果左侧不符合赋值目标的文法，就报错。反过来，如果*没*碰到 `=`，而先前读到的部分又不符合*表达式*的文法，也报错。
 
 </aside>
 
@@ -884,19 +586,15 @@ left-hand side isn't a valid *expression*.
 newPoint(x + 2, 0).y = 3;
 ```
 
-The left-hand side of that assignment could also work as a valid expression.
+把赋值左边的部分单独拿出来，就是个合法的表达式。
 
 ```lox
 newPoint(x + 2, 0).y;
 ```
 
-The first example sets the field, the second gets it.
+第一个例子写入字段，第二个例子读取字段。
 
-This means we can parse the left-hand side *as if it were* an expression and
-then after the fact produce a syntax tree that turns it into an assignment
-target. If the left-hand side expression isn't a <span name="paren">valid</span>
-assignment target, we fail with a syntax error. That ensures we report an error
-on code like this:
+这意味着，我们可以*姑且把*左侧当作普通表达式来分析，事后再生成一棵把它当作赋值目标的语法树。如果左侧的表达式不是<span name="paren">合法的</span>赋值目标，就报告语法错误。这样就能确保下面这段代码会报错。
 
 ```lox
 a + b = c;
@@ -904,128 +602,90 @@ a + b = c;
 
 <aside name="paren">
 
-Way back in the parsing chapter, I said we represent parenthesized expressions
-in the syntax tree because we'll need them later. This is why. We need to be
-able to distinguish these cases:
+还记得讲语法分析时，我说圆括号之所以要在语法树里单占一个节点，是因为后面用得着吗？为的就是现在。我们需要区分下面这两种情形。
 
 ```lox
-a = 3;   // OK.
-(a) = 3; // Error.
+a = 3;   // 合法。
+(a) = 3; // 报错。
 ```
 
 </aside>
 
-Right now, the only valid target is a simple variable expression, but we'll add
-fields later. The end result of this trick is an assignment expression tree node
-that knows what it is assigning to and has an expression subtree for the value
-being assigned. All with only a single token of lookahead and no backtracking.
+目前，只有简单的变量表达式能当合法的赋值目标，以后还会加上字段。用了这个小花招，最后得到的赋值表达式节点既知道要给谁赋值，也有一棵子表达式树用来计算要赋的值。从头到尾只需前瞻一个词法单元，一步也不必回溯。
 
-### Assignment semantics
+### 赋值的语义 <!-- #assignment-semantics -->
 
-We have a new syntax tree node, so our interpreter gets a new visit method.
+有了新的语法树节点，解释器里也要添一个访问方法。
 
 ^code visit-assign
 
-For obvious reasons, it's similar to variable declaration. It evaluates the
-right-hand side to get the value, then stores it in the named variable. Instead
-of using `define()` on Environment, it calls this new method:
+不难看出，它跟变量声明的处理方式很像。先对右侧求值，再把得到的值存进指定名字的变量里。这次不调用 Environment 的 `define()`，而是调用下面这个新方法。
 
 ^code environment-assign
 
-The key difference between assignment and definition is that assignment is not
-<span name="new">allowed</span> to create a *new* variable. In terms of our
-implementation, that means it's a runtime error if the key doesn't already exist
-in the environment's variable map.
+赋值和定义有个关键区别，赋值<span name="new">不能</span>创建*新*变量。落实到我们的实现上，就是说，环境的变量映射表里要是还没有这个键，赋值就会引发运行时错误。
 
 <aside name="new">
 
-Unlike Python and Ruby, Lox doesn't do [implicit variable declaration][].
+跟 Python 和 Ruby 不同，Lox 不支持[隐式变量声明][implicit variable declaration]。
 
 [implicit variable declaration]: #design-note
 
 </aside>
 
-The last thing the `visit()` method does is return the assigned value. That's
-because assignment is an expression that can be nested inside other expressions,
-like so:
+`visitAssignExpr()` 方法最后做的一件事，是返回刚刚赋给变量的值。这是因为赋值本身是个表达式，可以嵌套在其他表达式里。比如这样。
 
 ```lox
 var a = 1;
-print a = 2; // "2".
+print a = 2; // 打印 "2"。
 ```
 
-Our interpreter can now create, read, and modify variables. It's about as
-sophisticated as early <span name="basic">BASICs</span>. Global variables are
-simple, but writing a large program when any two chunks of code can accidentally
-step on each other's state is no fun. We want *local* variables, which means
-it's time for *scope*.
+现在，解释器可以创建、读取和修改变量了。论本事，差不多赶上了早期的 <span name="basic">BASIC</span>。全局变量简单是简单，可随便哪两段代码都可能不小心弄乱彼此的状态，用它来写大程序就不那么愉快了。我们想要*局部*变量，这就得谈谈*作用域*了。
 
 <aside name="basic">
 
-Maybe a little better than that. Unlike some old BASICs, Lox can handle variable
-names longer than two characters.
+也许还要强上那么一点。Lox 允许变量名超过两个字符，有些老式 BASIC 可做不到。
 
 </aside>
 
-## Scope
+## 作用域 <!-- #scope -->
 
-A **scope** defines a region where a name maps to a certain entity. Multiple
-scopes enable the same name to refer to different things in different contexts.
-In my house, "Bob" usually refers to me. But maybe in your town you know a
-different Bob. Same name, but different dudes based on where you say it.
+**作用域**（scope）划定了一个范围，在这个范围里，某个名字指代某个特定的实体。有了多个作用域，同一个名字就可以在不同的上下文里指代不同的东西。在我家，说起“鲍勃”，通常指的是我。可在你住的镇子上，也许你还认识另一个鲍勃。名字一样，在哪儿喊，喊的就可能是不同的人。
 
-<span name="lexical">**Lexical scope**</span> (or the less commonly heard
-**static scope**) is a specific style of scoping where the text of the program
-itself shows where a scope begins and ends. In Lox, as in most modern languages,
-variables are lexically scoped. When you see an expression that uses some
-variable, you can figure out which variable declaration it refers to just by
-statically reading the code.
+有一种划分作用域的方式，光看程序文本本身就能知道作用域从哪里开始、到哪里结束。这叫作<span name="lexical">**词法作用域**</span>（lexical scope），也有个不那么常用的名字叫**静态作用域**。和大多数现代语言一样，Lox 中的变量采用词法作用域。看到一个用到了变量的表达式，单靠静态阅读代码，就能判定它引用的是哪一处变量声明。
 
 <aside name="lexical">
 
-"Lexical" comes from the Greek "lexikos" which means "related to words". When we
-use it in programming languages, it usually means a thing you can figure out
-from source code itself without having to execute anything.
+lexical 源自希腊语 lexikos，意思是“跟词有关的”。在编程语言的语境中，说某件事是“词法的”，通常意味着光从源码就能弄清楚它，无须执行代码。
 
-Lexical scope came onto the scene with ALGOL. Earlier languages were often
-dynamically scoped. Computer scientists back then believed dynamic scope was
-faster to execute. Today, thanks to early Scheme hackers, we know that isn't
-true. If anything, it's the opposite.
+词法作用域随着 ALGOL 登上了历史舞台。更早的语言往往采用动态作用域。当年的计算机科学家认为，动态作用域执行起来更快。多亏了早期钻研 Scheme 的那批人，我们今天知道事情并非如此。真要比起来，反倒可能是词法作用域更快。
 
-Dynamic scope for variables lives on in some corners. Emacs Lisp defaults to
-dynamic scope for variables. The [`binding`][binding] macro in Clojure provides
-it. The widely disliked [`with` statement][with] in JavaScript turns properties
-on an object into dynamically scoped variables.
+在一些角落里，变量的动态作用域至今仍有用武之地。例如，传统的 Emacs Lisp 默认对变量采用动态作用域，Clojure 的 [`binding`][binding] 宏也能提供这种机制。JavaScript 里广受诟病的 [`with` 语句][with]能让对象的属性起到动态作用域变量的作用。
 
 [binding]: http://clojuredocs.org/clojure.core/binding
 [with]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/with
 
 </aside>
 
-For example:
+来看个例子。
 
 ```lox
 {
   var a = "first";
-  print a; // "first".
+  print a; // 打印 "first"。
 }
 
 {
   var a = "second";
-  print a; // "second".
+  print a; // 打印 "second"。
 }
 ```
 
-Here, we have two blocks with a variable `a` declared in each of them. You and
-I can tell just from looking at the code that the use of `a` in the first
-`print` statement refers to the first `a`, and the second one refers to the
-second.
+这里有两个块，各自都声明了一个变量 `a`。你我光看代码就知道，第一条 `print` 语句用到的 `a` 指的是第一个 `a`，第二条语句用到的则是第二个。
 
-<img src="image/statements-and-state/blocks.png" alt="An environment for each 'a'." />
+<img src="image/statements-and-state/blocks.png" alt="两个块各有自己的环境。第一个块里 a 的值为 first，第二个块里 a 的值为 second。" />
 
-This is in contrast to **dynamic scope** where you don't know what a name refers
-to until you execute the code. Lox doesn't have dynamically scoped *variables*,
-but methods and fields on objects are dynamically scoped.
+与之相对的是**动态作用域**（dynamic scope），一个名字指代哪个变量，取决于运行时的调用链。Lox 的*变量*采用词法作用域，不过，有另一类名字也要等运行时才能确定含义，那就是对象上的方法名和字段名。
 
 ```lox
 class Saxophone {
@@ -1045,73 +705,50 @@ fun playIt(thing) {
 }
 ```
 
-When `playIt()` calls `thing.play()`, we don't know if we're about to hear
-"Careless Whisper" or "Fore!" It depends on whether you pass a Saxophone or a
-GolfClub to the function, and we don't know that until runtime.
+当 `playIt()` 调用 `thing.play()` 时，我们可不知道接下来听到的会是萨克斯吹出的《无心快语》（Careless Whisper），还是高尔夫球场上一声“小心球！”（Fore!）。这取决于你传给函数的是 Saxophone 实例还是 GolfClub 实例，而这件事到运行时才知道。
 
-Scope and environments are close cousins. The former is the theoretical concept,
-and the latter is the machinery that implements it. As our interpreter works its
-way through code, syntax tree nodes that affect scope will change the
-environment. In a C-ish syntax like Lox's, scope is controlled by curly-braced
-blocks. (That's why we call it **block scope**.)
+作用域和环境是近亲。前者是理论上的概念，后者是实现它的机制。解释器沿着代码一路执行下去，碰上影响作用域的语法树节点，环境就会跟着改变。在 Lox 这样的类 C 语法里，作用域由花括号围成的块来控制。所以它也叫**块作用域**。
 
 ```lox
 {
   var a = "in block";
 }
-print a; // Error! No more "a".
+print a; // 报错！a 已经不在作用域内了。
 ```
 
-The beginning of a block introduces a new local scope, and that scope ends when
-execution passes the closing `}`. Any variables declared inside the block
-disappear.
+块的开头引入一个新的局部作用域。执行越过配对的右花括号 `}`，这个作用域就结束了。出了这个块，就不能再直接引用块里声明的变量了。
 
-### Nesting and shadowing
+### 嵌套与遮蔽 <!-- #nesting-and-shadowing -->
 
-A first cut at implementing block scope might work like this:
+头一回动手实现块作用域，你也许会想到这么个办法。
 
-1.  As we visit each statement inside the block, keep track of any variables
-    declared.
+1.  逐条访问块中的语句，记下其中声明的所有变量。
 
-2.  After the last statement is executed, tell the environment to delete all of
-    those variables.
+2.  执行完最后一条语句，通知环境把这些变量全部删掉。
 
-That would work for the previous example. But remember, one motivation for
-local scope is encapsulation -- a block of code in one corner of the program
-shouldn't interfere with some other block. Check this out:
+上一个例子里，这么做行得通。不过别忘了，引入局部作用域的目的之一就是封装。程序这个角落里的一块代码，不该干扰到另一个角落里的代码。看看下面这个例子。
 
 ```lox
-// How loud?
+// 音量开多大？
 var volume = 11;
 
-// Silence.
+// 静音。
 volume = 0;
 
-// Calculate size of 3x4x5 cuboid.
+// 计算长、宽、高分别为 3、4、5 的长方体的体积。
 {
   var volume = 3 * 4 * 5;
   print volume;
 }
 ```
 
-Look at the block where we calculate the volume of the cuboid using a local
-declaration of `volume`. After the block exits, the interpreter will delete the
-*global* `volume` variable. That ain't right. When we exit the block, we should
-remove any variables declared inside the block, but if there is a variable with
-the same name declared outside of the block, *that's a different variable*. It
-shouldn't get touched.
+留意最后那个块。英语里的 volume 既可以指音量，也可以指体积。在块里，我们声明了一个局部变量 `volume` 来计算长方体的体积。如果按刚才的办法，退出这个块时，解释器会把控制音量的*全局*变量 `volume` 给删掉。这可不对。退出块时，应该移除块内声明的变量。可要是块外恰好也声明了同名变量，*那是另一个变量*，不该碰它。
 
-When a local variable has the same name as a variable in an enclosing scope, it
-**shadows** the outer one. Code inside the block can't see it any more -- it is
-hidden in the "shadow" cast by the inner one -- but it's still there.
+局部变量跟外层作用域里的变量同名时，我们说它**遮蔽**（shadow）了外层变量。在块里看不见外面那个变量了，它藏在里层变量投下的“阴影”里，却依然存在。
 
-When we enter a new block scope, we need to preserve variables defined in outer
-scopes so they are still around when we exit the inner block. We do that by
-defining a fresh environment for each block containing only the variables
-defined in that scope. When we exit the block, we discard its environment and
-restore the previous one.
+进入一个新的块作用域时，我们得保留外层作用域里定义的变量，这样退出内层块时，那些变量就还在。办法是给每个块配一个全新的环境，里面只放这个作用域自己定义的变量。离开块时，丢开它的环境，恢复先前的环境。
 
-We also need to handle enclosing variables that are *not* shadowed.
+我们还得照顾到那些*没有*被遮蔽的外层变量。
 
 ```lox
 var global = "outside";
@@ -1121,81 +758,55 @@ var global = "outside";
 }
 ```
 
-Here, `global` lives in the outer global environment and `local` is defined
-inside the block's environment. In that `print` statement, both of those
-variables are in scope. In order to find them, the interpreter must search not
-only the current innermost environment, but also any enclosing ones.
+这里，`global` 住在外面的全局环境里，`local` 则定义在块的环境里。执行那条 `print` 语句时，这两个变量都在作用域内。要找到它们，解释器得先查当前最内层的环境，还得能查到外面各层的环境。
 
-We implement this by <span name="cactus">chaining</span> the environments
-together. Each environment has a reference to the environment of the immediately
-enclosing scope. When we look up a variable, we walk that chain from innermost
-out until we find the variable. Starting at the inner scope is how we make local
-variables shadow outer ones.
+实现办法是把环境一个个<span name="cactus">串成链</span>。每个环境都持有一个引用，指向紧邻它的外层作用域的环境。查找变量时，从最内层沿着这条链一路向外找，找到就停。正因为是从里往外找，局部变量才能遮蔽外面的同名变量。
 
-<img src="image/statements-and-state/chaining.png" alt="Environments for each scope, linked together." />
+<img src="image/statements-and-state/chaining.png" alt="块环境中的 local 绑定到 inside。沿父环境指针向上，就来到顶层环境，那里有个 global 绑定到 outside。" />
 
 <aside name="cactus">
 
-While the interpreter is running, the environments form a linear list of
-objects, but consider the full set of environments created during the entire
-execution. An outer scope may have multiple blocks nested within it, and each
-will point to the outer one, giving a tree-like structure, though only one path
-through the tree exists at a time.
+解释器执行到某处时，当前可用的环境排成一条链。不过，想想整个执行过程里创建过的所有环境。一个外层作用域里可能嵌有好几个块，每个块的环境都指向同一个外层环境，合在一起就成了一棵树。只是在这一阶段的解释器里，同一时刻活跃的只有树上的一条路径。
 
-The boring name for this is a [**parent-pointer tree**][parent pointer], but I
-much prefer the evocative **cactus stack**.
+这个结构有个平淡无奇的名字，叫[**父指针树**][parent pointer]（parent-pointer tree）。不过，我更喜欢那个活灵活现的叫法，**仙人掌栈**（cactus stack）。
 
 [parent pointer]: https://en.wikipedia.org/wiki/Parent_pointer_tree
 
-<img class="above" src="image/statements-and-state/cactus.png" alt="Each branch points to its parent. The root is global scope." />
+<img class="above" src="image/statements-and-state/cactus.png" alt="像仙人掌一样的环境树。每个分支都指向自己的父节点，树根是全局作用域。" />
 
 </aside>
 
-Before we add block syntax to the grammar, we'll beef up our Environment class
-with support for this nesting. First, we give each environment a reference to
-its enclosing one.
+在给文法加上块语法之前，先把 Environment 类扩充一下，让它支持这种嵌套。第一步，给每个环境加一个指向外层环境的引用。
 
 ^code enclosing-field (1 before, 1 after)
 
-This field needs to be initialized, so we add a couple of constructors.
+这个字段得初始化，所以再添两个构造方法。
 
 ^code environment-constructors
 
-The no-argument constructor is for the global scope's environment, which ends
-the chain. The other constructor creates a new local scope nested inside the
-given outer one.
+无参构造方法用来创建全局作用域的环境，环境链到这里就到头了。另一个构造方法则在给定的外层环境里，新建一个嵌套的局部作用域所用的环境。
 
-We don't have to touch the `define()` method -- a new variable is always
-declared in the current innermost scope. But variable lookup and assignment work
-with existing variables and they need to walk the chain to find them. First,
-lookup:
+`define()` 方法不用动，新变量总是在当前最内层的作用域中声明。但查找和赋值处理的是已有变量，得沿着链去找它们。先来看查找。
 
 ^code environment-get-enclosing (2 before, 3 after)
 
-If the variable isn't found in this environment, we simply try the enclosing
-one. That in turn does the same thing <span name="recurse">recursively</span>,
-so this will ultimately walk the entire chain. If we reach an environment with
-no enclosing one and still don't find the variable, then we give up and report
-an error as before.
+要是在当前环境里没找到变量，就去外层环境里试试。外层环境又会<span name="recurse">递归地</span>做同样的事，于是必要时可以一路找遍整条链。要是找到最外层还没找到，那就放弃，跟原来一样报错。
 
-Assignment works the same way.
+赋值的做法也一样。
 
 <aside name="recurse">
 
-It's likely faster to iteratively walk the chain, but I think the recursive
-solution is prettier. We'll do something *much* faster in clox.
+用迭代的方式顺着链往外找，很可能会更快，不过我觉得递归的写法更漂亮。等写到 clox，我们会用一个快得*多*的办法。
 
 </aside>
 
 ^code environment-assign-enclosing (4 before, 1 after)
 
-Again, if the variable isn't in this environment, it checks the outer one,
-recursively.
+同样，在当前环境里找不到这个变量，就递归地去外层环境里找。
 
-### Block syntax and semantics
+### 块的语法与语义 <!-- #block-syntax-and-semantics -->
 
-Now that Environments nest, we're ready to add blocks to the language. Behold
-the grammar:
+环境已经能嵌套了，现在就可以给语言加上块。请看文法。
 
 ```ebnf
 statement      → exprStmt
@@ -1205,90 +816,61 @@ statement      → exprStmt
 block          → "{" declaration* "}" ;
 ```
 
-A block is a (possibly empty) series of statements or declarations surrounded by
-curly braces. A block is itself a statement and can appear anywhere a statement
-is allowed. The <span name="block-ast">syntax tree</span> node looks like this:
+块是用花括号围起来的一系列语句或声明，里面也可以什么都没有。块本身也是一条语句，凡是允许写语句的地方，都能写一个块。它的<span name="block-ast">语法树</span>节点长这样。
 
 ^code block-ast (1 before, 1 after)
 
 <aside name="block-ast">
 
-The generated code for the new node is in [Appendix II][appendix-block].
+新节点的生成代码见[附录二][appendix-block]。
 
 [appendix-block]: appendix-ii.html#block-statement
 
 </aside>
 
-<span name="generate">It</span> contains the list of statements that are inside
-the block. Parsing is straightforward. Like other statements, we detect the
-beginning of a block by its leading token -- in this case the `{`. In the
-`statement()` method, we add:
+<span name="generate">它</span>存放着块中的语句列表。语法分析也很直接。跟其他语句一样，看开头的词法单元就能认出块来。这里要找的是 `{`。在 `statement()` 方法里加上一行。
 
 <aside name="generate">
 
-As always, don't forget to run "GenerateAst.java".
+老规矩，别忘了运行“GenerateAst.java”。
 
 </aside>
 
 ^code parse-block (1 before, 2 after)
 
-All the real work happens here:
+真正的工作都在这里。
 
 ^code block
 
-We <span name="list">create</span> an empty list and then parse statements and
-add them to the list until we reach the end of the block, marked by the closing
-`}`. Note that the loop also has an explicit check for `isAtEnd()`. We have to
-be careful to avoid infinite loops, even when parsing invalid code. If the user
-forgets a closing `}`, the parser needs to not get stuck.
+我们先<span name="list">创建</span>一个空列表，接着一条条分析语句，把它们加入列表，直到遇见标志着块结束的右花括号 `}`。注意，循环条件里还显式检查了 `isAtEnd()`。即便输入的代码有错，也得小心避免死循环。用户万一漏写了一个 `}`，语法分析器可不能就此卡死。
 
 <aside name="list">
 
-Having `block()` return the raw list of statements and leaving it to
-`statement()` to wrap the list in a Stmt.Block looks a little odd. I did it that
-way because we'll reuse `block()` later for parsing function bodies and we don't
-want that body wrapped in a Stmt.Block.
+让 `block()` 直接返回语句列表，交给 `statement()` 把它包进 Stmt.Block 里，看起来有点怪。我这么做是因为以后分析函数体时还会用到 `block()`，而我们并不想把函数体也包进 Stmt.Block 里。
 
 </aside>
 
-That's it for syntax. For semantics, we add another visit method to Interpreter.
+语法部分到此为止。要实现语义，再给 Interpreter 添一个访问方法。
 
 ^code visit-block
 
-To execute a block, we create a new environment for the block's scope and pass
-it off to this other method:
+执行一个块时，我们为块的作用域创建一个新环境，把它交给下面这个方法。
 
 ^code execute-block
 
-This new method executes a list of statements in the context of a given <span
-name="param">environment</span>. Up until now, the `environment` field in
-Interpreter always pointed to the same environment -- the global one. Now, that
-field represents the *current* environment. That's the environment that
-corresponds to the innermost scope containing the code to be executed.
+这个新方法负责在给定的<span name="param">环境</span>中执行一列语句。在此之前，Interpreter 里的 `environment` 字段始终指向同一个环境，也就是全局环境。从现在起，这个字段代表*当前*环境，对应着包围待执行代码的最内层作用域。
 
-To execute code within a given scope, this method updates the interpreter's
-`environment` field, visits all of the statements, and then restores the
-previous value. As is always good practice in Java, it restores the previous
-environment using a finally clause. That way it gets restored even if an
-exception is thrown.
+为了在指定作用域内执行代码，这个方法先更新解释器的 `environment` 字段，逐条访问语句，然后恢复该字段先前的值。我们遵循 Java 的好习惯，把恢复环境的代码放在 finally 子句里。这样，即使中途抛出了异常，原先的环境也能恢复。
 
 <aside name="param">
 
-Manually changing and restoring a mutable `environment` field feels inelegant.
-Another classic approach is to explicitly pass the environment as a parameter to
-each visit method. To "change" the environment, you pass a different one as you
-recurse down the tree. You don't have to restore the old one, since the new one
-lives on the Java stack and is implicitly discarded when the interpreter returns
-from the block's visit method.
+手动改写一个可变的 `environment` 字段，再把它改回来，总让人觉得不够优雅。还有一种经典做法是把环境当作参数，显式地传给每个访问方法。要“切换”环境，沿树递归向下时传入另一个环境即可。旧环境也无须手动恢复，因为新环境的参数保存在 Java 的调用栈上，解释器一从块的访问方法中返回，这个参数自然就被丢掉了。
 
-I considered that for jlox, but it's kind of tedious and verbose adding an
-environment parameter to every single visit method. To keep the book a little
-simpler, I went with the mutable field.
+写 jlox 时我也考虑过这个办法，不过给每个访问方法都添个环境参数，实在烦琐，代码也长。为了让书里的代码简单些，我还是选了可变字段。
 
 </aside>
 
-Surprisingly, that's all we need to do in order to fully support local
-variables, nesting, and shadowing. Go ahead and try this out:
+没想到吧？要完整支持局部变量、作用域嵌套和遮蔽，做这些就够了。来试试这个例子。
 
 ```lox
 var a = "global a";
@@ -1312,36 +894,28 @@ print b;
 print c;
 ```
 
-Our little interpreter can remember things now. We are inching closer to
-something resembling a full-featured programming language.
+我们的小解释器终于能记住东西了。离一门功能完备的编程语言，又近了一小步。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  The REPL no longer supports entering a single expression and automatically
-    printing its result value. That's a drag. Add support to the REPL to let
-    users type in both statements and expressions. If they enter a statement,
-    execute it. If they enter an expression, evaluate it and display the result
-    value.
+1.  现在，REPL 不再支持只输入一个表达式就自动打印结果，实在不方便。请让 REPL 既能接受语句，也能接受表达式。用户输入语句就执行它，输入表达式就对它求值并显示结果。
 
-2.  Maybe you want Lox to be a little more explicit about variable
-    initialization. Instead of implicitly initializing variables to `nil`, make
-    it a runtime error to access a variable that has not been initialized or
-    assigned to, as in:
+2.  也许你希望 Lox 对变量初始化的要求更明确些。请去掉把变量隐式初始化为 `nil` 的做法。要是一个变量既没初始化，也还没被赋过值，读取它时就报告运行时错误。比如这样。
 
     ```lox
-    // No initializers.
+    // 声明时都没有初始值。
     var a;
     var b;
 
     a = "assigned";
-    print a; // OK, was assigned first.
+    print a; // 没问题，已经赋过值了。
 
-    print b; // Error!
+    print b; // 报错！
     ```
 
-3.  What does the following program do?
+3.  下面这段程序会做什么？
 
     ```lox
     var a = 1;
@@ -1351,109 +925,52 @@ something resembling a full-featured programming language.
     }
     ```
 
-    What did you *expect* it to do? Is it what you think it should do? What
-    does analogous code in other languages you are familiar with do? What do
-    you think users will expect this to do?
+    你原先*预期*它会做什么？实际行为符合你心目中的合理做法吗？在你熟悉的其他语言里，类似的代码会怎样运行？你觉得用户会期待什么样的结果？
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Implicit Variable Declaration
+## 设计笔记：隐式变量声明
 
-Lox has distinct syntax for declaring a new variable and assigning to an
-existing one. Some languages collapse those to only assignment syntax. Assigning
-to a non-existent variable automatically brings it into being. This is called
-**implicit variable declaration** and exists in Python, Ruby, and CoffeeScript,
-among others. JavaScript has an explicit syntax to declare variables, but can
-also create new variables on assignment. Visual Basic has [an option to enable
-or disable implicit variables][vb].
+在 Lox 里，声明新变量和给已有变量赋值各有各的语法。有些语言把两者合并起来，只留下一种赋值语法。给一个不存在的变量赋值，这个变量就自动创建了。这叫作**隐式变量声明**，Python、Ruby、CoffeeScript 等语言都有这种机制。JavaScript 有显式声明变量的语法，在某些情况下也能通过赋值创建新变量。Visual Basic 则提供了[启用或禁用隐式变量的选项][vb]。
 
 [vb]: https://msdn.microsoft.com/en-us/library/xe53dz5w(v=vs.100).aspx
 
-When the same syntax can assign or create a variable, each language must decide
-what happens when it isn't clear about which behavior the user intends. In
-particular, each language must choose how implicit declaration interacts with
-shadowing, and which scope an implicitly declared variable goes into.
+同一种写法，既能给变量赋值，又能创建变量。当用户的意图不明确时，语言就得决定该怎么办。尤其需要定下两件事，隐式声明跟遮蔽怎样相互作用，隐式声明的变量又该放进哪个作用域。
 
-*   In Python, assignment always creates a variable in the current function's
-    scope, even if there is a variable with the same name declared outside of
-    the function.
+*   在 Python 里，默认情况下，函数内对名字赋值会在当前函数的作用域里建立局部变量，即便函数外面已经声明了同名变量也是如此。
 
-*   Ruby avoids some ambiguity by having different naming rules for local and
-    global variables. However, blocks in Ruby (which are more like closures than
-    like "blocks" in C) have their own scope, so it still has the problem.
-    Assignment in Ruby assigns to an existing variable outside of the current
-    block if there is one with the same name. Otherwise, it creates a new
-    variable in the current block's scope.
+*   Ruby 给局部变量和全局变量规定了不同的命名规则，从而避开了一部分歧义。不过，Ruby 里的块（比起 C 的“块”，它更像闭包）有自己的作用域，所以问题依然存在。在 Ruby 的块里赋值时，如果块外已经有同名变量，就给那个变量赋值。否则，就在当前块的作用域里创建一个新变量。
 
-*   CoffeeScript, which takes after Ruby in many ways, is similar. It explicitly
-    disallows shadowing by saying that assignment always assigns to a variable
-    in an outer scope if there is one, all the way up to the outermost global
-    scope. Otherwise, it creates the variable in the current function scope.
+*   CoffeeScript 在许多方面都跟 Ruby 一脉相承，这里也很相似。它明确禁止用这种方式遮蔽已有变量。赋值时会一路向外查找，直至最外层的全局作用域。只要找到同名变量，就一定给它赋值。否则，就在当前函数的作用域中创建这个变量。
 
-*   In JavaScript, assignment modifies an existing variable in any enclosing
-    scope, if found. If not, it implicitly creates a new variable in the
-    *global* scope.
+*   在 JavaScript 里，赋值时只要能在当前或外层作用域中找到已有变量，就修改它。如果找不到，在非严格模式下，就会在*全局*作用域里隐式创建一个新变量。
 
-The main advantage to implicit declaration is simplicity. There's less syntax
-and no "declaration" concept to learn. Users can just start assigning stuff and
-the language figures it out.
+隐式声明的主要好处是简单。少了一套语法，也用不着学“声明”这个概念。用户只管上手赋值，剩下的交给语言去琢磨。
 
-Older, statically typed languages like C benefit from explicit declaration
-because they give the user a place to tell the compiler what type each variable
-has and how much storage to allocate for it. In a dynamically typed,
-garbage-collected language, that isn't really necessary, so you can get away
-with making declarations implicit. It feels a little more "scripty", more "you
-know what I mean".
+C 等较早的静态类型语言能从显式声明中获益，因为用户可以借声明告诉编译器，每个变量是什么类型、需要分配多大空间。动态类型语言如果又有垃圾回收，就不大需要这些了，所以大可以把声明改成隐式的。这样写起来更有点“脚本”的味道，仿佛语言在说：“我懂你的意思。”
 
-But is that a good idea? Implicit declaration has some problems.
+可这真是个好主意吗？隐式声明也有它的麻烦。
 
-*   A user may intend to assign to an existing variable, but may have misspelled
-    it. The interpreter doesn't know that, so it goes ahead and silently creates
-    some new variable and the variable the user wanted to assign to still has
-    its old value. This is particularly heinous in JavaScript where a typo will
-    create a *global* variable, which may in turn interfere with other code.
+*   用户本想给已有变量赋值，却可能拼错了变量名。解释器哪知道这回事，于是悄没声儿地创建了一个新变量，用户真正想改的那个变量却还是原来的值。在 JavaScript 里，这种错误尤其恶劣。一个笔误就可能创建一个*全局*变量，进而干扰其他代码。
 
-*   JS, Ruby, and CoffeeScript use the presence of an existing variable with the
-    same name -- even in an outer scope -- to determine whether or not an
-    assignment creates a new variable or assigns to an existing one. That means
-    adding a new variable in a surrounding scope can change the meaning of
-    existing code. What was once a local variable may silently turn into an
-    assignment to that new outer variable.
+*   JS、Ruby 和 CoffeeScript 要判断一条赋值是创建新变量还是修改已有变量，依据都是先前有没有同名变量，哪怕那个变量在外层作用域里。这意味着，在外面加一个变量，就可能改变现有代码的含义。原本用来创建局部变量的代码，悄无声息地就变成了给外面那个新变量赋值。
 
-*   In Python, you may *want* to assign to some variable outside of the current
-    function instead of creating a new variable in the current one, but you
-    can't.
+*   在 Python 里，你可能*正想*修改当前函数外部的某个变量，偏偏普通赋值只会在当前函数里新建一个局部变量。
 
-Over time, the languages I know with implicit variable declaration ended up
-adding more features and complexity to deal with these problems.
+日子一长，据我所知，采用隐式变量声明的语言都陆续加进了更多特性，也添了更多复杂性，好应付这些问题。
 
-*   Implicit declaration of global variables in JavaScript is universally
-    considered a mistake today. "Strict mode" disables it and makes it a compile
-    error.
+*   如今大家普遍认为，JavaScript 允许隐式声明全局变量是个错误。“严格模式”禁用了这种行为，给未声明的名字赋值会报错。
 
-*   Python added a `global` statement to let you explicitly assign to a global
-    variable from within a function. Later, as functional programming and nested
-    functions became more popular, they added a similar `nonlocal` statement to
-    assign to variables in enclosing functions.
+*   Python 加入了 `global` 语句，让你可以在函数里明确表示要给全局变量赋值。后来，随着函数式编程和嵌套函数越来越流行，Python 又加上了类似的 `nonlocal` 语句，让你能给外层函数中的变量赋值。
 
-*   Ruby extended its block syntax to allow declaring certain variables to be
-    explicitly local to the block even if the same name exists in an outer
-    scope.
+*   Ruby 扩充了块的语法，允许显式声明某些变量只在块内有效，即便外层作用域里已经存在同名变量也没关系。
 
-Given those, I think the simplicity argument is mostly lost. There is an
-argument that implicit declaration is the right *default* but I personally find
-that less compelling.
+折腾到这一步，拿“简单”来为隐式声明辩护，我看已经没多少说服力了。还有人主张，至少*默认*应该采用隐式声明。这一点我个人也不大买账。
 
-My opinion is that implicit declaration made sense in years past when most
-scripting languages were heavily imperative and code was pretty flat. As
-programmers have gotten more comfortable with deep nesting, functional
-programming, and closures, it's become much more common to want access to
-variables in outer scopes. That makes it more likely that users will run into
-the tricky cases where it's not clear whether they intend their assignment to
-create a new variable or reuse a surrounding one.
+依我看，过去大多数脚本语言都带着浓厚的命令式色彩，代码层次也很浅，那时候隐式声明是有道理的。如今，程序员对深层嵌套、函数式编程和闭包越来越熟悉，想访问外层作用域中变量的情况也越来越多。于是，那些难以判断赋值意图的棘手场面就更容易出现了。用户到底要创建一个新变量，还是要沿用外面的那个？
 
-So I prefer explicitly declaring variables, which is why Lox requires it.
+所以，我更喜欢显式声明变量，Lox 也因此要求这么做。
 
 </div>

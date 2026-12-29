@@ -2,7 +2,7 @@
 
 article.chapter {
   h2 {
-    font: 600 30px/24px shared.$serif;
+    font: 600 28px/1.45 shared.$serif;
     margin: 69px 0 0 0;
     padding-bottom: 3px;
 
@@ -13,7 +13,7 @@ article.chapter {
   }
 
   h3 {
-    font: italic 24px/24px shared.$serif;
+    font: 600 22px/1.45 shared.$serif;
     margin: 71px 0 0 0;
     padding-bottom: 1px;
 
@@ -52,13 +52,13 @@ article.chapter {
     padding: 12px;
     margin: -2px -12px 26px -12px;
 
-    font: normal 16px/24px shared.$nav;
+    font: normal 16px/1.75 shared.$nav;
     color: #444;
 
     h2 {
       margin: 0 0 -12px 0;
       padding: 0;
-      font: 600 16px/24px shared.$nav;
+      font: 600 17px/1.6 shared.$nav;
       text-transform: uppercase;
       letter-spacing: 1px;
     }
@@ -147,7 +147,7 @@ article.chapter {
 
     td {
       border-bottom: solid 1px shared.$light;
-      line-height: 22px;
+      line-height: 1.6;
       padding: 3px 0 0 0;
       margin: 0;
     }
@@ -207,7 +207,7 @@ article.chapter {
       margin-top: 64px;
       padding-bottom: 2px;
       font-size: 22px;
-      line-height: 22px;
+      line-height: 1.45;
     }
 
     h3 {
@@ -221,7 +221,7 @@ article.chapter {
       margin: 25px 0 0 0;
 
       font-size: 15px;
-      line-height: 22px;
+      line-height: 1.75;
 
       code, .codehilite {
         font-size: 14px;
@@ -230,11 +230,11 @@ article.chapter {
       h2 {
         padding: 5px 0 4px 6px;
         font-size: 17px;
-        line-height: 22px;
+        line-height: 1.6;
       }
 
       aside {
-        line-height: 22px;
+        line-height: 1.6;
       }
     }
   }

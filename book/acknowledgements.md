@@ -1,31 +1,13 @@
-When the first copy of "[Game Programming Patterns][gpp]" sold, I guess I had
-the right to call myself an author. But it took time to feel comfortable with
-that label. Thank you to everyone who bought copies of my first book, and to the
-publishers and translators who brought it to other languages. You gave me the
-confidence to believe I could tackle a project of this scope. Well, that, and
-massively underestimating what I was getting myself into, but that's on me.
+《[游戏编程模式][gpp]》卖出第一本的时候，我大概就有资格自称“作家”了。可要坦然接受这个称呼，我还是花了些时间。谢谢每一位买过我第一本书的读者，也谢谢让它有了各种语言版本的出版人和译者。是你们给了我信心，让我觉得自己能接下这么大的工程。好吧，还有一个原因，我把写这本书想得太容易了。这可得怪我自己。
 
 [gpp]: https://gameprogrammingpatterns.com/
 
-A fear particular to technical writing is *getting stuff wrong*. Tests and
-static analysis only get you so far. Once the code and prose is in ink on paper,
-there's no fixing it. I am deeply grateful to the many people who filed issues
-and pull requests on the [open source repo][repo] for the book. Special thanks
-go to cm1776, who filed 145 tactfully worded issues pointing out hundreds of
-code errors, typos, and unclear sentences. The book is more accurate and
-readable because of you all.
+写技术书有一种特有的忧虑，就怕自己*把东西讲错了*。测试和静态分析能帮上的忙终究有限。等到代码和文字白纸黑字印了出来，再想改就来不及了。我由衷感谢所有在本书的[开源仓库][repo]里提问题、交补丁的朋友。尤其要感谢 cm1776，他一共提交了 145 条措辞委婉的问题报告，指出了几百处代码错误、笔误和表意不清的地方。有了大家的帮助，这本书才更准确，也更好读。
 
 [repo]: https://github.com/munificent/craftinginterpreters
 
-I'm grateful to my copy editor Kari Somerton who braved a heap of computer
-science jargon and an unfamilar workflow in order to fix my many grammar errors
-and stylistic inconsistencies.
+感谢我的文字编辑卡里·萨默顿。为了纠正我那一大堆语法错误，统一全书的行文风格，她硬是啃下了成堆的计算机科学术语，还学会了一套陌生的工作流程。
 
-When the pandemic turned everyone's life upside down, a number of people reached
-out to tell me that my book provided a helpful distraction. This book that I
-spent six years writing forms a chapter in my own life's story and I'm grateful
-to the readers who contacted me and made that chapter more meaningful.
+疫情把大家的生活搅得天翻地覆时，有不少读者特意写信告诉我，读这本书让他们得以暂时忘却烦恼。写这本书花了我六年，在我的人生故事里也算得上是整整一章。谢谢来信的读者，是你们让这一章更有意义。
 
-Finally, the deepest thanks go to my wife Megan and my daughters Lily and
-Gretchen. You patiently endured the time I had to sink into the book, and my
-stress while writing it. There's no one I'd rather be stuck at home with.
+最后，我最想感谢的是妻子梅根和两个女儿莉莉、格蕾琴。写书占去了我那么多时间，也给我带来了那么大压力，你们始终耐心包容着这一切。如果非得困在家里不可，我最愿意和你们一起。

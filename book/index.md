@@ -1,1 +1,1 @@
-This text is not used. All of the content is in the index.html template.
+本文件的文字不会显示在首页上。首页内容全部来自 index.html 模板。

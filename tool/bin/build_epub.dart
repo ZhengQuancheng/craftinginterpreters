@@ -9,7 +9,6 @@ import 'package:tool/src/model/format.dart';
 import 'package:tool/src/model/page.dart';
 import 'package:tool/src/templates.dart';
 import 'package:tool/src/util/term.dart' as term;
-import 'package:tool/src/util/text.dart';
 
 final _repoRoot = p.normalize(
   p.join(p.dirname(p.fromUri(Platform.script)), '../../'),
@@ -141,9 +140,9 @@ class EBookBuilder {
   Future<void> _buildToc() async {
     var playOrder = 1;
 
-    Map<String, Object?> makeEntry(String title) {
+    Map<String, Object?> makeEntry(String file, String title) {
       return {
-        'file': toFileName(title),
+        'file': file,
         'title': title,
         'order': playOrder++,
         'chapters': <Object?>[],
@@ -151,7 +150,7 @@ class EBookBuilder {
     }
 
     Map<String, Object?> makePage(Page page) {
-      var map = makeEntry(page.title);
+      var map = makeEntry(page.fileName, page.displayTitle);
 
       if (page.chapters.isNotEmpty) {
         map['chapters'] = [
@@ -163,7 +162,8 @@ class EBookBuilder {
     }
 
     var toc = <Map<String, Object?>>[
-      if (!_isKindle) makeEntry('Cover'),
+      if (!_isKindle) makeEntry('cover', '封面'),
+      makeEntry('copyright', '版权页'),
       for (var page in _book.frontmatter)
         if (page.fileName != 'index') makePage(page),
       for (var part in _book.parts) makePage(part),
@@ -201,8 +201,8 @@ class EBookBuilder {
           '''<div class="codehilite"><pre class="insert-before">
       default:
 </pre><div class="source-file"><em>lox/Scanner.java</em><br>
-in <em>scanToken</em>()<br>
-replace 1 line</div>
+在 <em>scanToken</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">
         <span class="k">if</span> (<span class="i">isDigit</span>(<span class="i">c</span>)) {
           <span class="i">number</span>();
@@ -212,7 +212,7 @@ replace 1 line</div>
 </pre><pre class="insert-after">
         break;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Scanner.java</em>, in <em>scanToken</em>(), replace 1 line</div>''';
+<div class="source-file-narrow"><em>lox/Scanner.java</em>，在 <em>scanToken</em>() 中，替换 1 行</div>''';
       if (!html.contains(introSnippet)) {
         throw Exception('Could not find intro snippet in introduction.');
       }
@@ -227,7 +227,7 @@ replace 1 line</div>
         }
 </pre><pre class="insert-after">        break;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Scanner.java</em>, in <em>scanToken</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Scanner.java</em>，在 <em>scanToken</em>() 中，替换 1 行</div>
 ''',
       );
     }

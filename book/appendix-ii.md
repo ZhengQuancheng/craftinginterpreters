@@ -1,166 +1,141 @@
-For your edification, here is the code produced by [the little script
-we built][generator] to automate generating the syntax tree classes for jlox.
+为了给 jlox 自动生成语法树节点类，我们曾经写过[一个小脚本][generator]。下面列出它生成的代码，供你参考。
 
 [generator]: representing-code.html#metaprogramming-the-trees
 
-## Expressions
+## 表达式 <!-- #expressions -->
 
-Expressions are the first syntax tree nodes we see, introduced in "[Representing
-Code](representing-code.html)". The main Expr class defines the visitor
-interface used to dispatch against the specific expression types, and contains
-the other expression subclasses as nested classes.
+我们最先接触到的语法树节点是表达式，详见“[代码的表示](representing-code.html)”一章。基类 Expr 定义了访问者接口，用于根据表达式的具体类型分派操作。各个表达式子类都嵌套在这个类中。
 
 ^code expr
 
-### Assign expression
+### 赋值表达式 <!-- #assign-expression -->
 
-Variable assignment is introduced in "[Statements and
-State](statements-and-state.html#assignment)".
+变量赋值见“[语句与状态](statements-and-state.html#assignment)”一章。
 
 ^code expr-assign
 
-### Binary expression
+### 二元表达式 <!-- #binary-expression -->
 
-Binary operators are introduced in "[Representing
-Code](representing-code.html)".
+二元运算符见“[代码的表示](representing-code.html)”一章。
 
 ^code expr-binary
 
-### Call expression
+### 调用表达式 <!-- #call-expression -->
 
-Function call expressions are introduced in
-"[Functions](functions.html#function-calls)".
+函数调用表达式见“[函数](functions.html#function-calls)”一章。
 
 ^code expr-call
 
-### Get expression
+### 属性读取表达式 <!-- #get-expression -->
 
-Property access, or "get" expressions are introduced in
-"[Classes](classes.html#properties-on-instances)".
+访问属性的表达式（即 get 表达式）见“[类](classes.html#properties-on-instances)”一章。
 
 ^code expr-get
 
-### Grouping expression
+### 分组表达式 <!-- #grouping-expression -->
 
-Using parentheses to group expressions is introduced in "[Representing
-Code](representing-code.html)".
+如何用圆括号给表达式分组，见“[代码的表示](representing-code.html)”一章。
 
 ^code expr-grouping
 
-### Literal expression
+### 字面量表达式 <!-- #literal-expression -->
 
-Literal value expressions are introduced in "[Representing
-Code](representing-code.html)".
+字面量表达式见“[代码的表示](representing-code.html)”一章。
 
 ^code expr-literal
 
-### Logical expression
+### 逻辑表达式 <!-- #logical-expression -->
 
-The logical `and` and `or` operators are introduced in "[Control
-Flow](control-flow.html#logical-operators)".
+逻辑运算符 `and` 和 `or` 见“[控制流](control-flow.html#logical-operators)”一章。
 
 ^code expr-logical
 
-### Set expression
+### 属性赋值表达式 <!-- #set-expression -->
 
-Property assignment, or "set" expressions are introduced in
-"[Classes](classes.html#properties-on-instances)".
+给属性赋值的表达式（即 set 表达式）见“[类](classes.html#properties-on-instances)”一章。
 
 ^code expr-set
 
-### Super expression
+### super 表达式 <!-- #super-expression -->
 
-The `super` expression is introduced in
-"[Inheritance](inheritance.html#calling-superclass-methods)".
+`super` 表达式见“[继承](inheritance.html#calling-superclass-methods)”一章。
 
 ^code expr-super
 
-### This expression
+### this 表达式 <!-- #this-expression -->
 
-The `this` expression is introduced in "[Classes](classes.html#this)".
+`this` 表达式见“[类](classes.html#this)”一章。
 
 ^code expr-this
 
-### Unary expression
+### 一元表达式 <!-- #unary-expression -->
 
-Unary operators are introduced in "[Representing Code](representing-code.html)".
+一元运算符见“[代码的表示](representing-code.html)”一章。
 
 ^code expr-unary
 
-### Variable expression
+### 变量表达式 <!-- #variable-expression -->
 
-Variable access expressions are introduced in "[Statements and
-State](statements-and-state.html#variable-syntax)".
+读取变量的表达式见“[语句与状态](statements-and-state.html#variable-syntax)”一章。
 
 ^code expr-variable
 
-## Statements
+## 语句 <!-- #statements -->
 
-Statements form a second hierarchy of syntax tree nodes independent of
-expressions. We add the first couple of them in "[Statements and
-State](statements-and-state.html)".
+语句构成了另一套语法树节点类层次结构，独立于表达式。我们在“[语句与状态](statements-and-state.html)”一章中引入了最初的几种语句。
 
 ^code stmt
 
-### Block statement
+### 块语句 <!-- #block-statement -->
 
-The curly-braced block statement that defines a local scope is introduced in
-"[Statements and State](statements-and-state.html#block-syntax-and-semantics)".
+用花括号围起来、定义局部作用域的块语句，见“[语句与状态](statements-and-state.html#block-syntax-and-semantics)”一章。
 
 ^code stmt-block
 
-### Class statement
+### 类声明语句 <!-- #class-statement -->
 
-Class declarations are introduced in, unsurprisingly,
-"[Classes](classes.html#class-declarations)".
+不用说，类声明当然在“[类](classes.html#class-declarations)”一章里。
 
 ^code stmt-class
 
-### Expression statement
+### 表达式语句 <!-- #expression-statement -->
 
-The expression statement is introduced in "[Statements and
-State](statements-and-state.html#statements)".
+表达式语句见“[语句与状态](statements-and-state.html#statements)”一章。
 
 ^code stmt-expression
 
-### Function statement
+### 函数声明语句 <!-- #function-statement -->
 
-Function declarations are introduced in, you guessed it,
-"[Functions](functions.html#function-declarations)".
+你猜对了，函数声明就在“[函数](functions.html#function-declarations)”一章里。
 
 ^code stmt-function
 
-### If statement
+### if 语句 <!-- #if-statement -->
 
-The `if` statement is introduced in "[Control
-Flow](control-flow.html#conditional-execution)".
+`if` 语句见“[控制流](control-flow.html#conditional-execution)”一章。
 
 ^code stmt-if
 
-### Print statement
+### print 语句 <!-- #print-statement -->
 
-The `print` statement is introduced in "[Statements and
-State](statements-and-state.html#statements)".
+`print` 语句见“[语句与状态](statements-and-state.html#statements)”一章。
 
 ^code stmt-print
 
-### Return statement
+### return 语句 <!-- #return-statement -->
 
-You need a function to return from, so `return` statements are introduced in
-"[Functions](functions.html#return-statements)".
+有了函数才谈得上从函数中返回，所以 `return` 语句是在“[函数](functions.html#return-statements)”一章里介绍的。
 
 ^code stmt-return
 
-### Variable statement
+### 变量声明语句 <!-- #variable-statement -->
 
-Variable declarations are introduced in "[Statements and
-State](statements-and-state.html#variable-syntax)".
+变量声明见“[语句与状态](statements-and-state.html#variable-syntax)”一章。
 
 ^code stmt-var
 
-### While statement
+### while 语句 <!-- #while-statement -->
 
-The `while` statement is introduced in "[Control
-Flow](control-flow.html#while-loops)".
+`while` 语句见“[控制流](control-flow.html#while-loops)”一章。
 
 ^code stmt-while

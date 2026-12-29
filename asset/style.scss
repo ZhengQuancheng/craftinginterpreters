@@ -43,7 +43,7 @@ a:hover {
 }
 
 nav {
-  font: 300 15px/24px shared.$nav;
+  font: 400 15px/26px shared.$nav;
   background: shared.$dark;
   color: shared.$gray-2;
 
@@ -139,6 +139,7 @@ nav.wide {
   position: fixed;
   width: shared.$col * 7;
   height: 100%;
+  overflow-y: auto;
 
   .contents {
     margin: 24px shared.$col;
@@ -167,6 +168,10 @@ nav.floating {
   border-bottom-right-radius: 3px;
 
   #expand-nav {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    font: inherit;
     padding: 0 0 4px 0;
     display: block;
     font-size: 20px;
@@ -179,11 +184,7 @@ nav.floating {
                 color 0.2s ease;
   }
 
-  #expand-nav, #expand-nav:hover {
-    border-bottom: none;
-  }
-
-  #expand-nav:hover {
+  #expand-nav:hover, #expand-nav:focus-visible {
     color: shared.$light;
   }
 
@@ -205,9 +206,8 @@ nav.floating {
   }
 
   .expandable.shown {
-    // This should be as small as possible while still being large enough for
-    // the worst case chapter.
-    max-height: 550px;
+    max-height: min(660px, 100vh - 180px);
+    overflow-y: auto;
   }
 
   img {
@@ -296,9 +296,10 @@ nav.narrow {
 }
 
 code {
-  font: normal 16px shared.$mono;
+  font: normal 0.95em shared.$mono;
   color: shared.$warm-1;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   padding: 2px;
 }
 
@@ -342,7 +343,9 @@ article {
 
   h1 {
     position: relative;
-    font: 48px/48px shared.$serif;
+    font: 44px/1.35 shared.$serif;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
     padding: 109px 0 19px 0;
     z-index: 2;
   }
@@ -366,6 +369,7 @@ article {
   }
 
   p {
+    overflow-wrap: anywhere;
     margin: 24px 0;
   }
 
@@ -382,6 +386,13 @@ article {
     max-width: none;
     width: shared.$col * 19;
   }
+
+  .figure-caption {
+    margin: 8px 0 24px;
+    font: 15px/1.65 shared.$nav;
+    color: shared.$gray-2;
+    overflow-wrap: anywhere;
+  }
 }
 
 aside {
@@ -389,7 +400,7 @@ aside {
   right: - shared.$col * 7;
   width: shared.$col * 6;
 
-  font: normal 14px/20px shared.$serif;
+  font: normal 14px/23px shared.$serif;
 
   border-top: solid 1px shared.$light;
 
@@ -436,7 +447,7 @@ aside {
 
     p {
       margin: 0 12px;
-      font: italic 15px/20px shared.$serif;
+      font: normal 15px/24px shared.$serif;
       color: inherit;
     }
   }
@@ -473,7 +484,7 @@ blockquote {
 
   p {
     margin: 0 shared.$col;
-    font: italic 24px/36px shared.$serif;
+    font: normal 22px/36px shared.$serif;
     color: shared.$gray-3;
   
     em {
@@ -486,7 +497,9 @@ blockquote {
     text-align: right;
     color: shared.$gray-4;
     font-style: normal;
-    font-size: 18px;
+    font-size: 16px;
+    line-height: 1.7;
+    margin-top: 6px;
 
     &::before {
       content: "\2014\00a0";
@@ -494,7 +507,7 @@ blockquote {
     }
 
     em {
-      font-style: italic;
+      font-style: normal;
     }
   }
 }
@@ -541,11 +554,13 @@ footer {
 }
 
 .source-file, .source-file-narrow {
-  font: normal 11px/16px shared.$mono;
-  color: shared.$warm-3;
+  font: normal 12px/19px shared.$nav;
+  color: shared.$warm-2;
+  overflow-wrap: anywhere;
 
   em {
-    color: shared.$warm-2;
+    font-family: shared.$mono;
+    color: shared.$warm-1;
     font-style: normal;
   }
 }
@@ -659,9 +674,13 @@ footer {
       font-size: 72px;
     }
 
+    .number + h1 {
+      padding-right: 105px;
+    }
+
     h1 {
       padding: 110px 0 18px 0;
-      font-size: 44px;
+      font-size: 40px;
     }
   }
 }
@@ -720,7 +739,8 @@ footer {
     // in single column mode.
     img {
       display: block;
-      max-width: shared.$col * 6;
+      width: auto;
+      max-width: min(100%, shared.$col * 6);
       margin: 0 auto;
     }
 
@@ -765,11 +785,6 @@ footer {
 
 // Finally, shrink the grid to 22px and shrink the text.
 @media only screen and (max-width: 580px) {
-  body {
-    font-size: 15px;
-    line-height: 22px;
-  }
-
   .small-caps {
     font-size: 12px;
   }
@@ -791,18 +806,22 @@ footer {
 
   article {
     h1 {
-      font-size: 36px;
-      padding: 100px 0 14px 0;
+      font-size: 30px;
+      padding: 52px 0 14px 0;
     }
 
     h1.part {
       font-size: 30px;
-      padding: 97px 0 17px 0;
+      padding: 52px 0 14px 0;
+    }
+
+    .number + h1 {
+      padding-right: 72px;
     }
 
     .number {
-      top: 61px;
-      font-size: 72px;
+      top: 32px;
+      font-size: 48px;
     }
 
     p {

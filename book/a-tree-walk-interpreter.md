@@ -1,20 +1,8 @@
-With this part, we begin jlox, the first of our two interpreters. Programming
-languages are a huge topic with piles of concepts and terminology to cram into
-your brain all at once. Programming language theory requires a level of mental
-rigor that you probably haven't had to summon since your last calculus final.
-(Fortunately there isn't too much theory in this book.)
+这一部分，咱们动手写第一个解释器 jlox。编程语言这门学问包罗万象，一上来就有一大堆概念和术语要记。研究编程语言理论时，思维得格外严谨。你上一次这么绞尽脑汁，恐怕还是在微积分期末考试的时候。（好在这本书里的理论并不多。）
 
-Implementing an interpreter uses a few architectural tricks and design
-patterns uncommon in other kinds of applications, so we'll be getting used to
-the engineering side of things too. Given all of that, we'll keep the code we
-have to write as simple and plain as possible.
+写解释器还会用到一些在其他应用中不常见的架构技巧和设计模式，所以工程实践这方面，我们也得慢慢熟悉。既然已经有这么多东西要学，代码就尽量写得简单直白些吧。
 
-In less than two thousand lines of clean Java code, we'll build a complete
-interpreter for Lox that implements every single feature of the language,
-exactly as we've specified. The first few chapters work front-to-back through
-the phases of the interpreter -- [scanning][], [parsing][], and
-[evaluating code][]. After that, we add language features one at a time,
-growing a simple calculator into a full-fledged scripting language.
+我们会用不到两千行简洁的 Java 代码写出一个完整的 Lox 解释器，严格按照先前的约定，实现这门语言的每一项特性。开头几章会顺着解释器的工作流程，依次讲解[扫描][scanning]、[语法分析][parsing]和[求值][evaluating code]。然后，我们会一项一项地添加新特性，让一个简易计算器逐步长成一门功能齐备的脚本语言。
 
 [scanning]: scanning.html
 [parsing]: parsing-expressions.html

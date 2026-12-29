@@ -1,180 +1,108 @@
-> When you are on the dancefloor, there is nothing to do but dance.
+> 既然已在舞池里，除了跳舞，还能做什么呢？
 >
-> <cite>Umberto Eco, <em>The Mysterious Flame of Queen Loana</em></cite>
+> <cite>翁贝托·埃科，<em>《洛阿娜女王的神秘火焰》</em></cite>
 
-It is time for our virtual machine to bring its nascent objects to life with
-behavior. That means methods and method calls. And, since they are a special
-kind of method, initializers too.
+是时候让虚拟机给这些刚刚诞生的对象添上行为，让它们活起来了。也就是要有方法和方法调用。既然初始化器是种特殊的方法，当然也得算上它。
 
-All of this is familiar territory from our previous jlox interpreter. What's new
-in this second trip is an important optimization we'll implement to make method
-calls over seven times faster than our baseline performance. But before we get
-to that fun, we gotta get the basic stuff working.
+这些在先前的 jlox 解释器里都做过了，算是故地重游。这回来点儿新鲜的。我们会做一项重要的优化，让方法调用的速度达到原来的七倍多。不过，在动手做这件有趣的事之前，得先把基本功能跑通。
 
-## Method Declarations
+## 方法声明 <!-- #method-declarations -->
 
-We can't optimize method calls before we have method calls, and we can't call
-methods without having methods to call, so we'll start with declarations.
+要优化方法调用，先得有方法调用。要调用方法，又得先有方法可调。那就从声明开始。
 
-### Representing methods
+### 方法的表示 <!-- #representing-methods -->
 
-We usually start in the compiler, but let's knock the object model out first
-this time. The runtime representation for methods in clox is similar to that of
-jlox. Each class stores a hash table of methods. Keys are method names, and each
-value is an ObjClosure for the body of the method.
+平时我们总从编译器入手，这回先把对象模型搞定吧。clox 里方法的运行时表示，跟 jlox 里的很相似。每个类都用一张哈希表存放方法。键是方法名，值是表示方法体的 ObjClosure。
 
 ^code class-methods (3 before, 1 after)
 
-A brand new class begins with an empty method table.
+类刚创建时，方法表是空的。
 
 ^code init-methods (1 before, 1 after)
 
-The ObjClass struct owns the memory for this table, so when the memory manager
-deallocates a class, the table should be freed too.
+这张表占用的内存归 ObjClass 结构体所有。所以内存管理器释放一个类时，要把表也一起释放。
 
 ^code free-methods (1 before, 1 after)
 
-Speaking of memory managers, the GC needs to trace through classes into the
-method table. If a class is still reachable (likely through some instance),
-then all of its methods certainly need to stick around too.
+说到内存管理器，GC 还得从类对象追踪到方法表里去。只要一个类还可达（很可能是经由它的某个实例），它的所有方法当然也得留着。
 
 ^code mark-methods (1 before, 1 after)
 
-We use the existing `markTable()` function, which traces through the key string
-and value in each table entry.
+这里用现有的 `markTable()` 函数，它会追踪每个条目里作为键的字符串和对应的值。
 
-Storing a class's methods is pretty familiar coming from jlox. The different
-part is how that table gets populated. Our previous interpreter had access to
-the entire AST node for the class declaration and all of the methods it
-contained. At runtime, the interpreter simply walked that list of declarations.
+写过 jlox，你已经很熟悉类里的方法是怎么存放的了。这回咱们换个办法来填这张方法表。先前的解释器能直接拿到表示类声明的完整 AST 节点，里面包含类中声明的所有方法。到了运行时，解释器只要遍历一遍那份声明列表就行。
 
-Now every piece of information the compiler wants to shunt over to the runtime
-has to squeeze through the interface of a flat series of bytecode instructions.
-How do we take a class declaration, which can contain an arbitrarily large set
-of methods, and represent it as bytecode? Let's hop over to the compiler and
-find out.
+现在，编译器想送到运行时的每一点信息，都得挤过同一条通道，也就是一串平铺开来的字节码指令。一条类声明里，方法想写多少就写多少。怎么把这样的声明表示成字节码呢？跳到编译器那边一探究竟吧。
 
-### Compiling method declarations
+### 编译方法声明 <!-- #compiling-method-declarations -->
 
-The last chapter left us with a compiler that parses classes but allows only an
-empty body. Now we insert a little code to compile a series of method
-declarations between the braces.
+上一章结束时，编译器已经会分析类声明了，只是类体必须为空。现在加上几行代码，编译两边花括号之间的一系列方法声明。
 
 ^code class-body (1 before, 1 after)
 
-Lox doesn't have field declarations, so anything before the closing brace at the
-end of the class body must be a method. We stop compiling methods when we hit
-that final curly or if we reach the end of the file. The latter check ensures
-our compiler doesn't get stuck in an infinite loop if the user accidentally
-forgets the closing brace.
+Lox 没有字段声明，所以在读到类体末尾那个右花括号之前，遇到的只能是方法。等碰到最后的右花括号，或者到了文件末尾，就停止编译方法。检查文件末尾是为了防止用户不小心漏写右花括号，害得编译器陷入死循环。
 
-The tricky part with compiling a class declaration is that a class may declare
-any number of methods. Somehow the runtime needs to look up and bind all of
-them. That would be a lot to pack into a single `OP_CLASS` instruction. Instead,
-the bytecode we generate for a class declaration will split the process into a
-<span name="series">*series*</span> of instructions. The compiler already emits
-an `OP_CLASS` instruction that creates a new empty ObjClass object. Then it
-emits instructions to store the class in a variable with its name.
+编译类声明的难处在于，一个类可以声明任意多个方法。运行时得想办法找到它们，把它们一一绑定到类上。全塞进一条 `OP_CLASS` 指令里，未免有点儿挤。所以，给类声明生成字节码时，我们把这个过程拆成<span name="series">*一系列*</span>指令。编译器本来就会生成一条 `OP_CLASS` 指令，创建一个空的 ObjClass 对象，接着把这个类绑定到与它同名的变量上。
 
 <aside name="series">
 
-We did something similar for closures. The `OP_CLOSURE` instruction needs to
-know the type and index for each captured upvalue. We encoded that using a
-series of pseudo-instructions following the main `OP_CLOSURE` instruction --
-basically a variable number of operands. The VM processes all of those extra
-bytes immediately when interpreting the `OP_CLOSURE` instruction.
+处理闭包时，我们也做过类似的事。`OP_CLOSURE` 指令需要知道每个被捕获的上值的类型和下标。我们把这些信息编码成一串跟在 `OP_CLOSURE` 主指令后面的伪指令，本质上就是个数可变的一组操作数。虚拟机解释执行 `OP_CLOSURE` 时，一口气就把这些额外的字节全处理了。
 
-Here our approach is a little different because from the VM's perspective, each
-instruction to define a method is a separate stand-alone operation. Either
-approach would work. A variable-sized pseudo-instruction is possibly marginally
-faster, but class declarations are rarely in hot loops, so it doesn't matter
-much.
+这回的做法稍有不同。站在虚拟机的角度看，每条定义方法的指令都是一项独立的操作。两种办法都行。用变长的伪指令也许能稍快那么一点儿，不过类声明很少出现在频繁执行的循环里，所以差别不大。
 
 </aside>
 
-Now, for each method declaration, we emit a new `OP_METHOD` instruction that
-adds a single method to that class. When all of the `OP_METHOD` instructions
-have executed, we're left with a fully formed class. While the user sees a class
-declaration as a single atomic operation, the VM implements it as a series of
-mutations.
+现在，每遇到一条方法声明，我们就生成一条新的 `OP_METHOD` 指令，给类添加一个方法。等所有 `OP_METHOD` 指令执行完毕，一个完整的类就成形了。用户眼中的类声明是个不可分割的操作，虚拟机却是靠一次次修改类对象来实现它的。
 
-To define a new method, the VM needs three things:
+要定义一个新方法，虚拟机需要三样东西。
 
-1.  The name of the method.
+1.  方法名。
 
-1.  The closure for the method body.
+2.  表示方法体的闭包。
 
-1.  The class to bind the method to.
+3.  方法要绑定到的那个类。
 
-We'll incrementally write the compiler code to see how those all get through to
-the runtime, starting here:
+我们一点点写出编译器的代码，看看这三样东西怎样送到运行时去。先从这里开始。
 
 ^code method
 
-Like `OP_GET_PROPERTY` and other instructions that need names at runtime, the
-compiler adds the method name token's lexeme to the constant table, getting back
-a table index. Then we emit an `OP_METHOD` instruction with that index as the
-operand. That's the name. Next is the method body:
+跟处理 `OP_GET_PROPERTY` 等运行时需要名字的指令一样，编译器把方法名词法单元的词素存进常量表，得到一个表下标。稍后生成 `OP_METHOD` 指令时，就用这个下标作操作数。名字有了，接下来是方法体。
 
 ^code method-body (1 before, 1 after)
 
-We use the same `function()` helper that we wrote for compiling function
-declarations. That utility function compiles the subsequent parameter list and
-function body. Then it emits the code to create an ObjClosure and leave it on
-top of the stack. At runtime, the VM will find the closure there.
+这里复用先前为编译函数声明写的辅助函数 `function()`。它会编译接下来的形参列表和函数体，再生成创建 ObjClosure 的代码。运行时，虚拟机会先创建闭包，把它留在栈顶，然后才执行定义方法的指令。
 
-Last is the class to bind the method to. Where can the VM find that?
-Unfortunately, by the time we reach the `OP_METHOD` instruction, we don't know
-where it is. It <span name="global">could</span> be on the stack, if the user
-declared the class in a local scope. But a top-level class declaration ends up
-with the ObjClass in the global variable table.
+最后一样，是要把方法绑定到哪个类上。虚拟机去哪儿找这个类？麻烦的是，等执行到 `OP_METHOD` 指令，我们并不知道它在哪儿。如果用户把类声明在局部作用域里，那它<span name="global">可能</span>在栈上。可如果是在顶层声明的类，ObjClass 最终就进了全局变量表。
 
 <aside name="global">
 
-If Lox supported declaring classes only at the top level, the VM could assume
-that any class could be found by looking it up directly from the global
-variable table. Alas, because we support local classes, we need to handle that
-case too.
+假如 Lox 只允许在顶层声明类，虚拟机就可以认定，任何一个类都能直接去全局变量表里查到。可惜，我们还支持局部类，那种情况也得处理。
 
 </aside>
 
-Fear not. The compiler does know the *name* of the class. We can capture it
-right after we consume its token.
+别担心。编译器知道类的*名字*。刚读掉这个词法单元，就能把它记下来。
 
 ^code class-name (1 before, 1 after)
 
-And we know that no other declaration with that name could possibly shadow the
-class. So we do the easy fix. Before we start binding methods, we emit whatever
-code is necessary to load the class back on top of the stack.
+而且我们知道，这里不可能有别的同名声明遮蔽这个类。所以，来个最省事的解决办法。开始绑定方法之前，先生成把类重新加载到栈顶所需的代码。
 
 ^code load-class (2 before, 1 after)
 
-Right before compiling the class body, we <span name="load">call</span>
-`namedVariable()`. That helper function generates code to load a variable with
-the given name onto the stack. Then we compile the methods.
+就在编译类体之前，我们<span name="load">调用</span> `namedVariable()`。这个辅助函数会生成代码，把指定名字的变量的值加载到栈上。然后，再编译各个方法。
 
 <aside name="load">
 
-The preceding call to `defineVariable()` pops the class, so it seems silly to
-call `namedVariable()` to load it right back onto the stack. Why not simply
-leave it on the stack in the first place? We could, but in the [next
-chapter][super] we will insert code between these two calls to support
-inheritance. At that point, it will be simpler if the class isn't sitting around
-on the stack.
+对于全局类，前面刚调用过 `defineVariable()` 把类弹出栈，现在又调用 `namedVariable()` 把它加载回栈上，看着有点儿傻。何不一开始就让它留在栈上呢？也可以，不过，[下一章][super]要在这两次调用之间插进一些代码来支持继承。到时候，栈上少放这么个类，事情会简单些。
 
 [super]: superclasses.html
 
 </aside>
 
-This means that when we execute each `OP_METHOD` instruction, the stack has the
-method's closure on top with the class right under it. Once we've reached the
-end of the methods, we no longer need the class and tell the VM to pop it off
-the stack.
+于是，执行每条 `OP_METHOD` 指令时，方法的闭包都在栈顶，紧挨着它下方的就是类。等所有方法都处理完，我们就不再需要这份类对象的引用了，告诉虚拟机把它弹出栈。
 
 ^code pop-class (1 before, 1 after)
 
-Putting all of that together, here is an example class declaration to throw at
-the compiler:
+把这一切串起来看看。给编译器喂一条这样的类声明。
 
 ```lox
 class Brunch {
@@ -183,86 +111,62 @@ class Brunch {
 }
 ```
 
-Given that, here is what the compiler generates and how those instructions
-affect the stack at runtime:
+下面就是编译器生成的指令，以及运行时这些指令对栈的影响。
 
-<img src="image/methods-and-initializers/method-instructions.png" alt="The series of bytecode instructions for a class declaration with two methods." />
+<img src="image/methods-and-initializers/method-instructions.png" alt="Brunch 类存入全局变量表后又被压回栈上。每执行一次 OP_METHOD，就弹出一个方法闭包。两个方法都装好后，OP_POP 把类弹出栈。" />
 
-All that remains for us is to implement the runtime for that new `OP_METHOD`
-instruction.
+剩下的事，只有在运行时实现这条新的 `OP_METHOD` 指令了。
 
-### Executing method declarations
+### 执行方法声明 <!-- #executing-method-declarations -->
 
-First we define the opcode.
+先定义操作码。
 
 ^code method-op (1 before, 1 after)
 
-We disassemble it like other instructions that have string constant operands.
+反汇编它的方式跟其他以字符串常量为操作数的指令一样。
 
 ^code disassemble-method (2 before, 1 after)
 
-And over in the interpreter, we add a new case too.
+解释器里也加一个新分支。
 
 ^code interpret-method (1 before, 1 after)
 
-There, we read the method name from the constant table and pass it here:
+在那里从常量表里读出方法名，传给这里。
 
 ^code define-method
 
-The method closure is on top of the stack, above the class it will be bound to.
-We read those two stack slots and store the closure in the class's method table.
-Then we pop the closure since we're done with it.
+方法闭包在栈顶，下面是要绑定到的类。我们读出这两个栈槽，把闭包存进类的方法表里。栈上那份闭包已经用完了，弹掉它。
 
-Note that we don't do any runtime type checking on the closure or class object.
-That `AS_CLASS()` call is safe because the compiler itself generated the code
-that causes the class to be in that stack slot. The VM <span
-name="verify">trusts</span> its own compiler.
+注意，我们没有在运行时检查闭包或类对象的类型。这里调用 `AS_CLASS()` 是安全的，因为把类放到那个栈槽里的代码，正是编译器自己生成的。虚拟机<span name="verify">信得过</span>自家的编译器。
 
 <aside name="verify">
 
-The VM trusts that the instructions it executes are valid because the *only* way
-to get code to the bytecode interpreter is by going through clox's own compiler.
-Many bytecode VMs, like the JVM and CPython, support executing bytecode that has
-been compiled separately. That leads to a different security story. Maliciously
-crafted bytecode could crash the VM or worse.
+虚拟机之所以相信自己执行的指令都是合法的，是因为代码进入字节码解释器的*唯一*途径，就是经过 clox 自己的编译器。许多字节码虚拟机，比如 JVM 和 CPython，都支持执行在别处编译好的字节码。那样一来，安全方面要考虑的事就不同了。恶意构造的字节码可能让虚拟机崩溃，甚至造成更严重的后果。
 
-To prevent that, the JVM does a bytecode verification pass before it executes
-any loaded code. CPython says it's up to the user to ensure any bytecode they
-run is safe.
+为防范这类问题，JVM 在执行加载的代码之前，会进行字节码验证。CPython 则把确保所运行的字节码安全的责任交给了用户。
 
 </aside>
 
-After the series of `OP_METHOD` instructions is done and the `OP_POP` has popped
-the class, we will have a class with a nicely populated method table, ready to
-start doing things. The next step is pulling those methods back out and using
-them.
+等一串 `OP_METHOD` 指令执行完毕，`OP_POP` 又把类弹出栈，类的方法表就填好了，随时可以大显身手。下一步，该把方法取出来用了。
 
-## Method References
+## 方法引用 <!-- #method-references -->
 
-Most of the time, methods are accessed and immediately called, leading to this
-familiar syntax:
+大多数时候，一访问到方法，紧接着就会调用它，于是便有了这套熟悉的写法。
 
 ```lox
 instance.method(argument);
 ```
 
-But remember, in Lox and some other languages, those two steps are distinct and
-can be separated.
+不过别忘了，Lox 跟其他一些语言一样，这两步是不同的操作，可以拆开来写。
 
 ```lox
 var closure = instance.method;
 closure(argument);
 ```
 
-Since users *can* separate the operations, we have to implement them separately.
-The first step is using our existing dotted property syntax to access a method
-defined on the instance's class. That should return some kind of object that the
-user can then call like a function.
+既然用户*能*把这两步拆开，我们就得分开实现。第一步，用已有的点号属性访问语法，取出在实例所属的类上定义的方法。取出来的应该是某种对象，用户可以像调用函数一样调用它。
 
-The obvious approach is to look up the method in the class's method table and
-return the ObjClosure associated with that name. But we also need to remember
-that when you access a method, `this` gets bound to the instance the method was
-accessed from. Here's the example from [when we added methods to jlox][jlox]:
+最直观的做法，是去类的方法表里查找这个方法，返回方法名对应的 ObjClosure。不过还得记着，一旦访问某个方法，`this` 就会绑定到取出这个方法时用的那个实例上。还记得[给 jlox 添加方法时][jlox]的这个例子吗？
 
 [jlox]: classes.html#methods-on-classes
 
@@ -280,148 +184,101 @@ var method = jane.sayName;
 method(); // ?
 ```
 
-This should print "Jane", so the object returned by `.sayName` somehow needs to
-remember the instance it was accessed from when it later gets called. In jlox,
-we implemented that "memory" using the interpreter's existing heap-allocated
-Environment class, which handled all variable storage.
+程序应该打印“Jane”。可见，`.sayName` 返回的对象得有办法记住自己是从哪个实例上取下来的，等稍后调用时还能想起来。在 jlox 里，我们借助解释器已有的 Environment 类来实现这种“记忆”。它的对象分配在堆上，所有变量都由它来保存。
 
-Our bytecode VM has a more complex architecture for storing state. [Local
-variables and temporaries][locals] are on the stack, [globals][] are in a hash
-table, and variables in closures use [upvalues][]. That necessitates a somewhat
-more complex solution for tracking a method's receiver in clox, and a new
-runtime type.
+字节码虚拟机存放状态的办法要复杂些。[局部变量和临时值][locals]在栈上，[全局变量][globals]在哈希表里，闭包捕获的变量则用[上值][upvalues]来访问。于是，在 clox 里要记住方法的接收者，也得用稍微复杂些的办法，还需要一种新的运行时类型。
 
 [locals]: local-variables.html#representing-local-variables
 [globals]: global-variables.html#variable-declarations
 [upvalues]: closures.html#upvalues
 
-### Bound methods
+### 绑定方法 <!-- #bound-methods -->
 
-When the user executes a method access, we'll find the closure for that method
-and wrap it in a new <span name="bound">"bound method"</span> object that tracks
-the instance that the method was accessed from. This bound object can be called
-later like a function. When invoked, the VM will do some shenanigans to wire up
-`this` to point to the receiver inside the method's body.
+用户访问方法时，我们先找到那个方法的闭包，把它包进一个新的<span name="bound">“绑定方法”</span>对象里，由这个对象记住是从哪个实例上取出方法的。稍后，用户可以像调用函数那样调用这个绑定方法。调用时，虚拟机再动点儿手脚，让方法体里的 `this` 指向接收者。
 
 <aside name="bound">
 
-I took the name "bound method" from CPython. Python behaves similar to Lox here,
-and I used its implementation for inspiration.
+“绑定方法”这个叫法是我从 CPython 借来的。Python 在这一点上的行为跟 Lox 相似，实现上也给了我灵感。
 
 </aside>
 
-Here's the new object type:
+新对象类型如下。
 
 ^code obj-bound-method (2 before, 1 after)
 
-It wraps the receiver and the method closure together. The receiver's type is
-Value even though methods can be called only on ObjInstances. Since the VM
-doesn't care what kind of receiver it has anyway, using Value means we don't
-have to keep converting the pointer back to a Value when it gets passed to more
-general functions.
+它把接收者和方法闭包包在一起。虽然只有 ObjInstance 才能作为方法调用的接收者，这里存接收者用的类型却是 Value。反正虚拟机在这儿也不在乎接收者是什么类型。用 Value，往其他更通用的函数里传它时，就不用反复把指针转回 Value 了。
 
-The new struct implies the usual boilerplate you're used to by now. A new case
-in the object type enum:
+添了新结构体，又要走一遍你早已习惯的例行手续。先给对象类型枚举添一项。
 
 ^code obj-type-bound-method (1 before, 1 after)
 
-A macro to check a value's type:
+用一个宏检查值的类型。
 
 ^code is-bound-method (2 before, 1 after)
 
-Another macro to cast the value to an ObjBoundMethod pointer:
+再用一个宏把值转换成 ObjBoundMethod 指针。
 
 ^code as-bound-method (2 before, 1 after)
 
-A function to create a new ObjBoundMethod:
+写个函数，新建 ObjBoundMethod。
 
 ^code new-bound-method-h (2 before, 1 after)
 
-And an implementation of that function here:
+函数的实现在这里。
 
 ^code new-bound-method
 
-The constructor-like function simply stores the given closure and receiver. When
-the bound method is no longer needed, we free it.
+这个充当构造器的函数，只是存下给定的闭包和接收者。不再需要这个绑定方法时，就释放它。
 
 ^code free-bound-method (1 before, 1 after)
 
-The bound method has a couple of references, but it doesn't *own* them, so it
-frees nothing but itself. However, those references do get traced by the garbage
-collector.
+绑定方法持有两个引用，却不*拥有*它们指向的对象，所以只需释放它本身。不过，垃圾回收器还是得追踪这两个引用。
 
 ^code blacken-bound-method (1 before, 1 after)
 
-This <span name="trace">ensures</span> that a handle to a method keeps the
-receiver around in memory so that `this` can still find the object when you
-invoke the handle later. We also trace the method closure.
+这样就能<span name="trace">保证</span>，只要手里还拿着对方法的引用，接收者就会一直留在内存里。等稍后通过这个引用调用方法，`this` 仍能找到那个对象。我们还会追踪方法闭包。
 
 <aside name="trace">
 
-Tracing the method closure isn't really necessary. The receiver is an
-ObjInstance, which has a pointer to its ObjClass, which has a table for all of
-the methods. But it feels dubious to me in some vague way to have ObjBoundMethod
-rely on that.
+其实，追踪方法闭包这一步可以省掉。接收者是个 ObjInstance，有个指针指向它所属的 ObjClass，而 ObjClass 的方法表里又有所有的方法。不过，要让 ObjBoundMethod 依赖这条关系，不知为什么，我总觉得不太踏实。
 
 </aside>
 
-The last operation all objects support is printing.
+所有对象都支持的最后一项操作，是打印。
 
 ^code print-bound-method (1 before, 1 after)
 
-A bound method prints exactly the same way as a function. From the user's
-perspective, a bound method *is* a function. It's an object they can call. We
-don't expose that the VM implements bound methods using a different object type.
+绑定方法打印出来跟函数一模一样。在用户看来，绑定方法*就是*个函数，是个可以调用的对象。至于虚拟机在实现时专门给绑定方法用了一种不同的对象类型，我们并不让用户察觉。
 
 <aside name="party">
 
-<img src="image/methods-and-initializers/party-hat.png" alt="A party hat." />
+<img src="image/methods-and-initializers/party-hat.png" alt="一顶派对帽。" />
 
 </aside>
 
-Put on your <span name="party">party</span> hat because we just reached a little
-milestone. ObjBoundMethod is the very last runtime type to add to clox. You've
-written your last `IS_` and `AS_` macros. We're only a few chapters from the end
-of the book, and we're getting close to a complete VM.
+快戴上<span name="party">派对</span>帽，咱们又到了一个值得庆祝的小里程碑。ObjBoundMethod 是 clox 要添加的最后一种运行时类型。你刚刚写完了最后一对 `IS_` 和 `AS_` 宏。离全书结束只剩几章，一台完整的虚拟机也快要在我们手里诞生了。
 
-### Accessing methods
+### 访问方法 <!-- #accessing-methods -->
 
-Let's get our new object type doing something. Methods are accessed using the
-same "dot" property syntax we implemented in the last chapter. The compiler
-already parses the right expressions and emits `OP_GET_PROPERTY` instructions
-for them. The only changes we need to make are in the runtime.
+该让新对象类型干点儿活儿了。访问方法用的就是上一章实现的那套点号属性语法。编译器已经能正确分析这类表达式，给它们生成 `OP_GET_PROPERTY` 指令。要改的地方都在运行时。
 
-When a property access instruction executes, the instance is on top of the
-stack. The instruction's job is to find a field or method with the given name
-and replace the top of the stack with the accessed property.
+执行属性访问指令时，实例就在栈顶。这条指令的任务是找到指定名字的字段或方法，用访问到的属性值替换栈顶的实例。
 
-The interpreter already handles fields, so we simply extend the
-`OP_GET_PROPERTY` case with another section.
+解释器已经会处理字段，所以只要在 `OP_GET_PROPERTY` 这个分支里再添一段代码。
 
 ^code get-method (5 before, 1 after)
 
-We insert this after the code to look up a field on the receiver instance.
-Fields take priority over and shadow methods, so we look for a field first. If
-the instance does not have a field with the given property name, then the name
-may refer to a method.
+把这段代码插在查找接收者实例的字段的代码之后。字段优先，会遮蔽同名方法，所以先找字段。要是实例上没有跟给定属性名相符的字段，这个名字就有可能指的是方法。
 
-We take the instance's class and pass it to a new `bindMethod()` helper. If that
-function finds a method, it places the method on the stack and returns `true`.
-Otherwise it returns `false` to indicate a method with that name couldn't be
-found. Since the name also wasn't a field, that means we have a runtime error,
-which aborts the interpreter.
+把实例所属的类传给一个新的辅助函数 `bindMethod()`。如果找到方法，这个函数就把方法放上栈，返回 `true`。否则返回 `false`，表示没找到这个名字的方法。既然它也不是字段，那就是运行时错误，得终止本次解释执行。
 
-Here is the good stuff:
+好戏在这里。
 
 ^code bind-method
 
-First we look for a method with the given name in the class's method table. If
-we don't find one, we report a runtime error and bail out. Otherwise, we take
-the method and wrap it in a new ObjBoundMethod. We grab the receiver from its
-home on top of the stack. Finally, we pop the instance and replace the top of
-the stack with the bound method.
+先在类的方法表里按名字查找方法。没找到，报告运行时错误，退出。找到了，就取出这个方法，把它包进一个新的 ObjBoundMethod。接收者呢？它一直在栈顶等着，直接取就行。最后弹出实例，换上绑定方法。
 
-For example:
+举个例子。
 
 ```lox
 class Brunch {
@@ -432,35 +289,25 @@ var brunch = Brunch();
 var eggs = brunch.eggs;
 ```
 
-Here is what happens when the VM executes the `bindMethod()` call for the
-`brunch.eggs` expression:
+虚拟机为 `brunch.eggs` 表达式调用 `bindMethod()` 时，会发生下面这些事。
 
-<img src="image/methods-and-initializers/bind-method.png" alt="The stack changes caused by bindMethod()." />
+<img src="image/methods-and-initializers/bind-method.png" alt="bindMethod() 把栈顶的 brunch 实例换成一个绑定方法。这个绑定方法同时引用原来的实例和 eggs 方法的闭包。" />
 
-That's a lot of machinery under the hood, but from the user's perspective, they
-simply get a function that they can call.
+底下动用了好大一套机制，可从用户的角度看，只是拿到了一个可以调用的函数。
 
-### Calling methods
+### 调用方法 <!-- #calling-methods -->
 
-Users can declare methods on classes, access them on instances, and get bound
-methods onto the stack. They just can't <span name="do">*do*</span> anything
-useful with those bound method objects. The operation we're missing is calling
-them. Calls are implemented in `callValue()`, so we add a case there for the new
-object type.
+现在，用户能在类上声明方法，能从实例上访问方法，还能把绑定方法压到栈顶。可拿到这些绑定方法对象，还<span name="do">*做不了*</span>什么正经事。缺的那项操作就是调用。调用由 `callValue()` 实现，在里面给新对象类型加一个分支。
 
 <aside name="do">
 
-A bound method *is* a first-class value, so they can store it in variables, pass
-it to functions, and otherwise do "value"-y stuff with it.
+绑定方法毕竟*是*一等值，所以用户可以把它存进变量，传给函数，或者做点儿其他拿“值”都能做的事。
 
 </aside>
 
 ^code call-bound-method (1 before, 1 after)
 
-We pull the raw closure back out of the ObjBoundMethod and use the existing
-`call()` helper to begin an invocation of that closure by pushing a CallFrame
-for it onto the call stack. That's all it takes to be able to run this Lox
-program:
+从 ObjBoundMethod 里把原始闭包取出来，再让已有的辅助函数 `call()` 给这个闭包创建一个 CallFrame，把它压到调用栈上，开始这次调用。这样就足以运行下面这个 Lox 程序。
 
 ```lox
 class Scone {
@@ -473,71 +320,37 @@ var scone = Scone();
 scone.topping("berries", "cream");
 ```
 
-That's three big steps. We can declare, access, and invoke methods. But
-something is missing. We went to all that trouble to wrap the method closure in
-an object that binds the receiver, but when we invoke the method, we don't use
-that receiver at all.
+我们已经迈出了三大步，能声明、访问、调用方法了。可还少了点儿什么。费了这么大周折，把方法闭包装进一个绑定了接收者的对象里，真到调用方法的时候，却根本没用到这个接收者。
 
-## This
+## this <!-- #this -->
 
-The reason bound methods need to keep hold of the receiver is so that it can be
-accessed inside the body of the method. Lox exposes a method's receiver through
-`this` expressions. It's time for some new syntax. The lexer already treats
-`this` as a special token type, so the first step is wiring that token up in the
-parse table.
+绑定方法之所以要牢牢记住接收者，就是为了让方法体里的代码能访问它。Lox 通过 `this` 表达式把方法的接收者提供给用户。该加点儿新语法了。词法分析器已经把 `this` 认作一种特殊的词法单元，所以第一步就是把它接到语法分析规则表里。
 
 ^code table-this (1 before, 1 after)
 
 <aside name="this">
 
-The underscore at the end of the name of the parser function is because `this`
-is a reserved word in C++ and we support compiling clox as C++.
+这个分析函数的名字末尾多了条下划线，因为 `this` 是 C++ 的保留字，而我们还支持把 clox 当成 C++ 代码编译。
 
 </aside>
 
-When the parser encounters a `this` in prefix position, it dispatches to a new
-parser function.
+语法分析器在前缀位置遇到 `this` 时，就转到一个新的分析函数。
 
 ^code this
 
-We'll apply the same implementation technique for `this` in clox that we used in
-jlox. We treat `this` as a lexically scoped local variable whose value gets
-magically initialized. Compiling it like a local variable means we get a lot of
-behavior for free. In particular, closures inside a method that reference `this`
-will do the right thing and capture the receiver in an upvalue.
+clox 实现 `this` 的办法跟 jlox 一样。把 `this` 当成一个遵循词法作用域的局部变量，至于它的初值，就当是变戏法变出来的。像编译局部变量那样编译它，许多行为不用额外写代码就有了。特别是，当方法里的闭包引用 `this` 时，现成的闭包机制就会自动通过上值捕获接收者。
 
-When the parser function is called, the `this` token has just been consumed and
-is stored as the previous token. We call our existing `variable()` function
-which compiles identifier expressions as variable accesses. It takes a single
-Boolean parameter for whether the compiler should look for a following `=`
-operator and parse a setter. You can't assign to `this`, so we pass `false` to
-disallow that.
+调用这个分析函数时，`this` 词法单元刚刚读完，保存在“上一个词法单元”里。我们调用现有的 `variable()` 函数，它能把标识符表达式编译成变量访问。它只接收一个布尔形参，指示编译器要不要看看后面有没有 `=` 运算符，试着分析赋值。不能给 `this` 赋值，所以传入 `false` 禁止这么做。
 
-The `variable()` function doesn't care that `this` has its own token type and
-isn't an identifier. It is happy to treat the lexeme "this" as if it were a
-variable name and then look it up using the existing scope resolution machinery.
-Right now, that lookup will fail because we never declared a variable whose name
-is "this". It's time to think about where the receiver should live in memory.
+`variable()` 函数并不在乎 `this` 有自己专门的词法单元类型，算不上标识符。它乐意把词素“this”当成变量名，用已有的作用域解析机制去查找。眼下，这次查找会失败，因为我们从没声明过一个叫作“this”的变量。该想想把接收者放在内存的什么地方了。
 
-At least until they get captured by closures, clox stores every local variable
-on the VM's stack. The compiler keeps track of which slots in the function's
-stack window are owned by which local variables. If you recall, the compiler
-sets aside stack slot zero by declaring a local variable whose name is an empty
-string.
+clox 把每个局部变量都放在虚拟机的栈上，至少在它被闭包捕获之前是这样。编译器记着函数的栈窗口里各个栈槽分别归哪个局部变量使用。你也许还记得，编译器声明过一个名字为空字符串的局部变量，借此预留了零号栈槽。
 
-For function calls, that slot ends up holding the function being called. Since
-the slot has no name, the function body never accesses it. You can guess where
-this is going. For *method* calls, we can repurpose that slot to store the
-receiver. Slot zero will store the instance that `this` is bound to. In order to
-compile `this` expressions, the compiler simply needs to give the correct name
-to that local variable.
+普通函数调用时，这个栈槽里放的是被调用的函数。因为栈槽没有名字，函数体从来不会访问它。你大概猜到我要做什么了。调用*方法*时，正好把这个栈槽改作存放接收者的地方。零号栈槽里放的就是 `this` 绑定的那个实例。为了编译 `this` 表达式，编译器只需给那个局部变量起名叫“this”。
 
 ^code slot-zero (1 before, 1 after)
 
-We want to do this only for methods. Function declarations don't have a `this`.
-And, in fact, they *must not* declare a variable named "this", so that if you
-write a `this` expression inside a function declaration which is itself inside a
-method, the `this` correctly resolves to the outer method's receiver.
+我们只想对方法这么做。普通函数声明没有自己的 `this`。事实上，编译器*绝不能*给普通函数声明一个名叫“this”的变量。这样，在方法内部再声明一个函数，在这个函数里写一个 `this` 表达式，`this` 才能正确地解析到外层方法的接收者。
 
 ```lox
 class Nested {
@@ -553,147 +366,93 @@ class Nested {
 Nested().method();
 ```
 
-This program should print "Nested instance". To decide what name to give to
-local slot zero, the compiler needs to know whether it's compiling a function or
-method declaration, so we add a new case to our FunctionType enum to distinguish
-methods.
+这个程序应该打印“Nested instance”。要决定给零号局部变量栈槽起什么名字，编译器得知道自己编译的是函数声明还是方法声明。所以在 FunctionType 枚举里加上一项，用它来区分方法。
 
 ^code method-type-enum (1 before, 1 after)
 
-When we compile a method, we use that type.
+编译方法时，就用这个类型。
 
 ^code method-type (2 before, 1 after)
 
-Now we can correctly compile references to the special "this" variable, and the
-compiler will emit the right `OP_GET_LOCAL` instructions to access it. Closures
-can even capture `this` and store the receiver in upvalues. Pretty cool.
+现在，对特殊变量“this”的引用已经能正确编译了。直接访问时，编译器会生成相应的 `OP_GET_LOCAL` 指令。闭包甚至可以捕获 `this`，通过上值保留接收者。挺酷吧。
 
-Except that at runtime, the receiver isn't actually *in* slot zero. The
-interpreter isn't holding up its end of the bargain yet. Here is the fix:
+还差最后一步。到了运行时，接收者其实还*不在*零号栈槽里。解释器还没兑现它那一半承诺。补上这一行就行。
 
 ^code store-receiver (2 before, 2 after)
 
-When a method is called, the top of the stack contains all of the arguments, and
-then just under those is the closure of the called method. That's where slot
-zero in the new CallFrame will be. This line of code inserts the receiver into
-that slot. For example, given a method call like this:
+调用绑定方法时，栈的最上面排着所有的实参，再往下紧挨着的就是被调用的绑定方法对象。那个位置正好会成为新 CallFrame 的零号栈槽。这行代码把接收者放进了那个栈槽。比如，有这么一次方法调用。
 
 ```lox
 scone.topping("berries", "cream");
 ```
 
-We calculate the slot to store the receiver like so:
+我们这样算出存放接收者的栈槽位置。
 
-<img src="image/methods-and-initializers/closure-slot.png" alt="Skipping over the argument stack slots to find the slot containing the closure." />
+<img src="image/methods-and-initializers/closure-slot.png" alt="从 stackTop 往回数，越过两个实参 &quot;berries&quot; 和 &quot;cream&quot;，再退一格，就找到了要换成接收者的零号栈槽。" />
 
-The `-argCount` skips past the arguments and the `- 1` adjusts for the fact that
-`stackTop` points just *past* the last used stack slot.
+其中，`-argCount` 越过所有实参，`- 1` 则是因为 `stackTop` 指向最后一个已用栈槽*之后*的那个位置，还得再退一格。
 
-### Misusing this
+### 误用 this <!-- #misusing-this -->
 
-Our VM now supports users *correctly* using `this`, but we also need to make
-sure it properly handles users *mis*using `this`. Lox says it is a compile
-error for a `this` expression to appear outside of the body of a method. These
-two wrong uses should be caught by the compiler:
+现在，用户*正确*使用 `this` 时，虚拟机已经能应付了。还得确保用户*误用* `this` 时，它也能妥善处理。Lox 规定，在方法体以外出现 `this` 表达式是个编译错误。下面这两种错误用法，编译器都应该能抓住。
 
 ```lox
-print this; // At top level.
+print this; // 在顶层。
 
 fun notMethod() {
-  print this; // In a function.
+  print this; // 在普通函数里。
 }
 ```
 
-So how does the compiler know if it's inside a method? The obvious answer is to
-look at the FunctionType of the current Compiler. We did just add an enum case
-there to treat methods specially. However, that wouldn't correctly handle code
-like the earlier example where you are inside a function which is, itself,
-nested inside a method.
+那么，编译器怎么知道自己是不是在方法里？最直观的答案，是看当前 Compiler 的 FunctionType。我们刚刚才给它添了枚举项，专门用来表示方法。不过，碰上前面那个例子，当前正在编译的是普通函数，可这个函数本身又嵌在方法里，这个办法就不管用了。
 
-We could try to resolve "this" and then report an error if it wasn't found in
-any of the surrounding lexical scopes. That would work, but would require us to
-shuffle around a bunch of code, since right now the code for resolving a
-variable implicitly considers it a global access if no declaration is found.
+可以试着解析“this”，如果在周围各层词法作用域里都没找到，就报告错误。这样倒行得通，可得重新安排不少代码。因为现有的变量解析代码一旦找不到声明，就会自动把它当作全局变量访问。
 
-In the next chapter, we will need information about the nearest enclosing class.
-If we had that, we could use it here to determine if we are inside a method. So
-we may as well make our future selves' lives a little easier and put that
-machinery in place now.
+下一章我们会需要一些关于包围当前位置的最内层类的信息。要是现在就有这些信息，就能借此判断自己是不是在方法里了。那不如早些把这套机制搭好，给以后的自己省点儿事。
 
 ^code current-class (1 before, 2 after)
 
-This module variable points to a struct representing the current, innermost
-class being compiled. The new type looks like this:
+这个模块变量指向一个结构体，表示目前正在编译的、嵌套最深的那个类。新类型长这样。
 
 ^code class-compiler-struct (1 before, 2 after)
 
-Right now we store only a pointer to the ClassCompiler for the enclosing class,
-if any. Nesting a class declaration inside a method in some other class is an
-uncommon thing to do, but Lox supports it. Just like the Compiler struct, this
-means ClassCompiler forms a linked list from the current innermost class being
-compiled out through all of the enclosing classes.
+眼下只存了一个指针，指向外层类的 ClassCompiler，前提是有外层类。在一个类的方法里嵌套声明另一个类，并不常见，不过 Lox 是支持的。所以，跟 Compiler 结构体一样，ClassCompiler 也组成了一条链表，从当前正在编译的最内层类开始，一路串起包围它的各层类。
 
-If we aren't inside any class declaration at all, the module variable
-`currentClass` is `NULL`. When the compiler begins compiling a class, it pushes
-a new ClassCompiler onto that implicit linked stack.
+如果我们不在任何类声明里，模块变量 `currentClass` 的值就是 `NULL`。每当编译器开始编译一个类，就把一个新的 ClassCompiler 压到这条链表构成的隐式栈上。
 
 ^code create-class-compiler (2 before, 1 after)
 
-The memory for the ClassCompiler struct lives right on the C stack, a handy
-capability we get by writing our compiler using recursive descent. At the end of
-the class body, we pop that compiler off the stack and restore the enclosing
-one.
+ClassCompiler 结构体所需的内存就在 C 栈上。用递归下降法写编译器，顺带就有了这么个方便之处。走到类体末尾，再把这个编译器弹出栈，恢复外层的编译器。
 
 ^code pop-enclosing (1 before, 1 after)
 
-When an outermost class body ends, `enclosing` will be `NULL`, so this resets
-`currentClass` to `NULL`. Thus, to see if we are inside a class -- and therefore
-inside a method -- we simply check that module variable.
+最外层类的类体结束时，`enclosing` 是 `NULL`，所以这段代码会把 `currentClass` 重新设成 `NULL`。于是，要知道当前表达式是不是在某个类里，从而是不是在某个方法里，只要检查这个模块变量就行。
 
 ^code this-outside-class (1 before, 1 after)
 
-With that, `this` outside of a class is correctly forbidden. Now our methods
-really feel like *methods* in the object-oriented sense. Accessing the receiver
-lets them affect the instance you called the method on. We're getting there!
+这样，在类之外使用 `this` 就会如期被禁止。现在，我们的方法终于有了面向对象编程里*方法*应有的样子。能访问接收者，方法就可以对调用它的那个实例产生影响了。越来越像那么回事了！
 
-## Instance Initializers
+## 实例初始化器 <!-- #instance-initializers -->
 
-The reason object-oriented languages tie state and behavior together -- one of
-the core tenets of the paradigm -- is to ensure that objects are always in a
-valid, meaningful state. When the only way to touch an object's state is <span
-name="through">through</span> its methods, the methods can make sure nothing
-goes awry. But that presumes the object is *already* in a proper state. What
-about when it's first created?
+把状态和行为绑在一起，是面向对象编程的一项基本原则。这样做是为了保证对象始终处于合法而且有意义的状态。如果外界只能<span name="through">通过</span>对象的方法来改变它的状态，那就可以让这些方法把好关，防止出乱子。可这有个前提，对象*已经*处在正确的状态里。那它刚创建的时候呢？
 
 <aside name="through">
 
-Of course, Lox does let outside code directly access and modify an instance's
-fields without going through its methods. This is unlike Ruby and Smalltalk,
-which completely encapsulate state inside objects. Our toy scripting language,
-alas, isn't so principled.
+当然，Lox 的确允许外部代码不经方法，直接访问和修改实例的字段。Ruby 和 Smalltalk 就不同了，它们把状态完全封装在对象内部。唉，我们这门玩具脚本语言可没那么讲原则。
 
 </aside>
 
-Object-oriented languages ensure that brand new objects are properly set up
-through constructors, which both produce a new instance and initialize its
-state. In Lox, the runtime allocates new raw instances, and a class may declare
-an initializer to set up any fields. Initializers work mostly like normal
-methods, with a few tweaks:
+面向对象语言通常靠构造器，让新对象一出生就具备正确的状态。构造器既产生新实例，又初始化它的状态。在 Lox 里，运行时负责分配一个还没填入任何内容的新实例，类则可以声明一个初始化器来设置字段。初始化器跟普通方法大致一样，只有几点特别之处。
 
-1.  The runtime automatically invokes the initializer method whenever an
-    instance of a class is created.
+1.  每当创建一个类的实例时，运行时都会自动调用它的初始化器方法（如果有的话）。
 
-2.  The caller that constructs an instance always gets the instance <span
-    name="return">back</span> after the initializer finishes, regardless of what
-    the initializer function itself returns. The initializer method doesn't need
-    to explicitly return `this`.
+2.  初始化器执行完毕，发起构造调用的一方总会<span name="return">拿到</span>新创建的实例，不管初始化器函数本身返回什么。初始化器方法用不着显式返回 `this`。
 
-3.  In fact, an initializer is *prohibited* from returning any value at all
-    since the value would never be seen anyway.
+3.  事实上，既然别的返回值反正也没人看得见，干脆*不允许*在初始化器里显式返回任何值。
 
 <aside name="return">
 
-It's as if the initializer is implicitly wrapped in a bundle of code like this:
+就好像初始化器外面隐含地包着这样一段代码。
 
 ```lox
 fun create(klass) {
@@ -703,22 +462,19 @@ fun create(klass) {
 }
 ```
 
-Note how the value returned by `init()` is discarded.
+注意，`init()` 的返回值被丢掉了。
 
 </aside>
 
-Now that we support methods, to add initializers, we merely need to implement
-those three special rules. We'll go in order.
+方法已经能用了。要加上初始化器，只需实现这三条特殊规则。咱们按顺序来。
 
-### Invoking initializers
+### 调用初始化器 <!-- #invoking-initializers -->
 
-First, automatically calling `init()` on new instances:
+首先，在新实例上自动调用 `init()`。
 
 ^code call-init (1 before, 1 after)
 
-After the runtime allocates the new instance, we look for an `init()` method on
-the class. If we find one, we initiate a call to it. This pushes a new CallFrame
-for the initializer's closure. Say we run this program:
+运行时分配好新实例之后，到类里查找 `init()` 方法。如果找到了，就发起一次调用。这样会给初始化器的闭包创建一个新的 CallFrame，压入调用栈。假设运行的是下面这个程序。
 
 ```lox
 class Brunch {
@@ -728,107 +484,69 @@ class Brunch {
 Brunch("eggs", "coffee");
 ```
 
-When the VM executes the call to `Brunch()`, it goes like this:
+虚拟机执行对 `Brunch()` 的调用时，过程是这样的。
 
-<img src="image/methods-and-initializers/init-call-frame.png" alt="The aligned stack windows for the Brunch() call and the corresponding init() method it forwards to." />
+<img src="image/methods-and-initializers/init-call-frame.png" alt="调用 Brunch 时，零号栈槽里的类被替换成新实例。调用 init() 时，两个实参 &quot;eggs&quot; 和 &quot;coffee&quot; 都留在原处。" />
 
-Any arguments passed to the class when we called it are still sitting on the
-stack above the instance. The new CallFrame for the `init()` method shares that
-stack window, so those arguments implicitly get forwarded to the initializer.
+刚才调用类时传入的实参，一个个都还在栈上，排在实例上方。`init()` 方法的新 CallFrame 用的是同一段栈窗口，所以这些实参自然而然地就传给了初始化器。
 
-Lox doesn't require a class to define an initializer. If omitted, the runtime
-simply returns the new uninitialized instance. However, if there is no `init()`
-method, then it doesn't make any sense to pass arguments to the class when
-creating the instance. We make that an error.
+Lox 并不强求每个类都定义初始化器。如果没有，运行时就直接返回尚未初始化的新实例。不过，既然没有 `init()` 方法，创建实例时还给类传实参，就没什么意义了。我们把这种情况定为错误。
 
 ^code no-init-arity-error (1 before, 1 after)
 
-When the class *does* provide an initializer, we also need to ensure that the
-number of arguments passed matches the initializer's arity. Fortunately, the
-`call()` helper does that for us already.
+如果类*确实*提供了初始化器，还得保证传入的实参个数跟初始化器的元数相符。好在，辅助函数 `call()` 已经替我们检查过了。
 
-To call the initializer, the runtime looks up the `init()` method by name. We
-want that to be fast since it happens every time an instance is constructed.
-That means it would be good to take advantage of the string interning we've
-already implemented. To do that, the VM creates an ObjString for "init" and
-reuses it. The string lives right in the VM struct.
+为了调用初始化器，运行时要按名字查找 `init()` 方法。每构造一个实例都要查一次，当然希望越快越好。正好可以利用之前实现的字符串驻留机制。让虚拟机为“init”创建一个 ObjString，以后反复用它。指向这个字符串的指针就放在 VM 结构体里。
 
 ^code vm-init-string (1 before, 1 after)
 
-We create and intern the string when the VM boots up.
+虚拟机启动时，创建并驻留这个字符串。
 
 ^code init-init-string (1 before, 2 after)
 
-We want it to stick around, so the GC considers it a root.
+我们希望它一直在，所以 GC 把它当作根。
 
 ^code mark-init-string (1 before, 1 after)
 
-Look carefully. See any bug waiting to happen? No? It's a subtle one. The
-garbage collector now reads `vm.initString`. That field is initialized from the
-result of calling `copyString()`. But copying a string allocates memory, which
-can trigger a GC. If the collector ran at just the wrong time, it would read
-`vm.initString` before it had been initialized. So, first we zero the field out.
+仔细看看。看见有什么 bug 埋伏在这里吗？没看见？这个还真够隐蔽。现在，垃圾回收器会读取 `vm.initString`。我们用 `copyString()` 的返回值初始化这个字段。可复制字符串得分配内存，就有可能触发 GC。要是回收器偏偏在这个时候跑起来，就会赶在 `vm.initString` 初始化完成之前读取它。所以，先把这个字段设为空指针。
 
 ^code null-init-string (2 before, 2 after)
 
-We clear the pointer when the VM shuts down since the next line will free it.
+虚拟机关停时也把这个指针清空，因为下一行就要释放它指向的对象了。
 
 ^code clear-init-string (1 before, 1 after)
 
-OK, that lets us call initializers.
+好，初始化器能调用了。
 
-### Initializer return values
+### 初始化器的返回值 <!-- #initializer-return-values -->
 
-The next step is ensuring that constructing an instance of a class with an
-initializer always returns the new instance, and not `nil` or whatever the body
-of the initializer returns. Right now, if a class defines an initializer, then
-when an instance is constructed, the VM pushes a call to that initializer onto
-the CallFrame stack. Then it just keeps on trucking.
+下一步，我们要保证，即便类里有初始化器，构造调用返回的也永远是刚创建的实例。不能返回 `nil`，也不能由初始化器的函数体随心所欲地决定返回什么。目前，如果类定义了初始化器，虚拟机在构造实例时，就把对初始化器的调用压入 CallFrame 栈。然后照常往下跑。
 
-The user's invocation on the class to create the instance will complete whenever
-that initializer method returns, and will leave on the stack whatever value the
-initializer puts there. That means that unless the user takes care to put
-`return this;` at the end of the initializer, no instance will come out. Not
-very helpful.
+等初始化器方法返回，用户为了创建实例而对类发起的调用也就结束了。初始化器在栈上留下什么，用户就得到什么。也就是说，除非用户记得在初始化器末尾写上 `return this;`，否则根本拿不到实例。这可不大实用。
 
-To fix this, whenever the front end compiles an initializer method, it will emit
-different bytecode at the end of the body to return `this` from the method
-instead of the usual implicit `nil` most functions return. In order to do
-*that*, the compiler needs to actually know when it is compiling an initializer.
-We detect that by checking to see if the name of the method we're compiling is
-"init".
+解决办法是，前端编译初始化器方法时，在方法体末尾生成一段不同的字节码，让方法返回 `this`，而非常规函数默认返回的 `nil`。要*这么做*，编译器得先知道自己正在编译初始化器。判断的办法就是看当前编译的方法是不是叫“init”。
 
 ^code initializer-name (1 before, 1 after)
 
-We define a new function type to distinguish initializers from other methods.
+定义一种新的函数类型，把初始化器跟其他方法区分开来。
 
 ^code initializer-type-enum (1 before, 1 after)
 
-Whenever the compiler emits the implicit return at the end of a body, we check
-the type to decide whether to insert the initializer-specific behavior.
+每次编译器在函数体末尾生成隐式返回的代码时，都检查一下这个类型，决定是否插入初始化器特有的行为。
 
 ^code return-this (1 before, 1 after)
 
-In an initializer, instead of pushing `nil` onto the stack before returning,
-we load slot zero, which contains the instance. This `emitReturn()` function is
-also called when compiling a `return` statement without a value, so this also
-correctly handles cases where the user does an early return inside the
-initializer.
+在初始化器里，返回之前不再把 `nil` 压栈，改为加载零号栈槽，里面存着的正是实例。编译不带返回值的 `return` 语句时，调用的也是这个 `emitReturn()` 函数，所以用户在初始化器中途提前返回，也能得到正确的处理。
 
-### Incorrect returns in initializers
+### 初始化器中的错误返回 <!-- #incorrect-returns-in-initializers -->
 
-The last step, the last item in our list of special features of initializers, is
-making it an error to try to return anything *else* from an initializer. Now
-that the compiler tracks the method type, this is straightforward.
+最后一步，也是那张特殊规则清单里的最后一项，就是要让试图从初始化器返回*别的值*的写法报错。编译器已经记着方法的类型，这件事就好办了。
 
 ^code return-from-init (3 before, 1 after)
 
-We report an error if a `return` statement in an initializer has a value. We
-still go ahead and compile the value afterwards so that the compiler doesn't get
-confused by the trailing expression and report a bunch of cascaded errors.
+如果初始化器里的 `return` 语句带了返回值，就报告错误。报完错，还是继续编译那个值。免得后面剩下的表达式把编译器弄糊涂，又引发一连串后续错误。
 
-Aside from inheritance, which we'll get to [soon][super], we now have a
-fairly full-featured class system working in clox.
+除了[马上][super]就要讲的继承，clox 现在已经有了一套功能相当齐全的类系统。
 
 ```lox
 class CoffeeMaker {
@@ -839,7 +557,7 @@ class CoffeeMaker {
   brew() {
     print "Enjoy your cup of " + this.coffee;
 
-    // No reusing the grounds!
+    // 咖啡渣可不能再泡一次！
     this.coffee = nil;
   }
 }
@@ -848,183 +566,111 @@ var maker = CoffeeMaker("coffee and chicory");
 maker.brew();
 ```
 
-Pretty fancy for a C program that would fit on an old <span
-name="floppy">floppy</span> disk.
+您的菊苣咖啡，请慢用！一个连老式<span name="floppy">软盘</span>都装得下的 C 程序，能做到这份上，挺像样了吧。
 
 <aside name="floppy">
 
-I acknowledge that "floppy disk" may no longer be a useful size reference for
-current generations of programmers. Maybe I should have said "a few tweets" or
-something.
+我承认，拿“软盘”来比画程序的大小，对新一代程序员可能已经没什么用处了。或许我该说“几条微博那么长”之类的。
 
 </aside>
 
-## Optimized Invocations
+## 优化方法调用 <!-- #optimized-invocations -->
 
-Our VM correctly implements the language's semantics for method calls and
-initializers. We could stop here. But the main reason we are building an entire
-second implementation of Lox from scratch is to execute faster than our old Java
-interpreter. Right now, method calls even in clox are slow.
+虚拟机已经正确实现了语言规定的方法调用和初始化器的语义。到这里就可以收手了。不过，我们从头再写一套完整的 Lox 实现，主要就是为了比原来的 Java 解释器跑得快。眼下，哪怕在 clox 里，方法调用也还是慢。
 
-Lox's semantics define a method invocation as two operations -- accessing the
-method and then calling the result. Our VM must support those as separate
-operations because the user *can* separate them. You can access a method without
-calling it and then invoke the bound method later. Nothing we've implemented so
-far is unnecessary.
+按照 Lox 的语义，方法调用由两步操作组成，先访问方法，再调用得到的结果。用户*可以*把它们拆开，所以虚拟机也必须支持单独执行这两项操作。你可以只取出方法，先不调用，等以后再调用那个绑定方法。到目前为止，我们实现的东西没有一样是多余的。
 
-But *always* executing those as separate operations has a significant cost.
-Every single time a Lox program accesses and invokes a method, the runtime
-heap allocates a new ObjBoundMethod, initializes its fields, then pulls them
-right back out. Later, the GC has to spend time freeing all of those ephemeral
-bound methods.
+不过，*每次*都分成两步来执行，代价可不小。Lox 程序每访问并调用一次方法，运行时都得在堆上分配一个新的 ObjBoundMethod，初始化它的字段，然后立刻又把它们读出来。回头，GC 还得花时间释放这些转瞬即逝的绑定方法。
 
-Most of the time, a Lox program accesses a method and then immediately calls it.
-The bound method is created by one bytecode instruction and then consumed by the
-very next one. In fact, it's so immediate that the compiler can even textually
-*see* that it's happening -- a dotted property access followed by an opening
-parenthesis is most likely a method call.
+绝大多数时候，Lox 程序刚取到方法，马上就会调用它。一条字节码指令刚创建出绑定方法，等到实参求完值，调用指令就把它用掉了。要是没有实参，两条指令干脆就挨在一起。两步贴得这么紧，编译器甚至能直接从源码里*看出*端倪。点号属性访问后面紧跟一个左圆括号，多半就是一次方法调用。
 
-Since we can recognize this pair of operations at compile time, we have the
-opportunity to emit a <span name="super">new, special</span> instruction that
-performs an optimized method call.
+既然在编译时就能认出这对操作，就有机会生成一条<span name="super">新的专用</span>指令，用更高效的办法调用方法。
 
-We start in the function that compiles dotted property expressions.
+从编译点号属性表达式的函数入手。
 
 <aside name="super" class="bottom">
 
-If you spend enough time watching your bytecode VM run, you'll notice it often
-executes the same series of bytecode instructions one after the other. A classic
-optimization technique is to define a new single instruction called a
-**superinstruction** that fuses those into a single instruction with the same
-behavior as the entire sequence.
+花够多的时间观察字节码虚拟机运行，你就会发现，有些指令常常按同样的次序一条接一条地执行。有种经典的优化技巧，就是定义一条新的指令，叫作**超级指令**（superinstruction），把这一串指令融合为一条，行为跟原来整个序列一样。
 
-One of the largest performance drains in a bytecode interpreter is the overhead
-of decoding and dispatching each instruction. Fusing several instructions into
-one eliminates some of that.
+字节码解释器里一项很大的性能开销，就是每条指令都得解码、分派。把几条指令合成一条，就能省掉一部分这样的开销。
 
-The challenge is determining *which* instruction sequences are common enough to
-benefit from this optimization. Every new superinstruction claims an opcode for
-its own use and there are only so many of those to go around. Add too many, and
-you'll need a larger encoding for opcodes, which then increases code size and
-makes decoding *all* instructions slower.
+难就难在，判断*哪些*指令序列出现得足够频繁，值得这样优化。每条新的超级指令都要独占一个操作码，操作码总共就那么多。加得太多，就得用更多字节来编码操作码。代码体积随之增长，*所有*指令的解码速度也可能跟着变慢。
 
 </aside>
 
 ^code parse-call (3 before, 1 after)
 
-After the compiler has parsed the property name, we look for a left parenthesis.
-If we match one, we switch to a new code path. There, we compile the argument
-list exactly like we do when compiling a call expression. Then we emit a single
-new `OP_INVOKE` instruction. It takes two operands:
+编译器解析完属性名，就看看后面有没有左圆括号。要是匹配到了，就转去走一条新的代码路径。在那里，先用跟编译普通调用表达式完全一样的方式，编译实参列表。然后，只生成一条新指令 `OP_INVOKE`。它有两个操作数。
 
-1.  The index of the property name in the constant table.
+1.  属性名在常量表里的下标。
 
-2.  The number of arguments passed to the method.
+2.  传给方法的实参个数。
 
-In other words, this single instruction combines the operands of the
-`OP_GET_PROPERTY` and `OP_CALL` instructions it replaces, in that order. It
-really is a fusion of those two instructions. Let's define it.
+换句话说，这一条指令按顺序合并了被它取代的 `OP_GET_PROPERTY` 和 `OP_CALL` 两条指令的操作数。它还真是这两条指令的融合体。来定义它吧。
 
 ^code invoke-op (1 before, 1 after)
 
-And add it to the disassembler:
+再把它加进反汇编器。
 
 ^code disassemble-invoke (2 before, 1 after)
 
-This is a new, special instruction format, so it needs a little custom
-disassembly logic.
+这是种特殊的新指令格式，所以得专门写几行反汇编逻辑。
 
 ^code invoke-instruction
 
-We read the two operands and then print out both the method name and the
-argument count. Over in the interpreter's bytecode dispatch loop is where the
-real action begins.
+读出两个操作数，然后把方法名和实参个数都打印出来。真正的好戏要到解释器的字节码分派循环里才开始。
 
 ^code interpret-invoke (1 before, 1 after)
 
-Most of the work happens in `invoke()`, which we'll get to. Here, we look up the
-method name from the first operand and then read the argument count operand.
-Then we hand off to `invoke()` to do the heavy lifting. That function returns
-`true` if the invocation succeeds. As usual, a `false` return means a runtime
-error occurred. We check for that here and abort the interpreter if disaster has
-struck.
+大部分工作都在 `invoke()` 里做，稍后再讲。这里，先根据第一个操作数找到方法名，再读取表示实参个数的操作数。然后把重活儿交给 `invoke()`。调用成功，它返回 `true`。照例，返回 `false` 就表示发生了运行时错误。这里检查返回值，真要是大事不妙，就终止解释执行。
 
-Finally, assuming the invocation succeeded, then there is a new CallFrame on the
-stack, so we refresh our cached copy of the current frame in `frame`.
+最后，假定方法调用成功，调用栈上就会多一个 CallFrame，所以要刷新缓存在 `frame` 里的当前帧指针。
 
-The interesting work happens here:
+有意思的工作在这里。
 
 ^code invoke
 
-First we grab the receiver off the stack. The arguments passed to the method are
-above it on the stack, so we peek that many slots down. Then it's a simple
-matter to cast the object to an instance and invoke the method on it.
+先从栈上找到接收者。传给方法的实参都排在它上面，所以从栈顶往下看，越过相应数量的栈槽就到了。接着，只需把对象转换成实例，在它上面调用方法。
 
-That does assume the object *is* an instance. As with `OP_GET_PROPERTY`
-instructions, we also need to handle the case where a user incorrectly tries to
-call a method on a value of the wrong type.
+不过，这里假定了这个对象*的确是*个实例。跟 `OP_GET_PROPERTY` 指令一样，我们还得处理用户弄错了类型，在不该有方法的值上尝试调用方法的情况。
 
 ^code invoke-check-type (1 before, 1 after)
 
-<span name="helper">That's</span> a runtime error, so we report that and bail
-out. Otherwise, we get the instance's class and jump over to this other new
-utility function:
+<span name="helper">这种情况</span>是运行时错误，报告错误就退出。否则，取出实例所属的类，转到另一个新的工具函数。
 
 <aside name="helper">
 
-As you can guess by now, we split this code into a separate function because
-we're going to reuse it later -- in this case for `super` calls.
+读到这里，你大概也猜到了，之所以把这些代码单独抽成一个函数，是因为后面还会复用。这一回，是要用在 `super` 调用上。
 
 </aside>
 
 ^code invoke-from-class
 
-This function combines the logic of how the VM implements `OP_GET_PROPERTY` and
-`OP_CALL` instructions, in that order. First we look up the method by name in
-the class's method table. If we don't find one, we report that runtime error and
-exit.
+这个函数把虚拟机执行 `OP_GET_PROPERTY` 和 `OP_CALL` 两条指令的逻辑依次合在了一起。先在类的方法表里按名字查找方法。找不到，就报告相应的运行时错误，退出。
 
-Otherwise, we take the method's closure and push a call to it onto the CallFrame
-stack. We don't need to heap allocate and initialize an ObjBoundMethod. In fact,
-we don't even need to <span name="juggle">juggle</span> anything on the stack.
-The receiver and method arguments are already right where they need to be.
+找到了，就拿到方法的闭包，把对它的调用压入 CallFrame 栈。用不着在堆上分配一个 ObjBoundMethod，再去初始化它。事实上，就连栈上的东西都不必<span name="juggle">挪动</span>一下。接收者和方法的实参早已各就各位。
 
 <aside name="juggle">
 
-This is a key reason *why* we use stack slot zero to store the receiver -- it's
-how the caller already organizes the stack for a method call. An efficient
-calling convention is an important part of a bytecode VM's performance story.
+我们*为什么*要用零号栈槽来存放接收者？一个关键原因就在这里。调用者为方法调用准备栈时，本来就是这么安排的。要让字节码虚拟机跑得快，一套高效的调用约定很重要。
 
 </aside>
 
-If you fire up the VM and run a little program that calls methods now, you
-should see the exact same behavior as before. But, if we did our job right, the
-*performance* should be much improved. I wrote a little microbenchmark that
-does a batch of 10,000 method calls. Then it tests how many of these batches it
-can execute in 10 seconds. On my computer, without the new `OP_INVOKE`
-instruction, it got through 1,089 batches. With this new optimization, it
-finished 8,324 batches in the same time. That's *7.6 times faster*, which is a
-huge improvement when it comes to programming language optimization.
+现在启动虚拟机，跑个调用了方法的小程序，应该能看到跟以前一模一样的行为。不过，要是这番功夫没白费，*性能*应该已经大有起色。我写了个微基准测试，每批调用一万次方法，看看十秒钟能跑完多少批。在我的计算机上，没有新指令 `OP_INVOKE` 时，跑完了 1,089 批。加上这项优化之后，同样的时间里跑完了 8,324 批。速度是原来的 *7.6 倍*！对于编程语言的优化来说，这可是个巨大的进步。
 
 <span name="pat"></span>
 
 <aside name="pat">
 
-We shouldn't pat ourselves on the back *too* firmly. This performance
-improvement is relative to our own unoptimized method call implementation which
-was quite slow. Doing a heap allocation for every single method call isn't going
-to win any races.
+也别*太*得意了。这个提升是跟我们自己那套还没优化的方法调用实现比出来的，原来的实现确实很慢。每调用一次方法都得在堆上分配一次内存，跟谁赛跑也赢不了啊。
 
 </aside>
 
-<img src="image/methods-and-initializers/benchmark.png" alt="Bar chart comparing the two benchmark results." />
+<img src="image/methods-and-initializers/benchmark.png" alt="十秒内，优化前完成了 1,089 批方法调用，用上 OP_INVOKE 后完成了 8,324 批。" />
 
-### Invoking fields
+### 调用字段里的值 <!-- #invoking-fields -->
 
-The fundamental creed of optimization is: "Thou shalt not break correctness."
-<span name="monte">Users</span> like it when a language implementation gives
-them an answer faster, but only if it's the *right* answer. Alas, our
-implementation of faster method invocations fails to uphold that principle:
+做优化的第一条戒律是“不得破坏正确性”。<span name="monte">用户</span>喜欢语言实现更快地给出答案，不过有个前提，答案得是*对的*。可惜，我们刚刚提速的方法调用实现没能守住这条戒律。
 
 ```lox
 class Oops {
@@ -1041,241 +687,118 @@ var oops = Oops();
 oops.field();
 ```
 
-The last line looks like a method call. The compiler thinks that it is and
-dutifully emits an `OP_INVOKE` instruction for it. However, it's not. What is
-actually happening is a *field* access that returns a function which then gets
-called. Right now, instead of executing that correctly, our VM reports a runtime
-error when it can't find a method named "field".
+最后一行看起来像是一次方法调用。编译器也这么想，尽职尽责地为它生成了一条 `OP_INVOKE` 指令。可实际上，这里先访问一个*字段*，得到一个函数，然后调用那个函数。目前，虚拟机还不能正确执行这段代码。它找不到叫作“field”的方法，就报了运行时错误。
 
 <aside name="monte">
 
-There are cases where users may be satisfied when a program sometimes returns
-the wrong answer in return for running significantly faster or with a better
-bound on the performance. These are the field of [**Monte Carlo
-algorithms**][monte]. For some use cases, this is a good trade-off.
+有些场合，用户也许愿意接受程序偶尔给出错误答案，以换取显著的提速，或更有保障的运行时间上限。这正是[**蒙特卡洛算法**][monte]的用武之地。用对了地方，这样做很划算。
 
 [monte]: https://en.wikipedia.org/wiki/Monte_Carlo_algorithm
 
-The important part, though, is that the user is *choosing* to apply one of these
-algorithms. We language implementers can't unilaterally decide to sacrifice
-their program's correctness.
+不过，要紧的是，用这样的算法是用户*自己选的*。我们做语言实现的人，可不能单方面决定牺牲用户程序的正确性。
 
 </aside>
 
-Earlier, when we implemented `OP_GET_PROPERTY`, we handled both field and method
-accesses. To squash this new bug, we need to do the same thing for `OP_INVOKE`.
+先前实现 `OP_GET_PROPERTY` 时，我们同时处理了字段访问和方法访问。要消灭这个新 bug，`OP_INVOKE` 也得照办。
 
 ^code invoke-field (1 before, 1 after)
 
-Pretty simple fix. Before looking up a method on the instance's class, we look
-for a field with the same name. If we find a field, then we store it on the
-stack in place of the receiver, *under* the argument list. This is how
-`OP_GET_PROPERTY` behaves since the latter instruction executes before a
-subsequent parenthesized list of arguments has been evaluated.
+修起来很简单。在实例所属的类里查找方法之前，先看看有没有同名字段。找到了，就把字段的值放到栈上，替换掉接收者，也就是放在实参列表的*下面*。原来的 `OP_GET_PROPERTY` 指令先取出字段值，再由后续代码把各个实参的值依次压栈。现在，发起调用前的栈布局跟原来一样了。
 
-Then we try to call that field's value like the callable that it hopefully is.
-The `callValue()` helper will check the value's type and call it as appropriate
-or report a runtime error if the field's value isn't a callable type like a
-closure.
+然后试着调用这个字段的值。但愿它确实是个可调用对象。辅助函数 `callValue()` 会检查值的类型，按相应的方式调用它。要是字段值的类型不属于闭包之类的可调用类型，就报告运行时错误。
 
-That's all it takes to make our optimization fully safe. We do sacrifice a
-little performance, unfortunately. But that's the price you have to pay
-sometimes. You occasionally get frustrated by optimizations you *could* do if
-only the language wouldn't allow some annoying corner case. But, as language
-<span name="designer">implementers</span>, we have to play the game we're given.
+这样一来，优化后的方法调用也能正确处理字段遮蔽方法的情况了。（译注：还有一个求值顺序上的例外。普通调用先取属性，再给实参求值。clox 的这条融合指令在实参求值后才查找属性。如果实参表达式给同一实例的同名字段重新赋了值，两个版本就可能调用不同的函数。）可惜，我们也为这项检查牺牲了一点儿性能。有时这就是必须付出的代价。偶尔你也会觉得懊恼，要是语言不允许某种恼人的边界情况，明明*可以*做个多好的优化啊。可作为语言的<span name="designer">实现者</span>，我们得按既定的规则办事。
 
 <aside name="designer">
 
-As language *designers*, our role is very different. If we do control the
-language itself, we may sometimes choose to restrict or change the language in
-ways that enable optimizations. Users want expressive languages, but they also
-want fast implementations. Sometimes it is good language design to sacrifice a
-little power if you can give them perf in return.
+换成语言*设计者*，职责就大不一样了。要是语言本身也由我们说了算，有时就可以选择限制或改变语言，为优化创造条件。用户既想要表达力强的语言，又想要速度快的实现。有时候，牺牲一点儿能力，换来更快的速度，也不失为一种好的语言设计。
 
 </aside>
 
-The code we wrote here follows a typical pattern in optimization:
+刚才写的这段代码，体现了一种典型的优化做法。
 
-1.  Recognize a common operation or sequence of operations that is performance
-    critical. In this case, it is a method access followed by a call.
+1.  找出一种既常见又对性能影响很大的操作，或一连串操作。这里就是先访问方法，紧接着发起调用。
 
-2.  Add an optimized implementation of that pattern. That's our `OP_INVOKE`
-    instruction.
+2.  为这种用法写一个优化过的实现。我们写的就是 `OP_INVOKE` 指令。
 
-3.  Guard the optimized code with some conditional logic that validates that the
-    pattern actually applies. If it does, stay on the fast path. Otherwise, fall
-    back to a slower but more robust unoptimized behavior. Here, that means
-    checking that we are actually calling a method and not accessing a field.
+3.  给优化过的代码加上条件判断，确认当前情形确实符合预期。符合，就走快的那条路。否则，退回到未经优化、慢一些却更稳妥的通用做法。这里要检查的，就是我们确实在调用方法，而非访问字段。
 
-As your language work moves from getting the implementation working *at all* to
-getting it to work *faster*, you will find yourself spending more and more
-time looking for patterns like this and adding guarded optimizations for them.
-Full-time VM engineers spend much of their careers in this loop.
+等你做语言实现的目标从*能跑*转向*跑得更快*，你就会花越来越多的时间寻找这样的模式，再为它们添加带条件检查的优化。专职开发虚拟机的工程师，职业生涯有很大一部分都在反复做这几件事。
 
-But we can stop here for now. With this, clox now supports most of the features
-of an object-oriented programming language, and with respectable performance.
+眼下，咱们可以先停一停了。到这里，clox 已经支持面向对象编程语言的大部分特性，性能也相当不错。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  The hash table lookup to find a class's `init()` method is constant time,
-    but still fairly slow. Implement something faster. Write a benchmark and
-    measure the performance difference.
+1.  在哈希表里查找类的 `init()` 方法，平均只需常数时间，但还是挺慢。实现一种更快的办法，写个基准测试，量一量性能有多大差别。
 
-1.  In a dynamically typed language like Lox, a single callsite may invoke a
-    variety of methods on a number of classes throughout a program's execution.
-    Even so, in practice, most of the time a callsite ends up calling the exact
-    same method on the exact same class for the duration of the run. Most calls
-    are actually not polymorphic even if the language says they can be.
+2.  在 Lox 这样的动态类型语言里，程序从头跑到尾，同一个调用点可能会调用许多不同类上的各种方法。尽管如此，实际运行时，绝大多数调用点从始至终调用的往往都是同一个类的同一个方法。即使语言允许多态，大多数调用实际上也没有表现出多态性。
 
-    How do advanced language implementations optimize based on that observation?
+    先进的语言实现会怎样利用这个观察结果做优化？
 
-1.  When interpreting an `OP_INVOKE` instruction, the VM has to do two hash
-    table lookups. First, it looks for a field that could shadow a method, and
-    only if that fails does it look for a method. The former check is rarely
-    useful -- most fields do not contain functions. But it is *necessary*
-    because the language says fields and methods are accessed using the same
-    syntax, and fields shadow methods.
+3.  解释执行 `OP_INVOKE` 指令时，为了调用方法，虚拟机得查两次哈希表。先看看有没有可能遮蔽方法的字段，只有没找到字段，才去找方法。第一次检查很少能派上用场，毕竟大多数字段里装的都不是函数。可这一步又*不能省*，因为语言规定，字段和方法用同一套语法访问，而且字段会遮蔽方法。
 
-    That is a language *choice* that affects the performance of our
-    implementation. Was it the right choice? If Lox were your language, what
-    would you do?
+    这就是一个影响实现性能的语言设计*选择*。当初选对了吗？如果 Lox 是你设计的语言，你会怎么做？
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Novelty Budget
+## 设计笔记：新意也有预算
 
-I still remember the first time I wrote a tiny BASIC program on a TRS-80 and
-made a computer do something it hadn't done before. It felt like a superpower.
-The first time I cobbled together just enough of a parser and interpreter to let
-me write a tiny program in *my own language* that made a computer do a thing was
-like some sort of higher-order meta-superpower. It was and remains a wonderful
-feeling.
+我至今还记得，第一次在 TRS-80 上写了个小小的 BASIC 程序，让计算机做出一件它以前没做过的事。那感觉，就像突然有了超能力。后来有一天，我东拼西凑地写了个勉强够用的语法分析器和解释器，头一回用*自己发明的语言*写出一小段程序，让计算机干了件事。那感觉简直是更高一个层次的超能力，一种能创造超能力的超能力。当时觉得妙不可言，现在依然如此。
 
-I realized I could design a language that looked and behaved however I chose. It
-was like I'd been going to a private school that required uniforms my whole life
-and then one day transferred to a public school where I could wear whatever I
-wanted. I don't need to use curly braces for blocks? I can use something other
-than an equals sign for assignment? I can do objects without classes? Multiple
-inheritance *and* multimethods? A dynamic language that overloads statically, by
-arity?
+我忽然意识到，自己设计的语言，想让它长什么样就长什么样，想让它怎么运转就怎么运转。就像打小一直在一所要求穿校服的私立学校上学，突然有一天转去了一所想穿什么就穿什么的公立学校。原来块不一定要用花括号括起来？赋值也可以不用等号？可以有对象，却不用有类？多重继承*和*多重方法可以一起上？还能来门动态语言，按参数个数做静态重载决议？
 
-Naturally, I took that freedom and ran with it. I made the weirdest, most
-arbitrary language design decisions. Apostrophes for generics. No commas between
-arguments. Overload resolution that can fail at runtime. I did things
-differently just for difference's sake.
+有了这份自由，我当然就撒开了欢。在语言设计上，怎么古怪怎么来，怎么随心所欲怎么来。用撇号表示泛型。实参之间不要逗号。重载决议到了运行时还有可能失败。我就是为了跟别人不同才故意这么做的。
 
-This is a very fun experience that I highly recommend. We need more weird,
-avant-garde programming languages. I want to see more art languages. I still
-make oddball toy languages for fun sometimes.
+这段经历乐趣无穷，强烈推荐你也试试。我们需要更多古怪、前卫的编程语言。我想见到更多把语言本身当作艺术创作的作品。直到现在，我偶尔还会写些稀奇古怪的玩具语言，图个开心。
 
-*However*, if your goal is success where "success" is defined as a large number
-of users, then your priorities must be different. In that case, your primary
-goal is to have your language loaded into the brains of as many people as
-possible. That's *really hard*. It takes a lot of human effort to move a
-language's syntax and semantics from a computer into trillions of neurons.
+*不过*，如果你想要的是成功，并且把“成功”定义为拥有大量用户，那你考虑问题的轻重次序就得变一变了。这时候，头等大事是把你的语言装进尽可能多的人的脑袋里。这可*真难*。要把一门语言的语法和语义从计算机里搬进数万亿个神经元，得花上大量人力。
 
-Programmers are naturally conservative with their time and cautious about what
-languages are worth uploading into their wetware. They don't want to waste their
-time on a language that ends up not being useful to them. As a language
-designer, your goal is thus to give them as much language power as you can with
-as little required learning as possible.
+程序员自然都很爱惜自己的时间，哪门语言值得装进自己的脑子里，得仔细掂量掂量。谁也不想白花工夫，学一门到头来派不上用场的语言。所以，作为语言设计者，你的目标就是让他们尽量少学点儿东西，却能用这门语言尽量多做些事。
 
-One natural approach is *simplicity*. The fewer concepts and features your
-language has, the less total volume of stuff there is to learn. This is one of
-the reasons minimal <span name="dynamic">scripting</span> languages often find
-success even though they aren't as powerful as the big industrial languages --
-they are easier to get started with, and once they are in someone's brain, the
-user wants to keep using them.
+一个很自然的办法就是求*简*。语言里的概念和特性越少，总共要学的东西也就越少。精简的<span name="dynamic">脚本</span>语言虽然没有大型工业级语言那么强大，却往往能获得成功，这就是原因之一。它们容易上手，而一旦装进了谁的脑袋，那个人就乐意一直用下去。
 
 <aside name="dynamic">
 
-In particular, this is a big advantage of dynamically typed languages. A static
-language requires you to learn *two* languages -- the runtime semantics and the
-static type system -- before you can get to the point where you are making the
-computer do stuff. Dynamic languages require you to learn only the former.
+这尤其是动态类型语言的一大优势。学静态类型语言，得学*两门*语言，一门是运行时语义，一门是静态类型系统。两门都得懂一些，才能指挥计算机干活儿。动态语言只要求你学前一门。
 
-Eventually, programs get big enough that the value of static analysis pays for
-the effort to learn that second static language, but the value proposition isn't
-as obvious at the outset.
+等程序规模足够大了，静态分析带来的好处，终究值得你花力气去学那第二门静态的语言。只是在刚上手的时候，这笔账还没那么显而易见。
 
 </aside>
 
-The problem with simplicity is that simply cutting features often sacrifices
-power and expressiveness. There is an art to finding features that punch above
-their weight, but often minimal languages simply do less.
+追求简单也有个问题。光是砍掉特性，往往要牺牲语言的能力和表达力。挑出那些只花一点儿学习成本就能办很多事的特性，是门艺术。可更多时候，精简的语言就是能做的事少些。
 
-There is another path that avoids much of that problem. The trick is to realize
-that a user doesn't have to load your entire language into their head, *just the
-part they don't already have in there*. As I mentioned in an [earlier design
-note][note], learning is about transferring the *delta* between what they
-already know and what they need to know.
+换个思路，就能避开大半麻烦。诀窍在于意识到，用户并不用把你这门语言从头到尾装进脑子里，*只需装进去原先没有的那一部分*。正如我在[前面一篇设计笔记][note]里提到的，学习就是补上“已经知道的”和“需要知道的”之间那点儿*差额*。
 
 [note]: parsing-expressions.html#design-note
 
-Many potential users of your language already know some other programming
-language. Any features your language shares with that language are essentially
-"free" when it comes to learning. It's already in their head, they just have to
-recognize that your language does the same thing.
+你的许多潜在用户，已经会用别的编程语言了。你的语言跟那门语言共有的特性，论学习成本，差不多就是“白送”的。那些东西早在用户脑子里了，他们只需认出来，你的语言也是这么干的。
 
-In other words, *familiarity* is another key tool to lower the adoption cost of
-your language. Of course, if you fully maximize that attribute, the end result
-is a language that is completely identical to some existing one. That's not a
-recipe for success, because at that point there's no incentive for users to
-switch to your language at all.
+换句话说，要让用户更容易改用你这门语言，手里还有一件利器，叫作*熟悉感*。当然，要是把这一点发挥到极致，结果就是设计出一门跟现成的某种语言一模一样的语言。这样也成不了事，因为到了那一步，用户压根儿没有理由换用你的语言。
 
-So you do need to provide some compelling differences. Some things your language
-can do that other languages can't, or at least can't do as well. I believe this
-is one of the fundamental balancing acts of language design: similarity to other
-languages lowers learning cost, while divergence raises the compelling
-advantages.
+所以，你的语言还得有些引人心动的不同之处。有些事它能做，别的语言做不到，起码做不到这么好。我认为，这是语言设计里一项根本的权衡。跟别的语言相似，能降低学习成本。有所不同，才有机会拿出让人非用不可的长处。
 
-I think of this balancing act in terms of a <span name="idiosyncracy">**novelty
-budget**</span>, or as Steve Klabnik calls it, a "[strangeness budget][]". Users
-have a low threshold for the total amount of new stuff they are willing to
-accept to learn a new language. Exceed that, and they won't show up.
+我喜欢拿<span name="idiosyncracy">**新意预算**</span>（novelty budget）来想这件事。史蒂夫·克拉布尼克（Steve Klabnik）管它叫“[陌生感预算][strangeness budget]”。为了学一门新语言，用户愿意一口气接受的新东西其实很有限。超出这个限度，人家就不来了。
 
 [strangeness budget]: https://words.steveklabnik.com/the-language-strangeness-budget
 
 <aside name="idiosyncracy">
 
-A related concept in psychology is [**idiosyncrasy credit**][idiosyncracy], the
-idea that other people in society grant you a finite amount of deviations from
-social norms. You earn credit by fitting in and doing in-group things, which you
-can then spend on oddball activities that might otherwise raise eyebrows. In
-other words, demonstrating that you are "one of the good ones" gives you license
-to raise your freak flag, but only so far.
+心理学里有个相关的概念，叫作[**特异性信用**][idiosyncracy]（idiosyncrasy credit）。意思是，周围的人容许你偏离社会规范，但有个限度。你融入群体，跟大家一起做圈子里的人都会做的事，就能攒下些信用。再做些原本会让人侧目的怪事时，就可以花掉一点儿。换句话说，只要先证明自己是个“靠谱的自己人”，就有资格亮一亮古怪的真性情。当然，也只能亮到一定程度。
 
 [idiosyncracy]: https://en.wikipedia.org/wiki/Idiosyncrasy_credit
 
 </aside>
 
-Anytime you add something new to your language that other languages don't have,
-or anytime your language does something other languages do in a different way,
-you spend some of that budget. That's OK -- you *need* to spend it to make your
-language compelling. But your goal is to spend it *wisely*. For each feature or
-difference, ask yourself how much compelling power it adds to your language and
-then evaluate critically whether it pays its way. Is the change so valuable that
-it is worth blowing some of your novelty budget?
+每当你给语言加上一样别的语言没有的东西，或是把别的语言也做的事换个做法，就会花掉一部分预算。没关系，要让语言有吸引力，你就*得*花这笔钱。关键是要*花在刀刃上*。每引入一项特性、制造一点差异，都问问自己，它到底给语言增添了多大吸引力？再挑剔一点儿，看看它能不能回本。这项改变真有那么大的价值，值得动用一部分新意预算吗？
 
-In practice, I find this means that you end up being pretty conservative with
-syntax and more adventurous with semantics. As fun as it is to put on a new
-change of clothes, swapping out curly braces with some other block delimiter is
-very unlikely to add much real power to the language, but it does spend some
-novelty. It's hard for syntax differences to carry their weight.
+我的经验是，这样琢磨下来，在语法上往往会相当保守，在语义上倒更愿意冒险。换身新衣裳固然开心，可把块两头的花括号换成别的分隔符，几乎不可能给语言增添多少真本事，却实实在在地花掉了一点儿预算。单是语法上的差异，很难值回票价。
 
-On the other hand, new semantics can significantly increase the power of the
-language. Multimethods, mixins, traits, reflection, dependent types, runtime
-metaprogramming, etc. can radically level up what a user can do with the
-language.
+另一方面，新的语义却能让一门语言的能力大为提升。多重方法、混入（mixin）、特质（trait）、反射、依赖类型、运行时元编程等等，都有可能让用户凭这门语言做到以往想都不敢想的事。
 
-Alas, being conservative like this is not as fun as just changing everything.
-But it's up to you to decide whether you want to chase mainstream success or not
-in the first place. We don't all need to be radio-friendly pop bands. If you
-want your language to be like free jazz or drone metal and are happy with the
-proportionally smaller (but likely more devoted) audience size, go for it.
+唉，这么保守，当然没有把一切都改个遍来得痛快。不过，说到底，要不要追求主流市场的成功，本来就由你自己决定。咱们也没必要人人都去组一支适合上电台的流行乐队。要是你想让自己的语言像自由爵士乐或持续音金属乐那样，听众少些（可多半也更死忠），自己也乐在其中，那就放手去做吧。
 
 </div>

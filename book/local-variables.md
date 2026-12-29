@@ -1,204 +1,108 @@
-> And as imagination bodies forth<br />
-> The forms of things unknown, the poet's pen<br />
-> Turns them to shapes and gives to airy nothing<br />
-> A local habitation and a name.
+> 当想象唤出未知事物的身影，<br />诗人便挥笔勾勒出它们的模样，<br />让缥缈的虚无也有了<br />一处居所，一个名字。
 >
-> <cite>William Shakespeare, <em>A Midsummer Night's Dream</em></cite>
+> <cite>威廉·莎士比亚，<em>《仲夏夜之梦》</em></cite>
 
-The [last chapter][] introduced variables to clox, but only of the <span
-name="global">global</span> variety. In this chapter, we'll extend that to
-support blocks, block scope, and local variables. In jlox, we managed to pack
-all of that and globals into one chapter. For clox, that's two chapters worth of
-work partially because, frankly, everything takes more effort in C.
+[上一章][last chapter]给 clox 引入了变量，不过还只有<span name="global">全局</span>变量。这一章，我们要让它进一步支持块、块作用域和局部变量。在 jlox 里，这几样连同全局变量，一章就讲完了。到了 clox 却得分成两章。原因之一嘛，说实话，用 C 干什么都更费事。
 
 <aside name="global">
 
-There's probably some dumb "think globally, act locally" joke here, but I'm
-struggling to find it.
+这儿本该拿“放眼全局，着手局部”编个蹩脚的笑话，可我绞尽脑汁也没编出来。
 
 </aside>
 
 [last chapter]: global-variables.html
 
-But an even more important reason is that our approach to local variables will
-be quite different from how we implemented globals. Global variables are late
-bound in Lox. "Late" in this context means "resolved after compile time". That's
-good for keeping the compiler simple, but not great for performance. Local
-variables are one of the most-used <span name="params">parts</span> of a
-language. If locals are slow, *everything* is slow. So we want a strategy for
-local variables that's as efficient as possible.
+还有个更重要的原因。我们实现局部变量的办法，跟实现全局变量的办法大不相同。Lox 的全局变量采用后期绑定，这里的“后期”指的是等编译结束之后才做名称解析。这样一来，编译器倒是简单了，性能却不怎么样。局部变量是一门语言里使用最频繁的<span name="params">特性</span>之一。访问局部变量慢，干*什么*都慢。所以我们得想个尽可能高效的办法。
 
 <aside name="params">
 
-Function parameters are also heavily used. They work like local variables too,
-so we'll use the same implementation technique for them.
+函数形参也用得很频繁。它们的行为和局部变量一样，我们也会用同样的办法来实现。
 
 </aside>
 
-Fortunately, lexical scoping is here to help us. As the name implies, lexical
-scope means we can resolve a local variable just by looking at the text of the
-program -- locals are *not* late bound. Any processing work we do in the
-compiler is work we *don't* have to do at runtime, so our implementation of
-local variables will lean heavily on the compiler.
+幸好有词法作用域帮忙。顾名思义，有了词法作用域，单看程序的文本就能解析局部变量。局部变量*不*采用后期绑定。编译器每多做一点儿工作，运行时就能*少做*一点儿，所以实现局部变量的重担，主要得由编译器来挑。
 
-## Representing Local Variables
+## 局部变量的表示 <!-- #representing-local-variables -->
 
-The nice thing about hacking on a programming language in modern times is
-there's a long lineage of other languages to learn from. So how do C and Java
-manage their local variables? Why, on the stack, of course! They typically use
-the native stack mechanisms supported by the chip and OS. That's a little too
-low level for us, but inside the virtual world of clox, we have our own stack we
-can use.
+如今动手写一门编程语言，有个好处。前人已经写过那么多语言，有的是经验可借鉴。那么，C 和 Java 怎么管理局部变量？当然是放在栈上了！它们通常用的是处理器和操作系统直接提供的栈机制。那对我们来说有点儿太底层了，不过，在 clox 的虚拟世界里，我们也有自己的栈可用。
 
-Right now, we only use it for holding on to **temporaries** -- short-lived blobs
-of data that we need to remember while computing an expression. As long as we
-don't get in the way of those, we can stuff our local variables onto the stack
-too. This is great for performance. Allocating space for a new local requires
-only incrementing the `stackTop` pointer, and freeing is likewise a decrement.
-Accessing a variable from a known stack slot is an indexed array lookup.
+到目前为止，栈只用来存放**临时值**，也就是计算一个表达式时，需要暂时记住的那些数据。只要不妨碍临时值，我们大可以把局部变量也放到栈上去。这样做的性能好极了。为新局部变量分配空间，只需把 `stackTop` 指针往前挪一格，释放空间也只需退回一格。知道变量在哪个栈槽，访问它就只需按下标读写数组。
 
-We do need to be careful, though. The VM expects the stack to behave like, well,
-a stack. We have to be OK with allocating new locals only on the top of the
-stack, and we have to accept that we can discard a local only when nothing is
-above it on the stack. Also, we need to make sure temporaries don't interfere.
+不过，得小心点儿。虚拟机指望栈老老实实地按后进先出的规矩办事。对我们来说，这意味着两点。新局部变量只能分配在栈顶。要丢弃一个局部变量，得等它上面什么都没有了才行。另外，还得保证临时值不会从中捣乱。
 
-Conveniently, the design of Lox is in <span name="harmony">harmony</span> with
-these constraints. New locals are always created by declaration statements.
-Statements don't nest inside expressions, so there are never any temporaries on
-the stack when a statement begins executing. Blocks are strictly nested. When a
-block ends, it always takes the innermost, most recently declared locals with
-it. Since those are also the locals that came into scope last, they should be on
-top of the stack where we need them.
+巧了，Lox 的设计跟这些约束<span name="harmony">正合拍</span>。局部变量总是由声明语句创建。语句不会嵌在表达式里，所以一条语句刚开始执行时，当前这段代码在栈上不会留有临时值。块又是严格嵌套的。一个块结束时，带走的总是最内层、最近才声明的那批局部变量。它们也是最后进入作用域的，理应正好待在我们想要的位置，也就是栈顶。
 
 <aside name="harmony">
 
-This alignment obviously isn't coincidental. I designed Lox to be amenable to
-single-pass compilation to stack-based bytecode. But I didn't have to tweak the
-language too much to fit in those restrictions. Most of its design should feel
-pretty natural.
+当然，这可不是碰巧。我设计 Lox 时就想让它容易用单遍编译器编译成基于栈的字节码。不过，为了满足这些约束，我也没怎么刻意调整语言。大部分设计应该都相当合乎直觉。
 
-This is in large part because the history of languages is deeply tied to
-single-pass compilation and -- to a lesser degree -- stack-based architectures.
-Lox's block scoping follows a tradition stretching back to BCPL. As programmers,
-our intuition of what's "normal" in a language is informed even today by the
-hardware limitations of yesteryear.
+之所以如此，很大程度上是因为编程语言的发展史跟单遍编译有着千丝万缕的联系，跟基于栈的体系结构也颇有些渊源。Lox 的块作用域就沿袭了早在 BCPL 时代便有的传统。直到今天，当年的硬件限制还在影响着程序员的直觉，让我们觉得一门语言“本来就该这样”。
 
 </aside>
 
-Step through this example program and watch how the local variables come in and
-go out of scope:
+逐步执行下面这个程序，看看局部变量是怎样进入和离开作用域的。
 
-<img src="image/local-variables/scopes.png" alt="A series of local variables come into and out of scope in a stack-like fashion." />
+<img src="image/local-variables/scopes.png" alt="a、b、c、d 依次入栈。d 出栈后，e 复用它的栈槽。退出外面两层块，又依次弹出 e、c 和 b，只剩 a。随后在 a 上方依次放入 f 和 g。" />
 
-See how they fit a stack perfectly? It seems that the stack will work for
-storing locals at runtime. But we can go further than that. Not only do we know
-*that* they will be on the stack, but we can even pin down precisely *where*
-they will be on the stack. Since the compiler knows exactly which local
-variables are in scope at any point in time, it can effectively simulate the
-stack during compilation and note <span name="fn">where</span> in the stack each
-variable lives.
+看到了吗？跟栈简直是天作之合。看来，运行时把局部变量放在栈上行得通。我们还能再往前走一步。我们不光知道局部变量*会*在栈上，甚至能准确算出它在栈上的*哪个位置*。在编译过程中的任意一点，编译器都清楚哪些局部变量在作用域内。因此，它大可以在编译时模拟栈的变化，记下每个变量占据的<span name="fn">位置</span>。
 
-We'll take advantage of this by using these stack offsets as operands for the
-bytecode instructions that read and store local variables. This makes working
-with locals deliciously fast -- as simple as indexing into an array.
+有了这条信息，我们就能直接用栈偏移量做操作数，生成读写局部变量的字节码指令。访问局部变量快得叫人心花怒放，跟按下标访问数组一样简单。
 
 <aside name="fn">
 
-In this chapter, locals start at the bottom of the VM's stack array and are
-indexed from there. When we add [functions][], that scheme gets a little more
-complex. Each function needs its own region of the stack for its parameters and
-local variables. But, as we'll see, that doesn't add as much complexity as you
-might expect.
+这一章里，局部变量从虚拟机的栈数组底部开始存放，下标也从那里算起。等引入[函数][functions]，情况就稍微复杂一点儿了。每个函数都需要在栈上有自己的一块地盘，存放形参和局部变量。不过到时候你会发现，这并不会像想象中那样多添多少麻烦。
 
 [functions]: calls-and-functions.html
 
 </aside>
 
-There's a lot of state we need to track in the compiler to make this whole thing
-go, so let's get started there. In jlox, we used a linked chain of "environment"
-HashMaps to track which local variables were currently in scope. That's sort of
-the classic, schoolbook way of representing lexical scope. For clox, as usual,
-we're going a little closer to the metal. All of the state lives in a new
-struct.
+要把这一套运转起来，编译器得跟踪不少状态，就从这里下手吧。在 jlox 里，我们把用 HashMap 表示的“环境”串成一条链，用来记录当前作用域内有哪些局部变量。这算得上教科书里表示词法作用域的经典办法。到了 clox，照例，我们再往底层靠一点儿。把所有状态都放进一个新结构体里。
 
 ^code compiler-struct (1 before, 2 after)
 
-We have a simple, flat array of all locals that are in scope during each point in
-the compilation process. They are <span name="order">ordered</span> in the array
-in the order that their declarations appear in the code. Since the instruction
-operand we'll use to encode a local is a single byte, our VM has a hard limit on
-the number of locals that can be in scope at once. That means we can also give
-the locals array a fixed size.
+用一个简单的一维数组，存放编译到当前位置时所有仍在作用域内的局部变量。它们在数组里的<span name="order">排列次序</span>跟在源码里的声明次序相同。指令中用来表示局部变量的操作数只有一个字节，所以虚拟机对同一时刻能处于作用域内的局部变量个数有个硬性上限。这样，我们也就能把数组的大小定死了。
 
 <aside name="order">
 
-We're writing a single-pass compiler, so it's not like we have *too* many other
-options for how to order them in the array.
+既然写的是单遍编译器，局部变量按什么顺序存进数组，我们还真没*多少*选择。
 
 </aside>
 
 ^code uint8-count (1 before, 2 after)
 
-Back in the Compiler struct, the `localCount` field tracks how many locals are
-in scope -- how many of those array slots are in use. We also track the "scope
-depth". This is the number of blocks surrounding the current bit of code we're
-compiling.
+回到 Compiler 结构体。`localCount` 字段记录当前各层作用域里的局部变量总数，也就是数组里已经用了多少个位置。我们还记录了“作用域深度”，即正在编译的这段代码外面包着几层块。
 
-Our Java interpreter used a chain of maps to keep each block's variables
-separate from other blocks'. This time, we'll simply number variables with the
-level of nesting where they appear. Zero is the global scope, one is the first
-top-level block, two is inside that, you get the idea. We use this to track
-which block each local belongs to so that we know which locals to discard when a
-block ends.
+Java 解释器用一条映射表链，把各个块里的变量分隔开。这一次，我们直接给变量标上它所在的嵌套层数。全局作用域是零，最外面一层块是一，再往里一层是二，依此类推。有了这个数字，就能知道每个局部变量属于哪个块，块结束时又该丢掉哪些变量。
 
-Each local in the array is one of these:
+数组中的每个局部变量都用下面这个结构体表示。
 
 ^code local-struct (1 before, 2 after)
 
-We store the name of the variable. When we're resolving an identifier, we
-compare the identifier's lexeme with each local's name to find a match. It's
-pretty hard to resolve a variable if you don't know its name. The `depth` field
-records the scope depth of the block where the local variable was declared.
-That's all the state we need for now.
+我们存下变量名。解析标识符时，把它的词素跟各个局部变量的名字一一比较，直到找到匹配的那一个。连名字都不知道，想解析变量可就难了。`depth` 字段记录声明这个局部变量的块所在的作用域深度。眼下，要记的就这么多。
 
-This is a very different representation from what we had in jlox, but it still
-lets us answer all of the same questions our compiler needs to ask of the
-lexical environment. The next step is figuring out how the compiler *gets* at
-this state. If we were <span name="thread">principled</span> engineers, we'd
-give each function in the front end a parameter that accepts a pointer to a
-Compiler. We'd create a Compiler at the beginning and carefully thread it
-through each function call... but that would mean a lot of boring changes to
-the code we already wrote, so here's a global variable instead:
+这套表示跟 jlox 那一套大不一样。不过，编译器需要向词法环境打听的事，在这里照样都问得到。下一步，得想想编译器要怎么*访问*这些状态。如果我们是些<span name="thread">有原则</span>的工程师，就该给前端的每个函数加一个形参，接收指向 Compiler 的指针。一开始创建一个 Compiler，然后小心翼翼地把指针沿着一层层函数调用传下去……可那就得对已经写好的代码做一大堆枯燥的改动。算了，上个全局变量吧。
 
 <aside name="thread">
 
-In particular, if we ever want to use our compiler in a multi-threaded
-application, possibly with multiple compilers running in parallel, then using a
-global variable is a *bad* idea.
+尤其要注意，万一哪天我们想在多线程应用里用这个编译器，甚至同时运行好几个编译器，那用全局变量可就是个*馊主意*了。
 
 </aside>
 
 ^code current-compiler (1 before, 1 after)
 
-Here's a little function to initialize the compiler:
+写个小函数，初始化编译器。
 
 ^code init-compiler
 
-When we first start up the VM, we call it to get everything into a clean state.
+开始编译时调用它，让一切都从干净的初始状态出发。
 
 ^code compiler (1 before, 1 after)
 
-Our compiler has the data it needs, but not the operations on that data. There's
-no way to create and destroy scopes, or add and resolve variables. We'll add
-those as we need them. First, let's start building some language features.
+编译器有了所需的数据，还没有操作这些数据的办法。没法创建和销毁作用域，也没法添加和解析变量。等用到的时候再一一补上。眼下，先动手给语言添点儿新功能。
 
-## Block Statements
+## 块语句 <!-- #block-statements -->
 
-Before we can have any local variables, we need some local scopes. These come
-from two things: function bodies and <span name="block">blocks</span>. Functions
-are a big chunk of work that we'll tackle in [a later chapter][functions], so
-for now we're only going to do blocks. As usual, we start with the syntax. The
-new grammar we'll introduce is:
+想有局部变量，先得有局部作用域。能引入局部作用域的地方有两种，函数体和<span name="block">块</span>。函数可是个大工程，我们留到[后面一章][functions]再对付，现在只做块。照例，先看语法。要引入的新文法如下。
 
 ```ebnf
 statement      → exprStmt
@@ -210,151 +114,95 @@ block          → "{" declaration* "}" ;
 
 <aside name="block">
 
-When you think about it, "block" is a weird name. Used metaphorically, "block"
-usually means a small indivisible unit, but for some reason, the Algol 60
-committee decided to use it to refer to a *compound* structure -- a series of
-statements. It could be worse, I suppose. Algol 58 called `begin` and `end`
-"statement parentheses".
+仔细想想，“块”（block）这个名字挺奇怪的。说到一“块”东西，往往让人想到一个小小的、不可再分的单元。可不知为什么，Algol 60 委员会偏偏选了这个词来称呼由一系列语句组成的*复合*结构。不过我想，还能更怪。Algol 58 就把 `begin` 和 `end` 叫作“语句括号”。
 
-<img src="image/local-variables/block.png" alt="A cinder block." class="above" />
+<img src="image/local-variables/block.png" alt="一块空心砖。" class="above" />
 
 </aside>
 
-Blocks are a kind of statement, so the rule for them goes in the `statement`
-production. The corresponding code to compile one looks like this:
+块也是语句的一种，所以它的规则加在 `statement` 产生式里。编译一个块的代码是这样的。
 
 ^code parse-block (2 before, 1 after)
 
-After <span name="helper">parsing</span> the initial curly brace, we use this
-helper function to compile the rest of the block:
+<span name="helper">解析</span>完开头的左花括号，就用这个辅助函数编译块里余下的部分。
 
 <aside name="helper">
 
-This function will come in handy later for compiling function bodies.
+以后要编译函数体，这个函数也能派上用场。
 
 </aside>
 
 ^code block
 
-It keeps parsing declarations and statements until it hits the closing brace. As
-we do with any loop in the parser, we also check for the end of the token
-stream. This way, if there's a malformed program with a missing closing curly,
-the compiler doesn't get stuck in a loop.
+它不断分析声明和语句，直到遇见右花括号。跟语法分析器里的其他循环一样，这里也要检查词法单元流是否到了尽头。这样，即便程序写错了，漏了一个右花括号，编译器也不会陷入死循环。
 
-Executing a block simply means executing the statements it contains, one after
-the other, so there isn't much to compiling them. The semantically interesting
-thing blocks do is create scopes. Before we compile the body of a block, we call
-this function to enter a new local scope:
+执行一个块，无非是把里面的语句逐条执行一遍，所以编译起来也没多少事可做。就语义而言，块真正有意思的地方在于它会创建作用域。编译块里的内容之前，先调用这个函数，进入一个新的局部作用域。
 
 ^code begin-scope
 
-In order to "create" a scope, all we do is increment the current depth. This is
-certainly much faster than jlox, which allocated an entire new HashMap for
-each one. Given `beginScope()`, you can probably guess what `endScope()` does.
+要“创建”一个作用域，我们只需把当前深度加一。比起 jlox 每次都得分配一整张新 HashMap，这当然快多了。看过 `beginScope()`，你大概也猜到 `endScope()` 要做什么了吧。
 
 ^code end-scope
 
-That's it for blocks and scopes -- more or less -- so we're ready to stuff some
-variables into them.
+块和作用域差不多就讲到这里。可以往里头放些变量了。
 
-## Declaring Local Variables
+## 声明局部变量 <!-- #declaring-local-variables -->
 
-Usually we start with parsing here, but our compiler already supports parsing
-and compiling variable declarations. We've got `var` statements, identifier
-expressions and assignment in there now. It's just that the compiler assumes
-all variables are global. So we don't need any new parsing support, we just need
-to hook up the new scoping semantics to the existing code.
+搁在平时，我们会从语法分析讲起。不过，编译器已经会分析和编译变量声明了。`var` 语句、标识符表达式和赋值都已经有了，只是编译器认定所有变量都是全局变量。所以我们不必再添什么语法分析代码，只要让现有代码支持新的作用域语义就行。
 
-<img src="image/local-variables/declaration.png" alt="The code flow within varDeclaration()." />
+<img src="image/local-variables/declaration.png" alt="varDeclaration() 先调用 parseVariable() 取得常量下标，接着编译初始化表达式，最后调用 defineVariable()。" />
 
-Variable declaration parsing begins in `varDeclaration()` and relies on a couple
-of other functions. First, `parseVariable()` consumes the identifier token for
-the variable name, adds its lexeme to the chunk's constant table as a string,
-and then returns the constant table index where it was added. Then, after
-`varDeclaration()` compiles the initializer, it calls `defineVariable()` to emit
-the bytecode for storing the variable's value in the global variable hash table.
+变量声明的语法分析始于 `varDeclaration()`，中间还要请另外两个函数帮忙。首先，`parseVariable()` 读入代表变量名的标识符词法单元，把它的词素作为字符串加到字节码块的常量表里，返回它在常量表中的下标。等 `varDeclaration()` 编译完初始化表达式，再调用 `defineVariable()`，生成把变量值存入全局变量哈希表的字节码。
 
-Both of those helpers need a few changes to support local variables. In
-`parseVariable()`, we add:
+要支持局部变量，这两个辅助函数都得稍作改动。在 `parseVariable()` 里加上这几行。
 
 ^code parse-local (1 before, 1 after)
 
-First, we "declare" the variable. I'll get to what that means in a second. After
-that, we exit the function if we're in a local scope. At runtime, locals aren't
-looked up by name. There's no need to stuff the variable's name into the
-constant table, so if the declaration is inside a local scope, we return a dummy
-table index instead.
+首先，我们“声明”这个变量。这话是什么意思，马上就说。接下来，如果当前处于局部作用域，就直接从函数返回。运行时，局部变量无须按名字查找，变量名也就用不着放进常量表。因此，遇到局部作用域里的声明，随便返回一个占位的表下标就行。
 
-Over in `defineVariable()`, we need to emit the code to store a local variable
-if we're in a local scope. It looks like this:
+轮到 `defineVariable()` 了。如果当前处于局部作用域，就得生成存储局部变量的代码。请看。
 
 ^code define-variable (1 before, 1 after)
 
-Wait, what? Yup. That's it. There is no code to create a local variable at
-runtime. Think about what state the VM is in. It has already executed the code
-for the variable's initializer (or the implicit `nil` if the user omitted an
-initializer), and that value is sitting right on top of the stack as the only
-remaining temporary. We also know that new locals are allocated at the top of
-the stack... right where that value already is. Thus, there's nothing to do. The
-temporary simply *becomes* the local variable. It doesn't get much more
-efficient than that.
+等等，什么情况？对，就这样。运行时创建局部变量，一条指令都不用生成。想想此刻虚拟机的状态。变量的初始化表达式已经执行完了（要是用户没写，就用了隐含的 `nil`），求出的值正待在栈顶，是栈上仅剩的临时值。新局部变量要分配在栈顶……不就正是这个值所在的位置吗？所以我们什么都不用干。这个临时值就地*变成了*局部变量。还有比这更高效的吗？
 
 <span name="locals"></span>
 
-<img src="image/local-variables/local-slots.png" alt="Walking through the bytecode execution showing that each initializer's result ends up in the local's slot." />
+<img src="image/local-variables/local-slots.png" alt="先把 1 和 2 压栈，相加得到的 3 留在栈上，正好占了 a 的栈槽。接着压入 4，正好落在 b 的栈槽里。" />
 
 <aside name="locals">
 
-The code on the left compiles to the sequence of instructions on the right.
+左边的代码编译后得到右边的指令序列。
 
 </aside>
 
-OK, so what's "declaring" about? Here's what that does:
+好，那“声明”又是怎么一回事？看代码。
 
 ^code declare-variable
 
-This is the point where the compiler records the existence of the variable. We
-only do this for locals, so if we're in the top-level global scope, we just bail
-out. Because global variables are late bound, the compiler doesn't keep track of
-which declarations for them it has seen.
+编译器就是在这里把变量的存在记录下来的。只有局部变量才需要这一步，所以如果当前处于顶层的全局作用域，直接返回就行。全局变量采用后期绑定，编译器并不记录自己已经见过哪些全局变量声明。
 
-But for local variables, the compiler does need to remember that the variable
-exists. That's what declaring it does -- it adds it to the compiler's list of
-variables in the current scope. We implement that using another new function.
+可对局部变量，编译器的确得记住有这么个变量。所谓声明，就是把它加进编译器维护的当前作用域的变量列表里。为此，我们再写一个新函数。
 
 ^code add-local
 
-This initializes the next available Local in the compiler's array of variables.
-It stores the variable's <span name="lexeme">name</span> and the depth of the
-scope that owns the variable.
+它初始化编译器的变量数组里下一个可用的 Local，记下变量的<span name="lexeme">名字</span>和它所属的作用域的深度。
 
 <aside name="lexeme">
 
-Worried about the lifetime of the string for the variable's name? The Local
-directly stores a copy of the Token struct for the identifier. Tokens store a
-pointer to the first character of their lexeme and the lexeme's length. That
-pointer points into the original source string for the script or REPL entry
-being compiled.
+担心变量名字符串的生命周期？Local 直接存了一份标识符的 Token 结构体副本。每个词法单元里存着一个指向词素首字符的指针，以及词素的长度。这个指针指向的就是正在编译的脚本或 REPL 输入的源字符串中的某个位置。
 
-As long as that string stays around during the entire compilation process --
-which it must since, you know, we're compiling it -- then all of the tokens
-pointing into it are fine.
+只要整个编译过程中这个字符串一直都在，那些指向它的词法单元就都没问题。字符串当然得一直都在，毕竟咱们在编译它呀。
 
 </aside>
 
-Our implementation is fine for a correct Lox program, but what about invalid
-code? Let's aim to be robust. The first error to handle is not really the user's
-fault, but more a limitation of the VM. The instructions to work with local
-variables refer to them by slot index. That index is stored in a single-byte
-operand, which means the VM only supports up to 256 local variables in scope at
-one time.
+对正确的 Lox 程序，这个实现没什么问题。要是代码有错呢？我们还是尽量做得健壮些。首先要处理的错误，其实怪不到用户头上，主要是虚拟机本身的限制。读写局部变量的指令用栈槽下标来指明变量。这个下标只占一个字节，能表示从 0 到 255 的栈槽编号。也就是说，所有尚未退出的作用域加起来，最多能有 256 个局部变量。
 
-If we try to go over that, not only could we not refer to them at runtime, but
-the compiler would overwrite its own locals array, too. Let's prevent that.
+要是超过了这个数，运行时就没法引用多出来的那些变量了。更糟的是，编译器自己也会写到局部变量数组的边界之外。得拦住这种情况。
 
 ^code too-many-locals (1 before, 1 after)
 
-The next case is trickier. Consider:
+第二种情况就有点儿棘手了。请看这段代码。
 
 ```lox
 {
@@ -363,20 +211,15 @@ The next case is trickier. Consider:
 }
 ```
 
-At the top level, Lox allows redeclaring a variable with the same name as a
-previous declaration because that's useful for the REPL. But inside a local
-scope, that's a pretty <span name="rust">weird</span> thing to do. It's likely
-to be a mistake, and many languages, including our own Lox, enshrine that
-assumption by making this an error.
+在顶层，Lox 允许再次声明一个同名变量，这在 REPL 里很方便。可在同一个局部作用域里，这么做就有点儿<span name="rust">奇怪</span>了。多半是写错了。许多语言，包括我们的 Lox，干脆把这条经验写进了语言规则，遇上这种情况就报错。
 
 <aside name="rust">
 
-Interestingly, the Rust programming language *does* allow this, and idiomatic
-code relies on it.
+有意思的是，Rust *允许*这么做，而且地道的 Rust 代码还常常要靠这一招。
 
 </aside>
 
-Note that the above program is different from this one:
+注意，上面的程序跟下面这个可不一样。
 
 ```lox
 {
@@ -387,203 +230,131 @@ Note that the above program is different from this one:
 }
 ```
 
-It's OK to have two variables with the same name in *different* scopes, even
-when the scopes overlap such that both are visible at the same time. That's
-shadowing, and Lox does allow that. It's only an error to have two variables
-with the same name in the *same* local scope.
+两个同名变量只要分别声明在*不同*的作用域里，就没问题，哪怕作用域有重叠，两个声明的有效范围有交集也不碍事。这叫遮蔽，Lox 是允许的。只有在*同一个*局部作用域里声明了两个同名变量，才算出错。
 
-We detect that error like so:
+用下面这段代码来检查这个错误。
 
 ^code existing-in-scope (1 before, 2 after)
 
 <aside name="negative">
 
-Don't worry about that odd `depth != -1` part yet. We'll get to what that's
-about later.
+先别管 `depth != -1` 这句怪里怪气的判断。后面就知道它是干什么的了。
 
 </aside>
 
-Local variables are appended to the array when they're declared, which means the
-current scope is always at the end of the array. When we declare a new variable,
-we start at the end and work backward, looking for an existing variable with the
-same name. If we find one in the current scope, we report the error. Otherwise,
-if we reach the beginning of the array or a variable owned by another scope,
-then we know we've checked all of the existing variables in the scope.
+声明局部变量时，我们把它追加到数组末尾，所以当前这一层作用域的变量总在数组的末端。声明新变量时，从数组末尾往回找，看看有没有同名变量。如果在当前这一层找到了，就报告错误。否则，一旦走到数组开头，或是碰到属于外层作用域的变量，就知道这一层已有的变量全都检查完了。
 
-To see if two identifiers are the same, we use this:
+判断两个标识符是否相同，用的是这个函数。
 
 ^code identifiers-equal
 
-Since we know the lengths of both lexemes, we check that first. That will fail
-quickly for many non-equal strings. If the <span name="hash">lengths</span> are
-the same, we check the characters using `memcmp()`. To get to `memcmp()`, we
-need an include.
+两个词素的长度都是现成的，先比长度。很多不同的字符串，光凭这一步就能迅速排除。要是<span name="hash">长度</span>相同，再用 `memcmp()` 比较里面的字符。为了用上 `memcmp()`，还得包含一个头文件。
 
 <aside name="hash">
 
-It would be a nice little optimization if we could check their hashes, but
-tokens aren't full LoxStrings, so we haven't calculated their hashes yet.
+如果能比一比哈希值，倒是个不错的小优化。可惜词法单元并不是完整的 Lox 字符串，还没算过哈希值呢。
 
 </aside>
 
 ^code compiler-include-string (1 before, 2 after)
 
-With this, we're able to bring variables into being. But, like ghosts, they
-linger on beyond the scope where they are declared. When a block ends, we need
-to put them to rest.
+这样，我们就能让变量诞生了。可出了声明它们的作用域，这些家伙还是像幽灵一样阴魂不散。块一结束，就该让它们安息。
 
 ^code pop-locals (1 before, 1 after)
 
-When we pop a scope, we walk backward through the local array looking for any
-variables declared at the scope depth we just left. We discard them by simply
-decrementing the length of the array.
+退出一层作用域时，我们从后往前遍历局部变量数组，找出在刚才那一层作用域里声明的变量。每找到一个，就把数组的有效长度减一，丢掉这个变量。
 
-There is a runtime component to this too. Local variables occupy slots on the
-stack. When a local variable goes out of scope, that slot is no longer needed
-and should be freed. So, for each variable that we discard, we also emit an
-`OP_POP` <span name="pop">instruction</span> to pop it from the stack.
+运行时也有一份工作。局部变量在栈上占着位置。变量一旦离开作用域，相应的栈槽就用不着了，应该释放。所以每丢弃一个变量，我们还要生成一条 `OP_POP` <span name="pop">指令</span>，把它从栈上弹出去。
 
 <aside name="pop">
 
-When multiple local variables go out of scope at once, you get a series of
-`OP_POP` instructions that get interpreted one at a time. A simple optimization
-you could add to your Lox implementation is a specialized `OP_POPN` instruction
-that takes an operand for the number of slots to pop and pops them all at once.
+如果一下子有好几个局部变量离开作用域，就会生成一串 `OP_POP` 指令，虚拟机得逐条解释执行。你可以给自己的 Lox 实现加个简单的优化，专门设计一条 `OP_POPN` 指令，用一个操作数指定要弹出多少个栈槽，一次全弹掉。
 
 </aside>
 
-## Using Locals
+## 使用局部变量 <!-- #using-locals -->
 
-We can now compile and execute local variable declarations. At runtime, their
-values are sitting where they should be on the stack. Let's start using them.
-We'll do both variable access and assignment at the same time since they touch
-the same functions in the compiler.
+现在，局部变量声明已经能编译、能执行了。运行时，各个变量的值也都安安稳稳地待在栈上该待的地方。咱们来用用它们。访问变量和给变量赋值这两件事，要改的都是编译器里的同一批函数，索性一起做。
 
-We already have code for getting and setting global variables, and -- like good
-little software engineers -- we want to reuse as much of that existing code as
-we can. Something like this:
+我们已经有读写全局变量的代码了。作为循规蹈矩的软件工程师，当然得尽量复用现有的代码。大致可以这样写。
 
 ^code named-local (1 before, 2 after)
 
-Instead of hardcoding the bytecode instructions emitted for variable access and
-assignment, we use a couple of C variables. First, we try to find a local
-variable with the given name. If we find one, we use the instructions for
-working with locals. Otherwise, we assume it's a global variable and use the
-existing bytecode instructions for globals.
+对变量的访问和赋值，原来要生成哪条字节码指令，都是写死的。现在换成两个 C 变量。先按给定的名字找局部变量。找到了，就用读写局部变量的指令。没找到，就假定它是个全局变量，沿用原有的全局变量指令。
 
-A little further down, we use those variables to emit the right instructions.
-For assignment:
+再往下，用这两个 C 变量来生成相应的指令。赋值时这样写。
 
 ^code emit-set (2 before, 1 after)
 
-And for access:
+访问时这样写。
 
 ^code emit-get (2 before, 1 after)
 
-The real heart of this chapter, the part where we resolve a local variable, is
-here:
+这一章真正的核心，也就是解析局部变量的代码，在这里。
 
 ^code resolve-local
 
-For all that, it's straightforward. We walk the list of locals that are
-currently in scope. If one has the same name as the identifier token, the
-identifier must refer to that variable. We've found it! We walk the array
-backward so that we find the *last* declared variable with the identifier. That
-ensures that inner local variables correctly shadow locals with the same name in
-surrounding scopes.
+铺垫了半天，代码倒很直白。遍历当前作用域内的局部变量列表。如果哪个变量的名字跟标识符词法单元的词素相同，标识符指的就一定是它。找到了！我们从后往前遍历数组，为的是找到同名变量里*最后*声明的那一个。这样，内层的局部变量就能正确地遮蔽外层作用域里的同名变量。
 
-At runtime, we load and store locals using the stack slot index, so that's what
-the compiler needs to calculate after it resolves the variable. Whenever a
-variable is declared, we append it to the locals array in Compiler. That means
-the first local variable is at index zero, the next one is at index one, and so
-on. In other words, the locals array in the compiler has the *exact* same layout
-as the VM's stack will have at runtime. The variable's index in the locals array
-is the same as its stack slot. How convenient!
+运行时，我们用栈槽下标读写局部变量，所以解析完变量，编译器就得算出这个下标。每声明一个局部变量，我们就把它追加到 Compiler 的局部变量数组里。于是，第一个局部变量的下标是零，第二个是一，依此类推。换句话说，编译器里局部变量数组的布局，跟运行时虚拟机的栈布局*一模一样*。变量在数组里的下标就是它的栈槽编号。多省事！
 
-If we make it through the whole array without finding a variable with the given
-name, it must not be a local. In that case, we return `-1` to signal that it
-wasn't found and should be assumed to be a global variable instead.
+如果找遍整个数组也没发现同名变量，那它肯定不是局部变量。这时返回 `-1`，表示没有找到，应该把它当作全局变量处理。
 
-### Interpreting local variables
+### 解释执行局部变量指令 <!-- #interpreting-local-variables -->
 
-Our compiler is emitting two new instructions, so let's get them working. First
-is loading a local variable:
+编译器开始生成两条新指令了，咱们让它们运转起来。先是读取局部变量的指令。
 
 ^code get-local-op (1 before, 1 after)
 
-And its implementation:
+实现如下。
 
 ^code interpret-get-local (1 before, 1 after)
 
-It takes a single-byte operand for the stack slot where the local lives. It
-loads the value from that index and then pushes it on top of the stack where
-later instructions can find it.
+它接收一个单字节的操作数，指明局部变量所在的栈槽。按这个下标读出值，再把它压到栈顶，后面的指令就能找到它了。
 
 <aside name="slot">
 
-It seems redundant to push the local's value onto the stack since it's already
-on the stack lower down somewhere. The problem is that the other bytecode
-instructions only look for data at the *top* of the stack. This is the core
-aspect that makes our bytecode instruction set *stack*-based.
-[Register-based][reg] bytecode instruction sets avoid this stack juggling at the
-cost of having larger instructions with more operands.
+局部变量的值明明已经在栈上靠下的某个位置了，再压一次栈似乎有点儿多余。问题是，其他字节码指令只到栈*顶*找数据。这正是我们的字节码指令集之所以称作“基于*栈*”的关键。[基于寄存器的][reg]字节码指令集省去了在栈上倒腾数据的麻烦，代价是指令要带更多的操作数，个头也更大。
 
 [reg]: a-virtual-machine.html#design-note
 
 </aside>
 
-Next is assignment:
+接下来是赋值。
 
 ^code set-local-op (1 before, 1 after)
 
-You can probably predict the implementation.
+你大概已经猜到它是怎么实现的了。
 
 ^code interpret-set-local (1 before, 1 after)
 
-It takes the assigned value from the top of the stack and stores it in the stack
-slot corresponding to the local variable. Note that it doesn't pop the value
-from the stack. Remember, assignment is an expression, and every expression
-produces a value. The value of an assignment expression is the assigned value
-itself, so the VM just leaves the value on the stack.
+从栈顶取到要赋的值，存入局部变量对应的栈槽。注意，这个值并没有弹栈。别忘了，赋值是表达式，而每个表达式都要产生一个值。赋值表达式的值就是所赋的值本身，所以虚拟机干脆把它留在栈顶。
 
-Our disassembler is incomplete without support for these two new instructions.
+还得让反汇编器认识这两条新指令，才算齐活。
 
 ^code disassemble-local (1 before, 1 after)
 
-The compiler compiles local variables to direct slot access. The local
-variable's name never leaves the compiler to make it into the chunk at all.
-That's great for performance, but not so great for introspection. When we
-disassemble these instructions, we can't show the variable's name like we could
-with globals. Instead, we just show the slot number.
+编译器把对局部变量的读写编译成了对栈槽的直接访问。局部变量的名字到了编译器就止步了，压根儿进不了字节码块。这对性能是件好事，对自省就不怎么友好了。反汇编这两条指令时，我们没法像对待全局变量那样显示变量名，只能显示栈槽编号。
 
 <aside name="debug">
 
-Erasing local variable names in the compiler is a real issue if we ever want to
-implement a debugger for our VM. When users step through code, they expect to
-see the values of local variables organized by their names. To support that,
-we'd need to output some additional information that tracks the name of each
-local variable at each stack slot.
+哪天真要给虚拟机写个调试器，编译时抹掉局部变量名可就是个实实在在的问题了。用户单步执行代码时，希望按名字查看各个局部变量的值。要做到这一点，就得额外输出一些信息，记录在程序的各个位置上，每个栈槽里的局部变量叫什么名字。
 
 </aside>
 
 ^code byte-instruction
 
-### Another scope edge case
+### 作用域的又一个边界情况 <!-- #another-scope-edge-case -->
 
-We already sunk some time into handling a couple of weird edge cases around
-scopes. We made sure shadowing works correctly. We report an error if two
-variables in the same local scope have the same name. For reasons that aren't
-entirely clear to me, variable scoping seems to have a lot of these wrinkles.
-I've never seen a language where it feels completely <span
-name="elegant">elegant</span>.
+为了处理作用域的几种古怪情况，我们已经花了不少工夫。我们保证了遮蔽能正确生效，也能在同一局部作用域里有两个同名变量时报告错误。不知为什么，变量作用域这件事，细枝末节似乎特别多。我还没见过哪门语言能把它处理得处处都<span name="elegant">优雅</span>。
 
 <aside name="elegant">
 
-No, not even Scheme.
+是的，连 Scheme 也不例外。
 
 </aside>
 
-We've got one more edge case to deal with before we end this chapter. Recall this strange beastie we first met in [jlox's implementation of variable resolution][shadow]:
+在这章结束之前，还有一个边界情况得处理。还记得[给 jlox 实现变量解析][shadow]时碰到的这个怪家伙吗？
 
 [shadow]: resolving-and-binding.html#resolving-variable-declarations
 
@@ -596,102 +367,62 @@ We've got one more edge case to deal with before we end this chapter. Recall thi
 }
 ```
 
-We slayed it then by splitting a variable's declaration into two phases, and
-we'll do that again here:
+当时我们把变量声明拆成两个阶段，才制服了它。这次也照办。
 
-<img src="image/local-variables/phases.png" alt="An example variable declaration marked 'declared uninitialized' before the variable name and 'ready for use' after the initializer." />
+<img src="image/local-variables/phases.png" alt="读到 cuppa 时，变量已声明，但还没初始化。编译完初始值 &quot;joe&quot;，就可以使用 cuppa 了。" />
 
-As soon as the variable declaration begins -- in other words, before its
-initializer -- the name is declared in the current scope. The variable exists,
-but in a special "uninitialized" state. Then we compile the initializer. If at
-any point in that expression we resolve an identifier that points back to this
-variable, we'll see that it is not initialized yet and report an error. After we
-finish compiling the initializer, we mark the variable as initialized and ready
-for use.
+一读到变量名，还没开始编译初始化表达式，我们就把这个名字声明在当前作用域里。这时变量已经存在了，但处于一种特殊的“未初始化”状态。接着，编译初始化表达式。如果表达式里有个标识符恰好指向这个变量，编译器在解析它时就会发现变量还没初始化，于是报告错误。等整个初始化表达式编译完，再把变量标记为已初始化，可以用了。
 
-To implement this, when we declare a local, we need to indicate the
-"uninitialized" state somehow. We could add a new field to Local, but let's be a
-little more parsimonious with memory. Instead, we'll set the variable's scope
-depth to a special sentinel value, `-1`.
+为此，声明局部变量时得想个办法表示“未初始化”这个状态。可以给 Local 加个字段，不过咱们还是省着点儿用内存吧。把变量的作用域深度设成一个特殊的哨兵值 `-1` 就行。
 
 ^code declare-undefined (1 before, 1 after)
 
-Later, once the variable's initializer has been compiled, we mark it
-initialized.
+稍后，等变量的初始化表达式编译完，再把它标记为已初始化。
 
 ^code define-local (1 before, 2 after)
 
-That is implemented like so:
+实现如下。
 
 ^code mark-initialized
 
-So this is *really* what "declaring" and "defining" a variable means in the
-compiler. "Declaring" is when the variable is added to the scope, and "defining"
-is when it becomes available for use.
+这才是编译器里“声明”和“定义”一个变量的*真正*含义。“声明”把变量引入作用域，“定义”让它可以使用。
 
-When we resolve a reference to a local variable, we check the scope depth to see
-if it's fully defined.
+解析对局部变量的引用时，我们检查它的作用域深度，看看它有没有完成定义。
 
 ^code own-initializer-error (1 before, 1 after)
 
-If the variable has the sentinel depth, it must be a reference to a variable in
-its own initializer, and we report that as an error.
+如果深度还是那个哨兵值，说明我们在变量自己的初始化表达式里引用了它，要报告错误。
 
-That's it for this chapter! We added blocks, local variables, and real,
-honest-to-God lexical scoping. Given that we introduced an entirely different
-runtime representation for variables, we didn't have to write a lot of code. The
-implementation ended up being pretty clean and efficient.
+这一章就到这里！我们给 Lox 加上了块、局部变量和货真价实的词法作用域。想一想，局部变量在运行时的表示方式换了个遍，我们居然没写多少代码。最后的实现既简洁又高效。
 
-You'll notice that almost all of the code we wrote is in the compiler. Over in
-the runtime, it's just two little instructions. You'll see this as a continuing
-<span name="static">trend</span> in clox compared to jlox. One of the biggest
-hammers in the optimizer's toolbox is pulling work forward into the compiler so
-that you don't have to do it at runtime. In this chapter, that meant resolving
-exactly which stack slot every local variable occupies. That way, at runtime, no
-lookup or resolution needs to happen.
+你可能注意到了，刚才写的代码几乎全在编译器里。运行时只多了两条小小的指令。跟 jlox 相比，你会在 clox 里反复看到这个<span name="static">趋势</span>。做优化有一件利器，就是把工作尽量提前到编译时做，运行时就能省去这道工序。这一章里，我们提前算准了每个局部变量占据哪个栈槽。这样一来，运行时既不用查找，也不用解析。
 
 <aside name="static">
 
-You can look at static types as an extreme example of this trend. A statically
-typed language takes all of the type analysis and type error handling and sorts
-it all out during compilation. Then the runtime doesn't have to waste any time
-checking that values have the proper type for their operation. In fact, in some
-statically typed languages like C, you don't even *know* the type at runtime.
-The compiler completely erases any representation of a value's type leaving just
-the bare bits.
+静态类型可以看成这一思路走到极致的例子。静态类型语言把类型分析和类型错误检查尽可能放在编译阶段完成，运行时就不必再花时间逐一检查参与运算的值是否具有合适的类型。事实上，在 C 这样的静态类型语言里，运行时甚至可能连值的类型都*不知道*。编译器把类型信息抹得一干二净，只留下光秃秃的一串比特。
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Our simple local array makes it easy to calculate the stack slot of each
-    local variable. But it means that when the compiler resolves a reference to
-    a variable, we have to do a linear scan through the array.
+1.  我们用一个简单的数组存放局部变量，算起每个变量的栈槽编号来很方便。可这也意味着，每次编译器解析一个变量引用，都要线性扫描这个数组。
 
-    Come up with something more efficient. Do you think the additional
-    complexity is worth it?
+    想个效率更高的办法。你觉得为此增加的复杂性值得吗？
 
-1.  How do other languages handle code like this:
+2.  其他语言怎样处理下面这样的代码？
 
     ```lox
     var a = a;
     ```
 
-    What would you do if it was your language? Why?
+    要是换成你设计的语言，你会怎么做？为什么？
 
-1.  Many languages make a distinction between variables that can be reassigned
-    and those that can't. In Java, the `final` modifier prevents you from
-    assigning to a variable. In JavaScript, a variable declared with `let` can
-    be assigned, but one declared using `const` can't. Swift treats `let` as
-    single-assignment and uses `var` for assignable variables. Scala and Kotlin
-    use `val` and `var`.
+3.  许多语言区分允许重新赋值的变量和不允许重新赋值的变量。在 Java 里，`final` 修饰符能阻止你给变量重新赋值。在 JavaScript 里，用 `let` 声明的变量可以重新赋值，用 `const` 声明的则不行。Swift 用 `let` 表示只能赋值一次的变量，用 `var` 表示可以重新赋值的变量。Scala 和 Kotlin 则用 `val` 和 `var`。
 
-    Pick a keyword for a single-assignment variable form to add to Lox. Justify
-    your choice, then implement it. An attempt to assign to a variable declared
-    using your new keyword should cause a compile error.
+    给 Lox 增添一种只能赋值一次的变量声明。先选个关键字，说说为什么选它，然后把这个特性实现出来。试图给用新关键字声明的变量重新赋值时，应该报编译错误。
 
-1.  Extend clox to allow more than 256 local variables to be in scope at a time.
+4.  扩展 clox，让同一时刻处于作用域内的局部变量可以超过 256 个。
 
 </div>

@@ -1,173 +1,82 @@
-> The evening's the best part of the day. You've done your day's work. Now you
-> can put your feet up and enjoy it.
+> 傍晚才是一天里最好的时光。一天的活儿都干完了。这会儿，你可以把脚一翘，好好享受一番了。
 >
-> <cite>Kazuo Ishiguro, <em>The Remains of the Day</em></cite>
+> <cite>石黑一雄，<em>《长日将尽》</em></cite>
 
-If I still lived in New Orleans, I'd call this chapter a *lagniappe*, a little
-something extra given for free to a customer. You've got a whole book and a
-complete virtual machine already, but I want you to have some more fun hacking
-on clox. This time, we're going for pure performance. We'll apply two very
-different optimizations to our virtual machine.  In the process, you'll get a
-feel for measuring and improving the performance of a language implementation --
-or any program, really.
+要是还住在新奥尔良，我会管这一章叫作 *lagniappe*。用咱们的话说，就是给顾客多送的一点儿“添头”。整本书的内容你已经学完了，手里也有了一台完整的虚拟机，可我还想让你多享受一会儿摆弄 clox 的乐趣。这回，咱们一心一意追求性能。我们会给虚拟机做两项截然不同的优化。在这个过程中，你会慢慢摸到门道，知道怎样衡量和改善一门语言实现的性能。其实，换成别的程序也一样。
 
-## Measuring Performance
+## 衡量性能 <!-- #measuring-performance -->
 
-**Optimization** means taking a working application and improving its
-performance. An optimized program does the same thing, it just takes less
-resources to do so. The resource we usually think of when optimizing is runtime
-speed, but it can also be important to reduce memory usage, startup time,
-persistent storage size, or network bandwidth. All physical resources have some
-cost -- even if the cost is mostly in wasted human time -- so optimization work
-often pays off.
+**优化**，就是拿一个已经能工作的应用程序，让它的性能更好些。优化过的程序干的还是同样的事，只是耗费的资源更少了。说到优化，我们最常想到的是运行速度，不过，减少内存用量、缩短启动时间、节省持久存储空间或网络带宽，有时也很重要。各种实实在在的资源都是有代价的，哪怕主要代价只是白白搭上了人的时间。所以，花工夫做优化往往是值得的。
 
-There was a time in the early days of computing that a skilled programmer could
-hold the entire hardware architecture and compiler pipeline in their head and
-understand a program's performance just by thinking real hard. Those days are
-long gone, separated from the present by microcode, cache lines, branch
-prediction, deep compiler pipelines, and mammoth instruction sets. We like to
-pretend C is a "low-level" language, but the stack of technology between
+在计算机发展的早期，曾经有那么一段日子，高手能把整套硬件架构和编译流程装在脑子里，光靠冥思苦想，就能把程序的性能琢磨明白。那些日子早已一去不返。横在今昔之间的，有微码、缓存行、分支预测、层层叠叠的编译流程，还有庞大无比的指令集。我们总爱假装 C 是一门“低级”语言。不妨看看下面这行再简单不过的代码。
 
 ```c
 printf("Hello, world!");
 ```
 
-and a greeting appearing on screen is now perilously tall.
+从你敲下这行代码，到屏幕上真的出现那句问候，中间得经过多少层处理，想想都让人头晕。
 
-Optimization today is an empirical science. Our program is a border collie
-sprinting through the hardware's obstacle course. If we want her to reach the
-end faster, we can't just sit and ruminate on canine physiology until
-enlightenment strikes. Instead, we need to *observe* her performance, see where
-she stumbles, and then find faster paths for her to take.
+今天，优化是一门实证科学。我们的程序就像一只边境牧羊犬，飞奔在硬件铺设的障碍赛道上。想让它更快地冲过终点，光坐着琢磨犬类生理学，指望哪天突然开窍可不行。得去*观察*它跑得怎么样，看看它在哪儿打了个磕绊，再帮它找条更快的路线。
 
-Much like agility training is particular to one dog and one obstacle course, we
-can't assume that our virtual machine optimizations will make *all* Lox programs
-run faster on *all* hardware. Different Lox programs stress different areas of
-the VM, and different architectures have their own strengths and weaknesses.
+就像敏捷训练得看是哪只狗、哪条赛道一样，我们也不能指望给虚拟机做点儿优化，*所有* Lox 程序就都能在*所有*硬件上跑得更快。不同的 Lox 程序给虚拟机施加压力的地方不同，不同的硬件架构也各有长短。
 
-### Benchmarks
+### 基准测试 <!-- #benchmarks -->
 
-When we add new functionality, we validate correctness by writing tests -- Lox
-programs that use a feature and validate the VM's behavior. Tests pin down
-semantics and ensure we don't break existing features when we add new ones. We
-have similar needs when it comes to performance:
+添加新功能时，我们会写测试来验证它是否正确。测试就是一些 Lox 程序，用到某种特性，检查虚拟机的行为是否符合预期。测试把语义固定下来，确保添加新功能时不会弄坏已有的功能。说到性能，我们也有类似的需求。
 
-1.  How do we validate that an optimization *does* improve performance, and by
-    how much?
+1.  怎么验证一项优化*确实*改善了性能？改善了多少？
 
-2.  How do we ensure that other unrelated changes don't *regress* performance?
+2.  怎么保证其他不相干的改动不会让性能*倒退*？
 
-The Lox programs we write to accomplish those goals are **benchmarks**. These
-are carefully crafted programs that stress some part of the language
-implementation. They measure not *what* the program does, but how <span
-name="much">*long*</span> it takes to do it.
+为了回答这些问题而写的 Lox 程序，就叫作**基准测试**（benchmark）。我们精心设计这些程序，专门给语言实现的某个部分施加压力。要衡量的重点从程序做了*什么*，转向了做完这些事要花<span name="much">*多长时间*</span>。
 
 <aside name="much">
 
-Most benchmarks measure running time. But, of course, you'll eventually find
-yourself needing to write benchmarks that measure memory allocation, how much
-time is spent in the garbage collector, startup time, etc.
+运行时间是最常用的基准测试指标。不过，迟早你还得写些基准程序，看看分配了多少内存，垃圾回收和启动各用了多长时间，等等。
 
 </aside>
 
-By measuring the performance of a benchmark before and after a change, you can
-see what your change does. When you land an optimization, all of the tests
-should behave exactly the same as they did before, but hopefully the benchmarks
-run faster.
+在改动前后各跑一次基准测试，量一量性能，就能看出这次改动带来了什么影响。引入一项优化后，所有正确性测试的表现都应该跟原来一模一样，而基准测试嘛，但愿能跑得更快。
 
-Once you have an entire <span name="js">*suite*</span> of benchmarks, you can
-measure not just *that* an optimization changes performance, but on which
-*kinds* of code. Often you'll find that some benchmarks get faster while others
-get slower. Then you have to make hard decisions about what kinds of code your
-language implementation optimizes for.
+手里有了<span name="js">*一整套*</span>基准测试，就不光能看出优化对性能*有没有*影响，还能看出受影响的是*哪一类*代码。你常会发现，有的基准程序快了，另一些却慢了。这时你就得做个艰难的决定，这套语言实现究竟要优先为哪类代码做优化？
 
-The suite of benchmarks you choose to write is a key part of that decision. In
-the same way that your tests encode your choices around what correct behavior
-looks like, your benchmarks are the embodiment of your priorities when it comes
-to performance. They will guide which optimizations you implement, so choose
-your benchmarks carefully, and don't forget to periodically reflect on whether
-they are helping you reach your larger goals.
+选哪些程序来组成基准测试套件，就是这个决定里至关重要的一环。正如正确性测试体现了你认为什么行为才算正确，基准测试也体现了你最看重哪些方面的性能。它们会左右你选择做哪些优化，所以要仔细挑选。别忘了时不时回过头想想，它们是否还在帮你实现更大的目标。
 
 <aside name="js">
 
-In the early proliferation of JavaScript VMs, the first widely used benchmark
-suite was SunSpider from WebKit. During the browser wars, marketing folks used
-SunSpider results to claim their browser was fastest. That highly incentivized
-VM hackers to optimize to those benchmarks.
+早年间，JavaScript 虚拟机遍地开花，第一套广泛使用的基准测试是 WebKit 的 SunSpider。浏览器大战期间，市场部门的人纷纷拿着 SunSpider 的成绩，宣称自家浏览器速度最快。于是，虚拟机开发者有了十足的动力，专门针对这些基准程序做优化。
 
-Unfortunately, SunSpider programs often didn't match real-world JavaScript. They
-were mostly microbenchmarks -- tiny toy programs that completed quickly. Those
-benchmarks penalize complex just-in-time compilers that start off slower but get
-*much* faster once the JIT has had enough time to optimize and re-compile hot
-code paths. This put VM hackers in the unfortunate position of having to choose
-between making the SunSpider numbers get better, or actually optimizing the
-kinds of programs real users ran.
+可惜，SunSpider 里的程序跟真实世界的 JavaScript 代码往往不太像。大都是些微基准测试，也就是很快就跑完的小玩具程序。这样测，对复杂的即时编译器很不利。它们起步慢些，可只要给即时编译器（JIT）足够的时间去优化并重新编译热点代码，后面就能快上*许多*。虚拟机开发者因此进退两难，究竟该让 SunSpider 的分数更好看，还是该让用户真正会跑的那些程序更快？
 
-Google's V8 team responded by sharing their Octane benchmark suite, which was
-closer to real-world code at the time. Years later, as JavaScript use patterns
-continued to evolve, even Octane outlived its usefulness. Expect that your
-benchmarks will evolve as your language's ecosystem does.
+作为回应，谷歌的 V8 团队公开了自家的 Octane 基准测试套件，在当时更贴近真实代码。又过了几年，JavaScript 的用法一直在演变，连 Octane 也渐渐过时了。你也得有这个心理准备，语言的生态在变，基准测试也得跟着变。
 
-Remember, the ultimate goal is to make *user programs* faster, and benchmarks
-are only a proxy for that.
+记住，最终目的是让*用户的程序*跑得更快。基准测试只是帮我们间接衡量这一点。
 
 </aside>
 
-Benchmarking is a subtle art. Like tests, you need to balance not overfitting to
-your implementation while ensuring that the benchmark does actually tickle the
-code paths that you care about. When you measure performance, you need to
-compensate for variance caused by CPU throttling, caching, and other weird
-hardware and operating system quirks. I won't give you a whole sermon here,
-but treat benchmarking as its own skill that improves with practice.
+做基准测试是门细致活儿。跟写正确性测试一样，既不能太迁就现有的实现，又得保证确实能测到你关心的那几条代码路径。测量性能时，还得设法排除 CPU 降频、缓存以及硬件和操作系统种种古怪脾气所引起的波动。这里我就不长篇大论了。总之，把做基准测试当作一项独立的技能来练，越练越熟。
 
-### Profiling
+### 性能分析 <!-- #profiling -->
 
-OK, so you've got a few benchmarks now. You want to make them go faster. Now
-what? First of all, let's assume you've done all the obvious, easy work. You are
-using the right algorithms and data structures -- or, at least, you aren't using
-ones that are aggressively wrong. I don't consider using a hash table instead of
-a linear search through a huge unsorted array "optimization" so much as "good
-software engineering".
+好，现在手里有几个基准程序了。你想让它们跑得更快。下一步呢？先假定那些显而易见、举手之劳的工作都已经做完了。算法和数据结构都选得合适，起码没错得太离谱。比如，把在一个巨大的无序数组里线性查找换成查哈希表，与其说是“优化”，我更愿意叫它“软件工程的基本功”。
 
-Since the hardware is too complex to reason about our program's performance from
-first principles, we have to go out into the field. That means *profiling*. A
-**profiler**, if you've never used one, is a tool that runs your <span
-name="program">program</span> and tracks hardware resource use as the code
-executes. Simple ones show you how much time was spent in each function in your
-program. Sophisticated ones log data cache misses, instruction cache misses,
-branch mispredictions, memory allocations, and all sorts of other metrics.
+硬件复杂到这个地步，已经没法单凭基本原理推断程序的性能了。我们得去实地考察，也就是做*性能分析*（profiling）。如果你以前没用过，**性能分析器**（profiler）是一种能在<span name="program">程序</span>运行期间跟踪硬件资源使用情况的工具。简单些的会告诉你，程序在各个函数里分别花了多少时间。功能强些的还能记录数据缓存未命中、指令缓存未命中、分支预测失败、内存分配等形形色色的指标。
 
 <aside name="program">
 
-"Your program" here means the Lox VM itself running some *other* Lox program. We
-are trying to optimize clox, not the user's Lox script. Of course, the choice of
-which Lox program to load into our VM will highly affect which parts of clox get
-stressed, which is why benchmarks are so important.
+这里说的“你的程序”是指 Lox 虚拟机本身，它正在执行*另一个*用 Lox 写的程序。我们想优化的是 clox，用户写的 Lox 脚本只是拿来给它跑的。当然，选哪个 Lox 程序交给虚拟机执行，对 clox 里哪些部分会承受较大压力有举足轻重的影响。这也正是基准测试如此重要的原因。
 
-A profiler *won't* show us how much time is spent in each *Lox* function in the
-script being run. We'd have to write our own "Lox profiler" to do that, which is
-slightly out of scope for this book.
+这样的性能分析器*不会*告诉我们，正在执行的脚本里，每个 *Lox* 函数分别花了多少时间。想知道这个，就得自己写一个“Lox 性能分析器”，稍稍超出了这本书的范围。
 
 </aside>
 
-There are many profilers out there for various operating systems and languages.
-On whatever platform you program, it's worth getting familiar with a decent
-profiler. You don't need to be a master. I have learned things within minutes of
-throwing a program at a profiler that would have taken me *days* to discover on
-my own through trial and error. Profilers are wonderful, magical tools.
+各种操作系统和编程语言都有不少性能分析器可用。不管在哪个平台编程，都值得挑个好用的熟悉一下。无须练成高手。有些事，要我自己一点点试错，得花上*好几天*。把程序往性能分析器里一扔，几分钟我就弄明白了。性能分析器真是又好用又神奇。
 
-## Faster Hash Table Probing
+## 加快哈希表探测 <!-- #faster-hash-table-probing -->
 
-Enough pontificating, let's get some performance charts going up and to the
-right. The first optimization we'll do, it turns out, is about the *tiniest*
-possible change we could make to our VM.
+大道理讲够了，来让性能图表上的曲线往右上方扬一扬吧。第一项优化要对虚拟机做的改动，几乎*小得不能再小*。
 
-When I first got the bytecode virtual machine that clox is descended from
-working, I did what any self-respecting VM hacker would do. I cobbled together a
-couple of benchmarks, fired up a profiler, and ran those scripts through my
-interpreter. In a dynamically typed language like Lox, a large fraction of user
-code is field accesses and method calls, so one of my benchmarks looked
-something like this:
+clox 的前身也是一台字节码虚拟机。头一次把它跑起来时，我做了每个有点儿自尊心的虚拟机开发者都会做的事。凑上几个基准程序，打开性能分析器，把那些脚本交给解释器跑。在 Lox 这样的动态类型语言里，用户代码有很大一部分是在访问字段和调用方法，所以我有个基准程序大致是这样的。
 
 ```lox
 class Zoo {
@@ -205,66 +114,31 @@ print sum;
 
 <aside name="sum" class="bottom">
 
-Another thing this benchmark is careful to do is *use* the result of the code it
-executes. By calculating a rolling sum and printing the result, we ensure the VM
-*must* execute all that Lox code. This is an important habit. Unlike our simple
-Lox VM, many compilers do aggressive dead code elimination and are smart enough
-to discard a computation whose result is never used.
+这个基准程序还有一点做得很仔细，它确实*用到*了那些代码的执行结果。一路累加，最后把结果打印出来，就能确保虚拟机*必须*执行那些 Lox 代码。这是个重要的习惯。我们的 Lox 虚拟机很简单，许多编译器却会大刀阔斧地消除死代码。要是发现某项计算的结果从来没被用过，它们就能把整段计算都删掉。
 
-Many a programming language hacker has been impressed by the blazing performance
-of a VM on some benchmark, only to realize that it's because the compiler
-optimized the entire benchmark program away to nothing.
+不少开发编程语言的人都曾被自家虚拟机跑某个基准测试时快得惊人的速度折服。回头一看才发现，原来编译器一通优化，把整个基准程序都给优化没了。
 
 </aside>
 
-If you've never seen a benchmark before, this might seem ludicrous. *What* is
-going on here? The program itself doesn't intend to <span name="sum">do</span>
-anything useful. What it does do is call a bunch of methods and access a bunch
-of fields since those are the parts of the language we're interested in. Fields
-and methods live in hash tables, so it takes care to populate at least a <span
-name="more">*few*</span> interesting keys in those tables. That is all wrapped
-in a big loop to ensure our profiler has enough execution time to dig in and see
-where the cycles are going.
+要是以前没见过基准测试，你也许会觉得荒唐。这里*到底*在干什么？这个程序压根儿就没打算<span name="sum">做</span>什么有用的事。它就是要调用一大堆方法，访问一大堆字段，因为我们关心的正是语言里的这两部分。字段和方法存在哈希表里，所以还得用心给表里放进<span name="more">*几个*</span>像样的键。最后，把这些操作都包在一个大循环里，让程序跑得足够久，给性能分析器充足的时间钻进去，看看 CPU 周期都花在哪儿了。
 
 <aside name="more">
 
-If you really want to benchmark hash table performance, you should use many
-tables of different sizes. The six keys we add to each table here aren't even
-enough to get over our hash table's eight-element minimum threshold. But I
-didn't want to throw an enormous benchmark script at you. Feel free to add more
-critters and treats if you like.
+要是真想测试哈希表的性能，就应该准备许多张大小各异的表。这里的实例只有六个字段，连哈希表最小的八个槽位都还没撑满。（译注：原文说两张表各有六个键。类的方法表还要算上初始化器，放入第七个键时，容量已从 8 扩到 16。）不过，我不想一上来就甩给你一大段基准测试脚本。要是愿意，你尽可以再添些小动物和它们爱吃的东西。
 
 </aside>
 
-Before I tell you what my profiler showed me, spend a minute taking a few
-guesses. Where in clox's codebase do you think the VM spent most of its time? Is
-there any code we've written in previous chapters that you suspect is
-particularly slow?
+在揭晓性能分析器给我的结果之前，花一分钟猜猜看。你觉得，虚拟机把最多的时间花在了 clox 的哪一处代码上？前几章写的代码里，有没有哪一段让你怀疑特别慢？
 
-Here's what I found: Naturally, the function with the greatest inclusive time is
-`run()`. (**Inclusive time** means the total time spent in some function and all
-other functions it calls -- the total time between when you enter the function
-and when it returns.) Since `run()` is the main bytecode execution loop, it
-drives everything.
+我看到的情况是这样的。毫不意外，累计耗时最长的函数是 `run()`。所谓**累计耗时**（inclusive time），就是花在某个函数及其调用的所有函数上的总时间，也就是从进入函数到函数返回之间经过的全部时间。毕竟，`run()` 是执行字节码的主循环，整个程序都靠它驱动。
 
-Inside `run()`, there are small chunks of time sprinkled in various cases in the
-bytecode switch for common instructions like `OP_POP`, `OP_RETURN`, and
-`OP_ADD`. The big heavy instructions are `OP_GET_GLOBAL` with 17% of the
-execution time, `OP_GET_PROPERTY` at 12%, and `OP_INVOKE` which takes a whopping
-42% of the total running time.
+在 `run()` 内部，字节码分派的 switch 语句里，`OP_POP`、`OP_RETURN`、`OP_ADD` 这些常见指令各自占去零星的一点儿时间。真正的耗时大户有三条，`OP_GET_GLOBAL` 占执行时间的 17%，`OP_GET_PROPERTY` 占 12%，`OP_INVOKE` 更是独占总运行时间的 42%。
 
-So we've got three hotspots to optimize? Actually, no. Because it turns out
-those three instructions spend almost all of their time inside calls to the same
-function: `tableGet()`. That function claims a whole 72% of the execution time
-(again, inclusive). Now, in a dynamically typed language, we expect to spend a
-fair bit of time looking stuff up in hash tables -- it's sort of the price of
-dynamism. But, still, *wow.*
+所以，有三个热点要优化？其实不用。因为这三条指令几乎把全部时间都花在了对同一个函数的调用上。这个函数就是 `tableGet()`。它一口气占了整个执行时间的 72%（同样是累计耗时）。动态类型语言要花不少时间在哈希表里查东西，这一点我们早有预料，算是灵活性的代价吧。不过，这也*太多了*！
 
-### Slow key wrapping
+### 把哈希值映射到下标，怎么这么慢？ <!-- #slow-key-wrapping -->
 
-If you take a look at `tableGet()`, you'll see it's mostly a wrapper around a
-call to `findEntry()` where the actual hash table lookup happens. To refresh
-your memory, here it is in full:
+去看一眼 `tableGet()` 就会发现，它基本上只是在 `findEntry()` 外面包了一层。真正的哈希表查找都在后一个函数里。帮你回忆一下，下面是它的完整代码。
 
 ```c
 static Entry* findEntry(Entry* entries, int capacity,
@@ -276,14 +150,14 @@ static Entry* findEntry(Entry* entries, int capacity,
     Entry* entry = &entries[index];
     if (entry->key == NULL) {
       if (IS_NIL(entry->value)) {
-        // Empty entry.
+        // 空条目。
         return tombstone != NULL ? tombstone : entry;
       } else {
-        // We found a tombstone.
+        // 找到了墓碑。
         if (tombstone == NULL) tombstone = entry;
       }
     } else if (entry->key == key) {
-      // We found the key.
+      // 找到了要查的键。
       return entry;
     }
 
@@ -292,435 +166,233 @@ static Entry* findEntry(Entry* entries, int capacity,
 }
 ```
 
-When running that previous benchmark -- on my machine, at least -- the VM spends
-70% of the total execution time on *one line* in this function. Any guesses as
-to which one? No? It's this:
+运行刚才那个基准程序时，至少在我的机器上，虚拟机把总执行时间的 70% 都花在了这个函数里的*一行代码*上。猜得到是哪一行吗？猜不到？是它。
 
 ```c
   uint32_t index = key->hash % capacity;
 ```
 
-That pointer dereference isn't the problem. It's the little `%`. It turns out
-the modulo operator is *really* slow. Much slower than other <span
-name="division">arithmetic</span> operators. Can we do something better?
+问题不出在指针解引用上，而在那个小小的 `%` 上。原来，取模运算符*慢得很*。跟其他<span name="division">算术</span>运算符相比，慢了一大截。我们能想个更快的办法吗？
 
 <aside name="division">
 
-Pipelining makes it hard to talk about the performance of an individual CPU
-instruction, but to give you a feel for things, division and modulo are about
-30-50 *times* slower than addition and subtraction on x86.
+有了流水线，很难单独谈某一条 CPU 指令的性能。为了让你有个直观印象，就拿一些 x86 处理器来说，除法和取模的耗时可以达到加减法的 30 到 50 *倍*。
 
 </aside>
 
-In the general case, it's really hard to re-implement a fundamental arithmetic
-operator in user code in a way that's faster than what the CPU itself can do.
-After all, our C code ultimately compiles down to the CPU's own arithmetic
-operations. If there were tricks we could use to go faster, the chip would
-already be using them.
+一般来说，想在自己的代码里重新实现一个基本算术运算符，速度还要超过 CPU 直接做这项运算，是很难的。毕竟，C 代码最后也得编译成 CPU 自己的算术指令。要是有什么提速的窍门可用，芯片里多半早就用上了。
 
-However, we can take advantage of the fact that we know more about our problem
-than the CPU does. We use modulo here to take a key string's hash code and
-wrap it to fit within the bounds of the table's entry array. That array starts
-out at eight elements and grows by a factor of two each time. We know -- and the
-CPU and C compiler do not -- that our table's size is always a power of two.
+不过，有一点可以利用。对于眼前这个具体问题，我们知道得比 CPU 多。这里用取模，是为了把作为键的字符串的哈希值折回到条目数组的下标范围内。这个数组一开始有八个元素，每次扩容都翻一倍。我们知道，表的容量始终是二的幂。CPU 和 C 编译器却不知道这一点。
 
-Because we're clever bit twiddlers, we know a faster way to calculate the
-remainder of a number modulo a power of two: **bit masking**. Let's say we want
-to calculate 229 modulo 64. The answer is 37, which is not particularly apparent
-in decimal, but is clearer when you view those numbers in binary:
+咱们这么会摆弄比特，自然知道一个更快的办法。要求一个非负整数除以二的幂所得的余数，可以用**位掩码**（bit mask）。假设要算 229 除以 64 的余数。答案是 37。十进制下不大看得出门道，换成二进制就一目了然了。
 
-<img src="image/optimization/mask.png" alt="The bit patterns resulting from 229 % 64 = 37 and 229 &amp; 63 = 37." />
+<img src="image/optimization/mask.png" alt="左边用 229 对 64 取模，右边把 229 和 63 做按位与。两边都只保留低六位，得到 37。" />
 
-On the left side of the illustration, notice how the result (37) is simply the
-dividend (229) with the highest two bits shaved off? Those two highest bits are
-the bits at or to the left of the divisor's single 1 bit.
+看图的左半边。发现了吗？把被除数 229 的最高两位削掉，剩下的正好就是结果 37。削掉的两位，一位跟除数中唯一的那个 1 对齐，另一位在它左边。
 
-On the right side, we get the same result by taking 229 and bitwise <span
-class="small-caps">AND</span>-ing it with 63, which is one less than our
-original power of two divisor. Subtracting one from a power of two gives you a
-series of 1 bits. That is exactly the mask we need in order to strip out those
-two leftmost bits.
+再看右半边。把 229 和 63 做按位与（<span class="small-caps">AND</span>），得到的结果完全一样。63 正好等于原来的除数 64 减一。二的幂减一，二进制写出来就是一串连续的 1。要滤掉左边那两位，正好需要这样一个掩码。
 
-In other words, you can calculate a number modulo any power of two by simply
-<span class="small-caps">AND</span>-ing it with that power of two minus one. I'm
-not enough of a mathematician to *prove* to you that this works, but if you
-think it through, it should make sense. We can replace that slow modulo operator
-with a very fast decrement and bitwise <span class="small-caps">AND</span>. We
-simply change the offending line of code to this:
+换句话说，非负整数对二的幂取模，只需把它跟“除数减一”做按位与（<span class="small-caps">AND</span>）。我的数学功底还不够，没法给你来个严格的*证明*，不过仔细想一想，应该不难明白其中的道理。我们可以用一次飞快的减一运算和一次按位与（<span class="small-caps">AND</span>），换掉那个慢吞吞的取模运算符。只需把惹麻烦的那一行改成这样。
 
 ^code initial-index (2 before, 1 after)
 
-CPUs love bitwise operators, so it's hard to <span name="sub">improve</span> on that. 
+CPU 最喜欢位运算了，想在这基础上再<span name="sub">快一点儿</span>可就难了。
 
 <aside name="sub">
 
-Another potential improvement is to eliminate the decrement by storing the bit
-mask directly instead of the capacity. In my tests, that didn't make a
-difference. Instruction pipelining makes some operations essentially free if the
-CPU is bottlenecked elsewhere.
+还有一种可能的优化，干脆不存容量，直接存位掩码，连减一都省了。不过，我测下来没什么差别。有了指令流水线，CPU 的瓶颈要是在别的地方，某些操作就跟白送的一样。
 
 </aside>
 
-Our linear probing search may need to wrap around the end of the array, so there
-is another modulo in `findEntry()` to update.
+线性探测时，可能要从数组末尾绕回开头，所以 `findEntry()` 里还有一处取模运算要改。
 
 ^code next-index (4 before, 1 after)
 
-This line didn't show up in the profiler since most searches don't wrap.
+这一行没在性能分析器里冒头，因为大多数查找在第一个槽位就有了结果，根本用不着继续探测。
 
-The `findEntry()` function has a sister function, `tableFindString()` that does
-a hash table lookup for interning strings. We may as well apply the same
-optimizations there too. This function is called only when interning strings,
-which wasn't heavily stressed by our benchmark. But a Lox program that created
-lots of strings might noticeably benefit from this change.
+`findEntry()` 有个姊妹函数 `tableFindString()`，专门为字符串驻留做哈希表查找。索性也给它用上同样的优化。这个函数只在驻留字符串时调用，刚才的基准程序没怎么考验它。不过，要是某个 Lox 程序要创建大量字符串，说不定就能从这项改动里得到明显的好处。
 
 ^code find-string-index (2 before, 2 after)
 
-And also when the linear probing wraps around.
+还有线性探测绕回开头的地方，也要改。
 
 ^code find-string-next (3 before, 1 after)
 
-Let's see if our fixes were worth it. I tweaked that zoological benchmark to
-count how many <span name="batch">batches</span> of 10,000 calls it can run in
-ten seconds. More batches equals faster performance. On my machine using the
-unoptimized code, the benchmark gets through 3,192 batches. After this
-optimization, that jumps to 6,249.
+看看刚才这几处修改值不值。我把那个动物园基准程序稍微改了改，每一<span name="batch">批</span>调用一万次方法，看看十秒钟能跑完多少批。批数越多，速度越快。在我的机器上，未经优化的代码能跑完 3,192 批。做了这项优化，一下子就跃升到了 6,249 批。
 
-<img src="image/optimization/hash-chart.png" alt="Bar chart comparing the performance before and after the optimization." />
+<img src="image/optimization/hash-chart.png" alt="十秒内，用取模运算能完成 3,192 批方法调用，改用位掩码后能完成 6,249 批。" />
 
-That's almost exactly twice as much work in the same amount of time. We made the
-VM twice as fast (usual caveat: on this benchmark). That is a massive win when
-it comes to optimization. Usually you feel good if you can claw a few percentage
-points here or there. Since methods, fields, and global variables are so
-prevalent in Lox programs, this tiny optimization improves performance across
-the board. Almost every Lox program benefits.
+同样长的时间，干完的活儿几乎翻了一番。我们让虚拟机的速度差不多达到了原来的两倍（老规矩，别忘了加一句，在这个基准测试上）。做优化能有这样的战果，可了不得。平常这里抠出几个百分点，那里再抠出几个百分点，就够让人开心了。Lox 程序里，方法、字段和全局变量用得实在太多了。所以，这项小小的优化让各处的性能都跟着改善，几乎每个 Lox 程序都能受益。
 
 <aside name="batch">
 
-Our original benchmark fixed the amount of *work* and then measured the *time*.
-Changing the script to count how many batches of calls it can do in ten seconds
-fixes the time and measures the work. For performance comparisons, I like the
-latter measure because the reported number represents *speed*. You can directly
-compare the numbers before and after an optimization. When measuring execution
-time, you have to do a little arithmetic to get to a good relative measure of
-performance.
+原来的基准程序固定了*工作量*，测的是*时间*。把脚本改成数一数十秒钟能完成多少批调用，就成了固定时间、测工作量。比较性能时，我喜欢后一种量法，因为报出来的数字直接代表*速度*。把优化前后的数字摆在一起就能比。要是测执行时间，还得先做点儿算术，才能得到好比较的相对性能指标。
 
 </aside>
 
-Now, the point of this section is *not* that the modulo operator is profoundly
-evil and you should stamp it out of every program you ever write. Nor is it that
-micro-optimization is a vital engineering skill. It's rare that a performance
-problem has such a narrow, effective solution. We got lucky.
+这一节的重点，*可不是*说取模运算符十恶不赦，从今往后写什么程序都得把它赶尽杀绝。也不是说，微优化是工程师必修的看家本领。很少有哪个性能问题，只改这么一丁点儿地方就能收到这么大的成效。这回我们运气好。
 
-The point is that we didn't *know* that the modulo operator was a performance
-drain until our profiler told us so. If we had wandered around our VM's codebase
-blindly guessing at hotspots, we likely wouldn't have noticed it. What I want
-you to take away from this is how important it is to have a profiler in your
-toolbox.
+要紧的是，在性能分析器把答案摆在眼前之前，我们并*不知道*取模运算符竟然这么拖后腿。要是光在虚拟机的代码里东翻西看，盲猜热点在哪儿，多半根本不会注意到它。我想让你从这件事里记住，工具箱里备上一个性能分析器有多重要。
 
-To reinforce that point, let's go ahead and run the original benchmark in our
-now-optimized VM and see what the profiler shows us. On my machine, `tableGet()`
-is still a fairly large chunk of execution time. That's to be expected for a
-dynamically typed language. But it has dropped from 72% of the total execution
-time down to 35%. That's much more in line with what we'd like to see and shows
-that our optimization didn't just make the program faster, but made it faster
-*in the way we expected*. Profilers are as useful for verifying solutions as
-they are for discovering problems.
+为了把这一点看得更清楚些，咱们在优化过的虚拟机上把最初的基准程序再跑一遍，看看性能分析器怎么说。在我的机器上，`tableGet()` 依然占了相当大的一块执行时间。动态类型语言嘛，在意料之中。不过，它的占比已经从总执行时间的 72% 降到了 35%。这个数字看着顺眼多了。它说明，我们的优化不仅让程序变快了，而且*快在了我们预期的地方*。用性能分析器验证解决办法，跟用它发现问题一样管用。
 
-## NaN Boxing
+## NaN 装箱 <!-- #nan-boxing -->
 
-This next optimization has a very different feel. Thankfully, despite the odd
-name, it does not involve punching your grandmother. It's different, but not,
-like, *that* different. With our previous optimization, the profiler told us
-where the problem was, and we merely had to use some ingenuity to come up with a
-solution.
+下一项优化的味道就全然不同了。先说个让人放心的消息。“NaN boxing”这名字乍一看像是要跟奶奶（nan）打拳击（boxing），其实没这回事。是有点儿不一样，可还没离谱到*那个*地步。上一项优化里，性能分析器告诉我们问题出在哪儿，我们只需开动脑筋，想个办法把它解决掉。
 
-This optimization is more subtle, and its performance effects more scattered
-across the virtual machine. The profiler won't help us come up with this.
-Instead, it was invented by <span name="someone">someone</span> thinking deeply
-about the lowest levels of machine architecture.
+这次的优化更巧妙，对性能的影响也更分散，遍及整个虚拟机。光靠性能分析器，可想不出这一招。它是<span name="someone">有人</span>对计算机体系结构最底层的细节深思熟虑之后，琢磨出来的。
 
 <aside name="someone">
 
-I'm not sure who first came up with this trick. The earliest source I can find
-is David Gudeman's 1993 paper "Representing Type Information in Dynamically
-Typed Languages". Everyone else cites that. But Gudeman himself says the paper
-isn't novel work, but instead "gathers together a body of folklore".
+我不知道谁最先想出了这个窍门。我能找到的最早出处，是戴维·古德曼（David Gudeman）1993 年的论文《动态类型语言中类型信息的表示》。其他人引的都是这篇。可古德曼自己却说，这篇论文没有什么原创性工作，只是“把一批口耳相传的经验汇集了起来”。
 
-Maybe the inventor has been lost to the mists of time, or maybe it's been
-reinvented a number of times. Anyone who ruminates on IEEE 754 long enough
-probably starts thinking about trying to stuff something useful into all those
-unused NaN bits.
+也许发明人早已湮没在历史的迷雾里了，也许这招被人反复发明过好几回。谁要是琢磨 IEEE 754 琢磨得够久，大概都会动起心思，想往 NaN 那么多没用上的比特里塞点儿有用的东西。
 
 </aside>
 
-Like the heading says, this optimization is called **NaN boxing** or sometimes
-**NaN tagging**. Personally I like the latter name because "boxing" tends to imply
-some kind of heap-allocated representation, but the former seems to be the more
-widely used term. This technique changes how we represent values in the VM.
+正如标题所说，这项优化叫作 **NaN 装箱**（NaN boxing），有时也叫 **NaN 标记**（NaN tagging）。我个人更喜欢后一个名字，因为“装箱”很容易让人联想到某种需要在堆上分配内存的表示。不过，前一个叫法似乎流传得更广。这项技术改变的是虚拟机表示值的方式。
 
-On a 64-bit machine, our Value type takes up 16 bytes. The struct has two
-fields, a type tag and a union for the payload. The largest fields in the union
-are an Obj pointer and a double, which are both 8 bytes. To keep the union field
-aligned to an 8-byte boundary, the compiler adds padding after the tag too:
+在常见的 64 位机器上，我们的 Value 类型占 16 字节。结构体有两个字段，一个是类型标签，一个是用来存放载荷的联合体。联合体里最大的两个成员是 Obj 指针和 double，各占 8 字节。为了让联合体字段对齐到 8 字节边界，编译器还会在类型标签后面插入一些填充字节。
 
-<img src="image/optimization/union.png" alt="Byte layout of the 16-byte tagged union Value." />
+<img src="image/optimization/union.png" alt="带标签的联合体 Value 共占 16 字节。其中类型标签占 4 字节，填充占 4 字节，联合体占 8 字节。" />
 
-That's pretty big. If we could cut that down, then the VM could pack more values
-into the same amount of memory. Most computers have plenty of RAM these days, so
-the direct memory savings aren't a huge deal. But a smaller representation means
-more Values fit in a cache line. That means fewer cache misses, which affects
-*speed*.
+个头可不小。要是能把它缩小一些，同样多的内存里，虚拟机就能装下更多的值。如今大多数计算机的内存都很充裕，直接省下的那点儿内存没什么了不起。不过，表示更紧凑，就意味着一条缓存行里能装下更多个 Value。缓存未命中的次数就能减少，这可是会影响*速度*的。
 
-If Values need to be aligned to their largest payload size, and a Lox number or
-Obj pointer needs a full 8 bytes, how can we get any smaller? In a dynamically
-typed language like Lox, each value needs to carry not just its payload, but
-enough additional information to determine the value's type at runtime. If a Lox
-number is already using the full 8 bytes, where could we squirrel away a couple
-of extra bits to tell the runtime "this is a number"?
+Value 得装得下最大的载荷。光是一个 Lox 数字或一个 Obj 指针就得占满 8 个字节，还能怎么缩小呢？在 Lox 这样的动态类型语言里，每个值除了载荷本身，还得带上足够的额外信息，让我们在运行时能判断它的类型。一个 Lox 数字已经把 8 个字节全占了，还上哪儿藏几个比特，告诉运行时“这是个数字”？
 
-This is one of the perennial problems for dynamic language hackers. It
-particularly bugs them because statically typed languages don't generally have
-this problem. The type of each value is known at compile time, so no extra
-memory is needed at runtime to track it. When your C compiler compiles a 32-bit
-int, the resulting variable gets *exactly* 32 bits of storage.
+这个难题困扰了动态语言开发者一代又一代。特别让人窝火的是，静态类型语言通常就没有这个问题。编译时已经知道值的类型，运行时就不用额外花内存来记它。C 编译器编译一个 32 位的 int，给这个变量的存储空间就是*不多不少*的 32 位。
 
-Dynamic language folks hate losing ground to the static camp, so they've come up
-with a number of very clever ways to pack type information and a payload into a
-small number of bits. NaN boxing is one of those. It's a particularly good fit
-for languages like JavaScript and Lua, where all numbers are double-precision
-floating point. Lox is in that same boat.
+搞动态语言的人可不愿意输给静态语言阵营，于是想出了好些精妙的办法，把类型信息和载荷一起挤进少量比特里。NaN 装箱就是其中之一。对于像 JavaScript 的 Number、早期 Lua 的默认数值类型这样统一使用双精度浮点数的设计，它尤其合适。Lox 也是如此。
 
-### What is (and is not) a number?
+### 什么是数，什么又不是数？ <!-- #what-is-and-is-not-a-number -->
 
-Before we start optimizing, we need to really understand how our friend the CPU
-represents floating-point numbers. Almost all machines today use the same
-scheme, encoded in the venerable scroll [IEEE 754][754], known to mortals as the
-"IEEE Standard for Floating-Point Arithmetic".
+开始优化之前，得彻底弄懂我们的老朋友 CPU 怎样表示浮点数。今天几乎所有机器都用同一套方案。它记载在古老的卷轴 [IEEE 754][754] 上，凡人们管这份卷轴叫作《IEEE 浮点算术标准》。
 
 [754]: https://en.wikipedia.org/wiki/IEEE_754
 
-In the eyes of your computer, a <span name="hyphen">64-bit</span>,
-double-precision, IEEE floating-point number looks like this:
+在计算机眼里，一个 <span name="hyphen">64 位</span>的双精度 IEEE 浮点数长这样。
 
 <aside name="hyphen">
 
-That's a lot of hyphens for one sentence.
+原文里，“64 位、双精度、浮点”这几个修饰语各自都要用连字符连起来。一句话里塞了这么多道杠，真够热闹的。
 
 </aside>
 
-<img src="image/optimization/double.png" alt="Bit representation of an IEEE 754 double." />
+<img src="image/optimization/double.png" alt="IEEE 754 双精度浮点数的位布局。从高到低依次是 1 位符号、11 位指数和 52 位小数。" />
 
-*   Starting from the right, the first 52 bits are the **fraction**,
-    **mantissa**, or **significand** bits. They represent the significant digits
-    of the number, as a binary integer.
+*   从最右边数起，头 52 位是**小数**（fraction）部分。你还会听到**尾数**（mantissa）和**有效数**（significand）这两个叫法。这些位记录数值的二进制有效数字中的小数部分。对于规格化数，有效数最前面那个 1 是隐含的。
 
-*   Next to that are 11 **exponent** bits. These tell you how far the mantissa
-    is shifted away from the decimal (well, binary) point.
+*   紧挨着的是 11 个**指数位**（exponent）。它们决定了二进制小数点相对于有效数要移动多少位。
 
-*   The highest bit is the <span name="sign">**sign bit**</span>, which
-    indicates whether the number is positive or negative.
+*   最高位是<span name="sign">**符号位**</span>（sign bit），表示这个数的正负。
 
-I know that's a little vague, but this chapter isn't a deep dive on
-floating point representation. If you want to know how the exponent and mantissa
-play together, there are already better explanations out there than I could
-write.
+我知道，说得有点儿笼统。不过，这一章并不打算深入探讨浮点数的表示。要是想弄明白指数和尾数怎样配合，外面早已有不少讲解，比我能写出来的好得多。
 
 <aside name="sign">
 
-Since the sign bit is always present, even if the number is zero, that implies
-that "positive zero" and "negative zero" have different bit representations, and
-indeed, IEEE 754 does distinguish those.
+就算数值是零，符号位也依然在。照这么说，“正零”和“负零”应该有不同的位表示。没错，IEEE 754 确实区分这两种零。
 
 </aside>
 
-The important part for our purposes is that the spec carves out a special case
-exponent. When all of the exponent bits are set, then instead of just
-representing a really big number, the value has a different meaning. These
-values are "Not a Number" (hence, **NaN**) values. They represent concepts like
-infinity or the result of division by zero.
+我们关心的是，标准给指数留了一种特殊情况。如果所有指数位都是 1，整个值就有了不同的含义，不再表示一个特别大的有限数。其中一类特殊值叫作“非数”（Not a Number，简称 **NaN**）。比如，浮点数零除以零就可能得到 NaN。
 
-*Any* double whose exponent bits are all set is a NaN, regardless of the
-mantissa bits. That means there's lots and lots of *different* NaN bit patterns.
-IEEE 754 divides those into two categories. Values where the highest mantissa
-bit is 0 are called **signalling NaNs**, and the others are **quiet NaNs**.
-Signalling NaNs are intended to be the result of erroneous computations, like
-division by zero. A chip <span name="abort">may</span> detect when one of these
-values is produced and abort a program completely. They may self-destruct if you
-try to read one.
+只要指数位全是 1，小数部分又*不全为零*，这个双精度值就是 NaN。所以，表示 NaN 的位模式有*许许多多*种。（译注：原文把无穷大也算进了 NaN。指数位全为 1 时，如果小数部分全为零，表示的是正无穷或负无穷。）IEEE 754 把 NaN 分为两类。在这里采用的编码里，小数部分最高位为 0 的叫作**信号 NaN**（signaling NaN），其余的叫作**静默 NaN**（quiet NaN）。信号 NaN 用来提示异常。拿它参与运算，处理器<span name="abort">可能</span>触发浮点异常。如果启用了相应的异常陷阱，程序甚至可能就此终止。简直像是埋了颗一碰就炸的雷。
 
 <aside name="abort">
 
-I don't know if any CPUs actually *do* trap signalling NaNs and abort. The spec
-just says they *could*.
+我不确定实际有多少 CPU 和运行环境*真会*在遇到信号 NaN 时触发陷阱，终止程序。标准给出的是这种可能性。
 
 </aside>
 
-Quiet NaNs are supposed to be safer to use. They don't represent useful numeric
-values, but they should at least not set your hand on fire if you touch them.
+静默 NaN 用起来应该安全些。它们虽然也不表示有用的数值，起码摸一下不至于把手烧着。
 
-Every double with all of its exponent bits set and its highest mantissa bit set
-is a quiet NaN. That leaves 52 bits unaccounted for. We'll avoid one of those so
-that we don't step on Intel's "QNaN Floating-Point Indefinite" value, leaving us
-51 bits. Those remaining bits can be anything. We're talking
-2,251,799,813,685,248 unique quiet NaN bit patterns.
+在这里，只要指数位全是 1，小数部分的最高位也是 1，这个双精度值就是静默 NaN。这样，符号位和小数部分余下的 51 位一共 52 位，都还没有限定。为了避开英特尔那种“静默 NaN 浮点不定值”（QNaN Floating-Point Indefinite），我们再把小数部分的次高位置为 1，还剩 51 位。这些位想怎么填都行。算下来，留给我们的静默 NaN 位模式足足有 2,251,799,813,685,248 种。
 
-<img src="image/optimization/nan.png" alt="The bits in a double that make it a quiet NaN." />
+<img src="image/optimization/nan.png" alt="第 62 位到第 52 位是指数位，第 51 位是静默位。把这些位连同第 50 位都置为 1，还剩下 51 位可用。" />
 
-This means a 64-bit double has enough room to store all of the various different
-numeric floating-point values and *also* has room for another 51 bits of data
-that we can use however we want. That's plenty of room to set aside a couple of
-bit patterns to represent Lox's `nil`, `true`, and `false` values. But what
-about Obj pointers? Don't pointers need a full 64 bits too?
+<div class="figure-caption">最左边的问号是符号位。中间连续的 13 个 1 固定不动，右边还有 50 位可用。连同符号位，我们一共能存 51 位数据。</div>
 
-Fortunately, we have another trick up our other sleeve. Yes, technically
-pointers on a 64-bit architecture are 64 bits. But, no architecture I know of
-actually uses that entire address space. Instead, most widely used chips today
-only ever use the low <span name="48">48</span> bits. The remaining 16 bits are
-either unspecified or always zero.
+这就是说，64 位的 double 足以表示各种浮点数值，*另外*还能在那些特定的 NaN 位模式里给我们腾出 51 位空间，自由存放数据。挑几个位模式出来，表示 Lox 的 `nil`、`true` 和 `false`，绰绰有余。可 Obj 指针怎么办？指针不也得占满 64 位吗？
+
+好在，我们还藏着一招。没错，64 位架构上的指针通常确实有 64 位。可据我所知，并没有哪种架构真正用上了这么大的全部地址空间。就拿我测试过的常见平台来说，用户程序里的堆指针实际只用到了低 <span name="48">48</span> 位，高 16 位都是零。（译注：这是本实现对目标平台的假设，不能仅凭“64 位”就断定所有地址都符合这个条件。）
 
 <aside name="48">
 
-48 bits is enough to address 262,144 gigabytes of memory. Modern operating
-systems also give each process its own address space, so that should be plenty.
+用 48 位就能寻址 262,144 GiB 的内存。现代操作系统还会给每个进程各自的地址空间，应该够宽裕了。
 
 </aside>
 
-If we've got 51 bits, we can stuff a 48-bit pointer in there with three bits to
-spare. Those three bits are just enough to store tiny type tags to distinguish
-between `nil`, Booleans, and Obj pointers.
+我们有 51 位，塞进一个 48 位的指针，还有三位富余。用这点儿空间给类型打个小标签，区分 `nil`、布尔值和 Obj 指针，已经足够。
 
-That's NaN boxing. Within a single 64-bit double, you can store all of the
-different floating-point numeric values, a pointer, or any of a couple of other
-special sentinel values. Half the memory usage of our current Value struct,
-while retaining all of the fidelity.
+这就是 NaN 装箱。只用一个 64 位 double 那么大的空间，就可以存一个浮点数值、一个指针，或几个特殊的哨兵值中的一个。在满足这些前提的机器上，所需信息一点儿不丢，内存用量却只有现有 Value 结构体的一半。
 
-What's particularly nice about this representation is that there is no need to
-*convert* a numeric double value into a "boxed" form. Lox numbers *are* just
-normal, 64-bit doubles. We still need to *check* their type before we use them,
-since Lox is dynamically typed, but we don't need to do any bit shifting or
-pointer indirection to go from "value" to "number".
+这种表示尤其妙的一点，是根本用不着把 double 数值*转换*成某种“装箱后”的形式。Lox 数字*就是*普通的 64 位 double。Lox 是动态类型语言，所以使用之前仍然得*检查*类型。可从“值”到“数字”，既不用移位，也不用通过指针间接访问。
 
-For the other value types, there is a conversion step, of course. But,
-fortunately, our VM hides all of the mechanism to go from values to raw types
-behind a handful of macros. Rewrite those to implement NaN boxing, and the rest
-of the VM should just work.
+其他类型的值当然还得转换。好在，虚拟机把 Value 和底层类型之间相互转换的机制全都藏在了几个宏后面。把它们改写成 NaN 装箱的版本，虚拟机的其他部分应该就能照常工作。
 
-### Conditional support
+### 通过条件编译切换表示方式 <!-- #conditional-support -->
 
-I know the details of this new representation aren't clear in your head yet.
-Don't worry, they will crystallize as we work through the implementation. Before
-we get to that, we're going to put some compile-time scaffolding in place.
+我知道，这种新表示的细节，在你脑子里还没完全成形。别担心，等我们一步步把它实现出来，轮廓就会越来越清楚。开始之前，先搭点儿编译时用的架子。
 
-For our previous optimization, we rewrote the previous slow code and called it
-done. This one is a little different. NaN boxing relies on some very low-level
-details of how a chip represents floating-point numbers and pointers. It
-*probably* works on most CPUs you're likely to encounter, but you can never be
-totally sure.
+上一次优化，我们改写了原来那段慢代码，就算完事。这次有点儿不同。NaN 装箱依赖芯片表示浮点数和指针的一些非常底层的细节。在你平常能碰到的大多数 CPU 上，它*很可能*管用，可你永远没法打包票。
 
-It would suck if our VM completely lost support for an architecture just because
-of its value representation. To avoid that, we'll maintain support for *both*
-the old tagged union implementation of Value and the new NaN-boxed form. We
-select which representation we want at compile time using this flag:
+要是光因为值的表示方式，就让整个虚拟机没法再支持某种架构，那可太糟了。为了避免这种事，Value 原先那套带标签的联合体实现，以及新的 NaN 装箱形式，*两套*都保留。编译时用这个标志选择要用哪一种。
 
 ^code define-nan-boxing (2 before, 1 after)
 
-If that's defined, the VM uses the new form. Otherwise, it reverts to the old
-style. The few pieces of code that care about the details of the value
-representation -- mainly the handful of macros for wrapping and unwrapping
-Values -- vary based on whether this flag is set. The rest of the VM can
-continue along its merry way.
+定义了它，虚拟机就采用新形式。否则，退回原来的表示。只有少数几处代码关心值的具体表示，主要是那几个包装和解包 Value 的宏。它们根据这个标志是否定义，选用相应的实现。虚拟机的其他部分照旧忙自己的就是了。
 
-Most of the work happens in the "value" module where we add a section for the
-new type.
+大部分工作都在 value 模块里。先给新类型划出一段代码。
 
 ^code nan-boxing (2 before, 1 after)
 
-When NaN boxing is enabled, the actual type of a Value is a flat, unsigned
-64-bit integer. We could use double instead, which would make the macros for
-dealing with Lox numbers a little simpler. But all of the other macros need to
-do bitwise operations and uint64_t is a much friendlier type for that. Outside
-of this module, the rest of the VM doesn't really care one way or the other.
+启用 NaN 装箱时，Value 的实际类型就是一个普普通通的 64 位无符号整数。也可以用 double，那样，处理 Lox 数字的几个宏会简单一点儿。可其他宏都得做位运算，用 uint64_t 顺手多了。这个模块之外，虚拟机的其他部分并不关心究竟选了哪一种。
 
-Before we start re-implementing those macros, we close the `#else` branch of the
-`#ifdef` at the end of the definitions for the old representation.
+在动手重新实现这些宏之前，先到旧表示的各项定义末尾，给前面 `#ifdef` 的 `#else` 分支收个尾。
 
 ^code end-if-nan-boxing (1 before, 2 after)
 
-Our remaining task is simply to fill in that first `#ifdef` section with new
-implementations of all the stuff already in the `#else` side. We'll work through
-it one value type at a time, from easiest to hardest.
+剩下的任务就是填好前面那个 `#ifdef` 区段，给 `#else` 一侧已有的各项定义一一写出新版本。我们按值的类型来，从最容易的一路做到最难的。
 
-### Numbers
+### 数字 <!-- #numbers -->
 
-We'll start with numbers since they have the most direct representation under
-NaN boxing. To "convert" a C double to a NaN-boxed clox Value, we don't need to
-touch a single bit -- the representation is exactly the same. But we do need to
-convince our C compiler of that fact, which we made harder by defining Value to
-be uint64_t.
+先从数字开始，因为在 NaN 装箱下，它的表示最直接。要把 C 的 double “转换”为采用 NaN 装箱的 clox Value，连一个比特都不必动，两者的表示完全一样。可我们还得让 C 编译器相信这一点。偏偏刚把 Value 定义成了 uint64_t，给自己添了点儿麻烦。
 
-We need to get the compiler to take a set of bits that it thinks are a double
-and use those same bits as a uint64_t, or vice versa. This is called **type
-punning**. C and C++ programmers have been doing this since the days of bell
-bottoms and 8-tracks, but the language specifications have <span
-name="hesitate">hesitated</span> to say which of the many ways to do this is
-officially sanctioned.
+编译器眼里，手头这串比特是个 double。我们得让它原封不动地拿这串比特当 uint64_t 用，反过来也一样。这叫作**类型双关**（type punning）。早在喇叭裤和八轨磁带还很流行的年代，C 和 C++ 程序员就这么玩了。可同一件事有这么多种做法，到底哪些才得到正式认可，语言规范却一直<span name="hesitate">颇为谨慎</span>。
 
 <aside name="hesitate" class="bottom">
 
-Spec authors don't like type punning because it makes optimization harder. A key
-optimization technique is reordering instructions to fill the CPU's execution
-pipelines. A compiler can reorder code only when doing so doesn't have a
-user-visible effect, obviously.
+写规范的人不大喜欢类型双关，因为它让优化更难做。优化有一招很重要，就是重新安排指令顺序，把 CPU 的执行流水线尽量排满。显然，只有在用户察觉不到行为变化的前提下，编译器才能调整代码顺序。
 
-Pointers make that harder. If two pointers point to the same value, then a write
-through one and a read through the other cannot be reordered. But what about two
-pointers of *different* types? If those could point to the same object, then
-basically *any* two pointers could be aliases to the same value. That
-drastically limits the amount of code the compiler is free to rearrange.
+有了指针，这事就难了。要是两个指针指向同一个值，先通过一个指针写入，再通过另一个指针读取，这两步就不能交换顺序。可如果两个指针的类型*不同*呢？要是它们也总能访问同一个对象，那岂不是*随便哪*两个指针都有可能是同一个值的别名？这样一来，编译器能自由重排的代码就少得多了。
 
-To avoid that, compilers want to assume **strict aliasing** -- pointers of
-incompatible types cannot point to the same value. Type punning, by nature,
-breaks that assumption.
+所以，编译器希望能依靠**严格别名规则**（strict aliasing）来优化。简单说，除了一些特例，它可以假定通过不相容类型的指针访问的不是同一个对象。直接强转指针来做类型双关，很容易违反这条规则。
 
 </aside>
 
-I know one way to convert a `double` to `Value` and back that I believe is
-supported by both the C and C++ specs. Unfortunately, it doesn't fit in a single
-expression, so the conversion macros have to call out to helper functions.
-Here's the first macro:
+我知道一种能在 `double` 和 `Value` 之间来回转换的办法，据我所知，C 和 C++ 的规范都支持它。可惜，一个表达式写不下，所以转换宏得调用辅助函数。先看第一个宏。
 
 ^code number-val (1 before, 2 after)
 
-That macro passes the double here:
+这个宏把 double 传到这里。
 
 ^code num-to-value (1 before, 2 after)
 
-I know, weird, right? The way to treat a series of bytes as having a different
-type without changing their value at all is `memcpy()`? This looks horrendously
-slow: Create a local variable. Pass its address to the operating system through
-a syscall to copy a few bytes. Then return the result, which is the exact same
-bytes as the input. Thankfully, because this *is* the supported idiom for type
-punning, most compilers recognize the pattern and optimize away the `memcpy()`
-entirely.
+我知道，看起来挺怪的，对吧？要把一串字节当作另一种类型来用，里面的比特一个也不改，居然得用 `memcpy()`？光看代码，好像慢得可怕。创建一个局部变量，把它的地址传给内存复制函数，拷贝区区几个字节，再返回结果，而结果跟输入逐个字节都相同。幸好，这*正是*做类型双关的正规写法，大多数编译器都认得这个模式，优化时会把 `memcpy()` 整个消掉。
 
-"Unwrapping" a Lox number is the mirror image.
+给 Lox 数字“拆箱”，就是把刚才的过程反过来。
 
 ^code as-number (1 before, 2 after)
 
-That macro calls this function:
+这个宏调用下面的函数。
 
 ^code value-to-num (1 before, 2 after)
 
-It works exactly the same except we swap the types. Again, the compiler will
-eliminate all of it. Even though those calls to
-`memcpy()` will disappear, we still need to show the compiler *which* `memcpy()`
-we're calling so we also need an <span name="union">include</span>.
+做法完全相同，只把两种类型对调。编译器照样可以把这些操作全都消掉。虽说那些对 `memcpy()` 的调用最终会消失，我们还是得告诉编译器，调用的*究竟是哪个* `memcpy()`，所以要<span name="union">包含一个头文件</span>。
 
 <aside name="union" class="bottom">
 
-If you find yourself with a compiler that does not optimize the `memcpy()` away,
-try this instead:
+如果你用的 C 编译器没能把 `memcpy()` 优化掉，不妨试试下面这种写法。
 
 ```c
 double valueToNum(Value value) {
@@ -737,484 +409,272 @@ double valueToNum(Value value) {
 
 ^code include-string (1 before, 2 after)
 
-That was a lot of code to ultimately do nothing but silence the C type checker.
-Doing a runtime type *test* on a Lox number is a little more interesting. If all
-we have are exactly the bits for a double, how do we tell that it *is* a double?
-It's time to get bit twiddling.
+写了好大一堆代码，归根结底，只是为了让 C 的类型检查器别吭声。在运行时*判断*一个 Lox 值是不是数字，就有意思些了。手里只有原封不动的 double 的那些比特，怎么知道它*确实是*个 double？该来摆弄比特了。
 
 ^code is-number (1 before, 2 after)
 
-We know that every Value that is *not* a number will use a special quiet NaN
-representation. And we presume we have correctly avoided any of the meaningful
-NaN representations that may actually be produced by doing arithmetic on
-numbers.
+我们知道，凡是*不是*数字的 Value，都会采用一种特殊的静默 NaN 表示。这里还做了个假设，我们专门挑出来的这些位模式，已经避开了实际进行数值运算时可能产生的那些有意义的 NaN 表示。
 
-If the double has all of its NaN bits set, and the quiet NaN bit set, and one
-more for good measure, we can be <span name="certain">pretty certain</span> it
-is one of the bit patterns we ourselves have set aside for other types. To check
-that, we mask out all of the bits except for our set of quiet NaN bits. If *all*
-of those bits are set, it must be a NaN-boxed value of some other Lox type.
-Otherwise, it is actually a number.
+如果一个 double 的指数位全是 1，小数部分的最高两位也都是 1，我们就<span name="certain">相当有把握</span>认定，它是我们自己留给其他类型的某个位模式。检查时，用掩码滤掉其他所有位，只留下给静默 NaN 选定的那组位。如果这些位*全部*置位，就把它认作通过 NaN 装箱表示的其他 Lox 值。否则，它就是个数字。
 
 <aside name="certain">
 
-Pretty certain, but not strictly guaranteed. As far as I know, there is nothing
-preventing a CPU from producing a NaN value as the result of some operation
-whose bit representation collides with ones we have claimed. But in my tests
-across a number of architectures, I haven't seen it happen.
+相当有把握，可没有严格保证。据我所知，没什么能阻止 CPU 在某次运算中产生一个 NaN，而它的位模式恰好跟我们占用的某一个撞上。不过，我在好几种架构上做过测试，还没见过这种事真的发生。
 
 </aside>
 
-The set of quiet NaN bits are declared like this:
+我们选定的这组静默 NaN 位，定义如下。
 
 ^code qnan (1 before, 2 after)
 
-It would be nice if C supported binary literals. But if you do the conversion,
-you'll see that value is the same as this:
+要是本书采用的 C99 就支持二进制字面量，该有多好。动手把进制转换一下，你会发现，上面这个值就等于下面这一串。
 
-<img src="image/optimization/qnan.png" alt="The quiet NaN bits." />
+<img src="image/optimization/qnan.png" alt="用作静默 NaN 标志的位掩码。11 个指数位和小数部分的最高两位都是 1。" />
 
-This is exactly all of the exponent bits, plus the quiet NaN bit, plus one extra
-to dodge that Intel value.
+正好是所有的指数位，加上表示静默 NaN 的那一位，再额外加一位，避开英特尔的那个特殊值。
 
-### Nil, true, and false
+### nil、true 和 false <!-- #nil-true-and-false -->
 
-The next type to handle is `nil`. That's pretty simple since there's only one
-`nil` value and thus we need only a single bit pattern to represent it. There
-are two other singleton values, the two Booleans, `true` and `false`. This calls
-for three total unique bit patterns.
+下一个要处理的类型是 `nil`。它很简单，因为 `nil` 这个值只有一个，所以只需要一种位模式来表示。还有两个各自独一无二的值，就是两个布尔值 `true` 和 `false`。加起来，总共需要三种不同的位模式。
 
-Two bits give us four different combinations, which is plenty. We claim the two
-lowest bits of our unused mantissa space as a "type tag" to determine which of
-these three singleton values we're looking at. The three type tags are defined
-like so:
+两个比特有四种组合，够用了。我们从还没用到的尾数位里，挑出最低两位当作“类型标签”，用来判断眼前的是这三个单例值中的哪一个。三个类型标签定义如下。
 
 ^code tags (1 before, 2 after)
 
-Our representation of `nil` is thus all of the bits required to define our
-quiet NaN representation along with the `nil` type tag bits:
+于是，`nil` 的表示就由两部分组成，既有我们选定的静默 NaN 所需的全部标志位，又有 `nil` 的类型标签位。
 
-<img src="image/optimization/nil.png" alt="The bit representation of the nil value." />
+<img src="image/optimization/nil.png" alt="nil 的位表示。预留给静默 NaN 的标志位全为 1，最低两位是 01。" />
 
-In code, we check the bits like so:
+写成代码，就是这样组合这些位。
 
 ^code nil-val (2 before, 1 after)
 
-We simply bitwise <span class="small-caps">OR</span> the quiet NaN bits and the
-type tag, and then do a little cast dance to teach the C compiler what we want
-those bits to mean.
+只需把静默 NaN 的位掩码和类型标签做按位或（<span class="small-caps">OR</span>），再来几下类型转换，让 C 编译器明白我们想怎么解释这串比特。
 
-Since `nil` has only a single bit representation, we can use equality on
-uint64_t to see if a Value is `nil`.
+既然 `nil` 只有一种位表示，直接对 uint64_t 做相等比较，就能判断一个 Value 是不是 `nil`。
 
 <span name="equal"></span>
 
 ^code is-nil (2 before, 1 after)
 
-You can guess how we define the `true` and `false` values.
+你大概已经猜出 `true` 和 `false` 该怎么定义了。
 
 ^code false-true-vals (2 before, 1 after)
 
-The bits look like this:
+它们的位模式如下。
 
-<img src="image/optimization/bools.png" alt="The bit representation of the true and false values." />
+<img src="image/optimization/bools.png" alt="上方是 false，最低两位是 10。下方是 true，最低两位是 11。" />
 
-To convert a C bool into a Lox Boolean, we rely on these two singleton values
-and the good old conditional operator.
+要把 C 的 bool 转换成 Lox 的布尔值，就靠这两个单例值，再加上老朋友条件运算符。
 
 ^code bool-val (2 before, 1 after)
 
-There's probably a cleverer bitwise way to do this, but my hunch is that the
-compiler can figure one out faster than I can. Going the other direction is
-simpler.
+大概也有更巧妙的位运算写法，不过我猜，编译器想出来的速度会比我快。反过来转换就更简单了。
 
 ^code as-bool (2 before, 1 after)
 
-Since we know there are exactly two Boolean bit representations in Lox -- unlike
-in C where any non-zero value can be considered "true" -- if it ain't `true`, it
-must be `false`. This macro does assume you call it only on a Value that you
-know *is* a Lox Boolean. To check that, there's one more macro.
+在 C 里，放到条件中，非零就可以当作“真”。而 Lox 只有两种表示布尔值的位模式，只要不是 `true`，就一定是 `false`。这个宏有个前提，调用它之前，你就已经知道手里的 Value *确实是*个 Lox 布尔值。要检查这一点，还有个宏。
 
 ^code is-bool (2 before, 1 after)
 
-That looks a little strange. A more obvious macro would look like this:
+看着有点儿奇怪吧？更直观的写法应该是这样。
 
 ```c
 #define IS_BOOL(v) ((v) == TRUE_VAL || (v) == FALSE_VAL)
 ```
 
-Unfortunately, that's not safe. The expansion mentions `v` twice, which means if
-that expression has any side effects, they will be executed twice. We could have
-the macro call out to a separate function, but, ugh, what a chore.
+可惜，这样写不安全。宏展开后，`v` 出现了两次。要是这个表达式有副作用，副作用就可能发生两次。也可以让宏去调用单独的函数，不过，唉，真麻烦。
 
-Instead, we bitwise <span class="small-caps">OR</span> a 1 onto the value to
-merge the only two valid Boolean bit patterns. That leaves three potential
-states the value can be in:
+换个办法。我们把这个值和 1 做按位或（<span class="small-caps">OR</span>），让仅有的两种合法布尔位模式合二为一。这样一来，只有三种可能。
 
-1. It was `FALSE_VAL` and has now been converted to `TRUE_VAL`.
+1. 原来是 `FALSE_VAL`，现在变成了 `TRUE_VAL`。
 
-2. It was `TRUE_VAL` and the `| 1` did nothing and it's still `TRUE_VAL`.
+2. 原来是 `TRUE_VAL`，`| 1` 什么也没改变，结果依然是 `TRUE_VAL`。
 
-3. It's some other, non-Boolean value.
+3. 是个其他类型的值，跟布尔值无关。
 
-At that point, we can simply compare the result to `TRUE_VAL` to see if we're
-in the first two states or the third.
+这时，只要把结果跟 `TRUE_VAL` 比一比，就知道属于前两种情况，还是第三种。
 
-### Objects
+### 对象 <!-- #objects -->
 
-The last value type is the hardest. Unlike the singleton values, there are
-billions of different pointer values we need to box inside a NaN. This means we
-need both some kind of tag to indicate that these particular NaNs *are* Obj
-pointers, and room for the addresses themselves.
+最后一种值最难处理。跟那几个单例值不同，需要装进 NaN 的指针可能有千千万万种取值。也就是说，既要有某种标签，标明这些特定的 NaN *代表* Obj 指针，又得给地址本身留足地方。
 
-The tag bits we used for the singleton values are in the region where I decided
-to store the pointer itself, so we can't easily use a different <span
-name="ptr">bit</span> there to indicate that the value is an object reference.
-However, there is another bit we aren't using. Since all our NaN values are not
-numbers -- it's right there in the name -- the sign bit isn't used for anything.
-We'll go ahead and use that as the type tag for objects. If one of our quiet
-NaNs has its sign bit set, then it's an Obj pointer. Otherwise, it must be one
-of the previous singleton values.
+前面给单例值当类型标签的那几位，正好落在我打算用来存指针的区域里，所以不大方便再从那里挑出哪个<span name="ptr">比特</span>，用来表示这个值是对象引用。不过，我们还有一位没用。NaN 都不是数嘛，名字里就这么说了，所以符号位对我们派不上别的用场。干脆拿它来当对象的类型标签。如果我们预留的静默 NaN 的符号位为 1，就表示一个 Obj 指针。否则，它就应该是前面那几个单例值之一。
 
 <aside name="ptr">
 
-We actually *could* use the lowest bits to store the type tag even when the
-value is an Obj pointer. That's because Obj pointers are always aligned to an
-8-byte boundary since Obj contains a 64-bit field. That, in turn, implies that
-the three lowest bits of an Obj pointer will always be zero. We could store
-whatever we wanted in there and just mask it off before dereferencing the
-pointer.
+其实，即使存的是 Obj 指针，我们也*可以*用最低几位来存类型标签。因为在这里讨论的 64 位平台上，Obj 包含一个 64 位的字段，Obj 指针指向的地址按 8 字节对齐。这就意味着，指针的最低三位总是零。我们可以随意往里填些东西，只要在对指针解引用之前用掩码把它们清掉就行。
 
-This is another value representation optimization called **pointer tagging**.
+这是优化值的表示方式的另一种技巧，叫作**指针标记**（pointer tagging）。
 
 </aside>
 
-If the sign bit is set, then the remaining low bits store the pointer to the
-Obj:
+如果符号位是 1，其余可用的低位里就存着指向 Obj 的指针。
 
-<img src="image/optimization/obj.png" alt="Bit representation of an Obj* stored in a Value." />
+<img src="image/optimization/obj.png" alt="Obj* 存入 Value 后，最高的符号位用作对象标签。第 62 位到第 50 位为 1，第 49 位和第 48 位为 0，低 48 位存放地址。" />
 
-To convert a raw Obj pointer to a Value, we take the pointer and set all of the
-quiet NaN bits and the sign bit.
+要把原始的 Obj 指针转换成 Value，只需在指针的位模式上，把选定的静默 NaN 标志位和符号位全都置为 1。
 
 ^code obj-val (1 before, 2 after)
 
-The pointer itself is a full 64 bits, and in <span name="safe">principle</span>,
-it could thus overlap with some of those quiet NaN and sign bits. But in
-practice, at least on the architectures I've tested, everything above the 48th
-bit in a pointer is always zero. There's a lot of casting going on here, which
-I've found is necessary to satisfy some of the pickiest C compilers, but the
-end result is just jamming some bits together.
+指针本身有整整 64 位。<span name="safe">原则上</span>，它用到的位确实可能跟某些静默 NaN 标志位或符号位重叠。可至少在我测试过的架构上，这些指针只用到了低 48 位，高 16 位始终为零。这里写了好几层类型转换。我发现，要让某些格外挑剔的 C 编译器满意，少不了这些转换。可最终的效果，无非是把几组比特拼在一起。
 
 <aside name="safe">
 
-I try to follow the letter of the law when it comes to the code in this book, so
-this paragraph is dubious. There comes a point when optimizing where you push
-the boundary of not just what the *spec says* you can do, but what a real
-compiler and chip let you get away with.
+书里的代码，我一直尽量照语言规范的字面要求来写，所以上一段的说法多少有点儿让我心虚。做优化做到一定份儿上，试探的就不光是*规范说*你能做什么，也包括真正的编译器和芯片肯放你一马，让你做到什么地步。
 
-There are risks when stepping outside of the spec, but there are rewards in that
-lawless territory too. It's up to you to decide if the gains are worth it.
+迈出规范划定的边界有风险，可那片法外之地也有好处可捞。值不值得冒险，就由你自己判断了。
 
 </aside>
 
-We define the sign bit like so:
+符号位这样定义。
 
 ^code sign-bit (2 before, 2 after)
 
-To get the Obj pointer back out, we simply mask off all of those extra bits.
+要把 Obj 指针取出来，用掩码把多加的那些位清掉就行。
 
 ^code as-obj (1 before, 2 after)
 
-The tilde (`~`), if you haven't done enough bit manipulation to encounter it
-before, is bitwise <span class="small-caps">NOT</span>. It toggles all ones and
-zeroes in its operand. By masking the value with the bitwise negation of the
-quiet NaN and sign bits, we *clear* those bits and let the pointer bits remain.
+如果你之前没怎么写过位运算，还不认识波浪号（`~`），它表示按位取反（<span class="small-caps">NOT</span>）。它把操作数里的 1 全部变成 0，把 0 全部变成 1。把静默 NaN 标志位和符号位组成的掩码按位取反，再跟这个值做按位与，就能*清除*那些标志位，留下指针的各位。
 
-One last macro:
+最后一个宏。
 
 ^code is-obj (1 before, 2 after)
 
-A Value storing an Obj pointer has its sign bit set, but so does any negative
-number. To tell if a Value is an Obj pointer, we need to check that both the
-sign bit and all of the quiet NaN bits are set. This is similar to how we detect
-the type of the singleton values, except this time we use the sign bit as the
-tag.
+存放 Obj 指针的 Value，符号位是 1。可负数的符号位也是 1。要判断一个 Value 是不是 Obj 指针，得同时检查符号位和我们选定的所有静默 NaN 标志位是不是都置位了。跟判断单例值的类型差不多，只是这回用符号位做标签。
 
-### Value functions
+### 操作值的函数 <!-- #value-functions -->
 
-The rest of the VM usually goes through the macros when working with Values, so
-we are almost done. However, there are a couple of functions in the "value"
-module that peek inside the otherwise black box of Value and work with its
-encoding directly. We need to fix those too.
+虚拟机的其他部分平常都通过宏来操作 Value，所以差不多快完工了。不过，value 模块里还有两个函数会打开 Value 这个平时严严实实的黑匣子，直接跟里面的编码打交道。这两个地方也得改。
 
-The first is `printValue()`. It has separate code for each value type. We no
-longer have an explicit type enum we can switch on, so instead we use a series
-of type tests to handle each kind of value.
+第一个是 `printValue()`。各种值各有一段打印代码。现在没有显式的类型枚举可供 switch 判断了，就改用一连串类型检查，分别处理各种值。
 
 ^code print-value (1 before, 1 after)
 
-This is technically a tiny bit slower than a switch, but compared to the
-overhead of actually writing to a stream, it's negligible.
+这样做可能比 switch 稍慢一点儿，不过跟真正把内容写到输出流里的开销相比，这点儿差别微不足道。
 
-We still support the original tagged union representation, so we keep the old
-code and enclose it in the `#else` conditional section.
+我们还支持原先那套带标签的联合体表示，所以旧代码也要留着，放进条件编译的 `#else` 分支里。
 
 ^code end-print-value (1 before, 1 after)
 
-The other operation is testing two values for equality.
+另一项操作，是判断两个值是否相等。
 
 ^code values-equal (1 before, 1 after)
 
-It doesn't get much simpler than that! If the two bit representations are
-identical, the values are equal. That does the right thing for the singleton
-values since each has a unique bit representation and they are only equal to
-themselves. It also does the right thing for Obj pointers, since objects use
-identity for equality -- two Obj references are equal only if they point to the
-exact same object.
+还能比这更简单吗？两串比特一模一样，两个值就相等。对单例值，这样判断是对的，因为每个单例值都有独一无二的位表示，而且只跟自己相等。对 Obj 指针也没问题，因为对象按同一性判断相等。两个 Obj 引用，只有指向同一个对象才相等。
 
-It's *mostly* correct for numbers too. Most floating-point numbers with
-different bit representations are distinct numeric values. Alas, IEEE 754
-contains a pothole to trip us up. For reasons that aren't entirely clear to me,
-the spec mandates that NaN values are *not* equal to *themselves*. This isn't a
-problem for the special quiet NaNs that we are using for our own purposes. But
-it's possible to produce a "real" arithmetic NaN in Lox, and if we want to
-correctly implement IEEE 754 numbers, then the resulting value is not supposed
-to be equal to itself. More concretely:
+对数字来说，*大多数时候*也对。位表示不同的两个浮点数，大多确实表示不同的数值。可惜，IEEE 754 挖了个坑，让我们在这儿绊了一跤。出于我也没完全弄明白的原因，标准规定 NaN *不等于*它*自己*。我们拿来另作他用的那些特殊的静默 NaN 倒不要紧。可在 Lox 里，算术运算真能产生一个货真价实的 NaN。要想正确遵循 IEEE 754 的数值语义，这个结果就不该跟自己相等。具体来说，看下面这段代码。
 
 ```lox
 var nan = 0/0;
 print nan == nan;
 ```
 
-IEEE 754 says this program is supposed to print "false". It does the right thing
-with our old tagged union representation because the `VAL_NUMBER` case applies
-`==` to two values that the C compiler knows are doubles. Thus the compiler
-generates the right CPU instruction to perform an IEEE floating-point equality.
+按 IEEE 754 的规定，这个程序应该打印“false”。原先带标签的联合体表示能得到正确结果，因为 `VAL_NUMBER` 分支把 `==` 用在了两个 C 编译器明知是 double 的值上。于是，编译器会生成正确的 CPU 指令，按照 IEEE 浮点数的规则来比较相等性。
 
-Our new representation breaks that by defining Value to be a uint64_t. If we
-want to be *fully* compliant with IEEE 754, we need to handle this case.
+新的表示把 Value 定义为 uint64_t，直接比较就破坏了这条规则。想要*完整地*遵循 IEEE 754 的相等比较语义，就得专门处理数字。
 
 ^code nan-equality (1 before, 1 after)
 
-I know, it's weird. And there is a performance cost to doing this type test
-every time we check two Lox values for equality. If we are willing to sacrifice
-a little <span name="java">compatibility</span> -- who *really* cares if NaN is
-not equal to itself? -- we could leave this off. I'll leave it up to you to
-decide how pedantic you want to be.
+我知道，这有点儿怪。每次比较两个 Lox 值是否相等都要检查类型，也确实有性能代价。如果愿意牺牲一点儿<span name="java">兼容性</span>，就可以省掉这一步。谁*真那么*在乎 NaN 不等于自己呢？（译注：还有正零和负零。它们的位模式不同，按浮点数规则却应该相等。）究竟要在这件事上较真到什么程度，就留给你决定了。
 
 <aside name="java">
 
-In fact, jlox gets NaN equality wrong. Java does the right thing when you
-compare primitive doubles using `==`, but not if you box those to Double or
-Object and compare them using `equals()`, which is how jlox implements equality.
+其实，jlox 对 NaN 相等性的处理也不符合这条规则。Java 用 `==` 比较两个基本类型的 double 时，结果符合要求。可把它们装箱成 Double，或是用 Object 引用装箱后的对象，再调用 `equals()` 来比较，结果就不同了。jlox 实现相等比较用的正是后一种办法。它会认为两个 NaN 相等，而正零和负零不相等。
 
 </aside>
 
-Finally, we close the conditional compilation section around the old
-implementation.
+最后，结束包住旧实现的那段条件编译。
 
 ^code end-values-equal (1 before, 1 after)
 
-And that's it. This optimization is complete, as is our clox virtual machine.
-That was the last line of new code in the book.
+就这样。这项优化完成了，我们的 clox 虚拟机也完成了。刚才写的，就是这本书里最后一行新代码。
 
-### Evaluating performance
+### 评估性能 <!-- #evaluating-performance -->
 
-The code is done, but we still need to figure out if we actually made anything
-better with these changes. Evaluating an optimization like this is very
-different from the previous one. There, we had a clear hotspot visible in the
-profiler. We fixed that part of the code and could instantly see the hotspot
-get faster.
+代码写完了，可还得弄清楚，改了这些地方，究竟有没有让什么东西变得更好？评估这项优化，跟上一项大不相同。那一次，性能分析器里有个明摆着的热点。把那一处代码改好，立刻就能看出热点处的执行速度快了。
 
-The effects of changing the value representation are more diffused. The macros
-are expanded in place wherever they are used, so the performance changes are
-spread across the codebase in a way that's hard for many profilers to track
-well, especially in an <span name="opt">optimized</span> build.
+更改值的表示方式，影响就分散得多。宏用到哪儿就在哪儿展开，性能的变化也跟着散布在整个代码库里。许多性能分析器很难把它们一一追踪清楚，尤其是在编译时开了<span name="opt">优化</span>的版本里。
 
 <aside name="opt">
 
-When doing profiling work, you almost always want to profile an optimized
-"release" build of your program since that reflects the performance story your
-end users experience. Compiler optimizations, like inlining, can dramatically
-affect which parts of the code are performance hotspots. Hand-optimizing a debug
-build risks sending you off "fixing" problems that the optimizing compiler will
-already solve for you.
+做性能分析时，几乎总该选用开启了编译器优化的发布版，因为最终用户实际体验到的性能就是这样的。内联等编译器优化，会极大地改变性能热点落在代码的哪些位置。对着调试版手工优化，很可能让你跑去“修复”一些优化编译器本来就会替你解决的问题。
 
-Make sure you don't accidentally benchmark and optimize your debug build. I seem
-to make that mistake at least once a year.
+千万别一个不留神，拿着调试版跑基准测试、做优化。我好像每年至少都要犯一次这个错。
 
 </aside>
 
-We also can't easily *reason* about the effects of our change. We've made values
-smaller, which reduces cache misses all across the VM. But the actual real-world
-performance effect of that change is highly dependent on the memory use of the
-Lox program being run. A tiny Lox microbenchmark may not have enough values
-scattered around in memory for the effect to be noticeable, and even things like
-the addresses handed out to us by the C memory allocator can impact the results.
+靠*推理*也很难预料这次改动的效果。值的个头变小了，虚拟机各处的缓存未命中都有望减少。可实际能快多少，很大程度上取决于正在执行的 Lox 程序怎样使用内存。小小的 Lox 微基准程序里，散落在内存中的值也许太少，根本看不出差别。甚至连 C 内存分配器碰巧分给我们哪些地址，都可能影响结果。
 
-If we did our job right, basically everything gets a little faster, especially
-on larger, more complex Lox programs. But it is possible that the extra bitwise
-operations we do when NaN-boxing values nullify the gains from the better
-memory use. Doing performance work like this is unnerving because you can't
-easily *prove* that you've made the VM better. You can't point to a single
-surgically targeted microbenchmark and say, "There, see?"
+要是做对了，基本上各处都会快一点点。越是庞大复杂的 Lox 程序，效果越明显。不过，也有可能 NaN 装箱时多做的那些位运算，恰好抵消了内存利用率提高带来的好处。做这样的性能优化，心里很容易没底，因为很难*证明*自己真的让虚拟机变好了。你没法指着一个精心瞄准某处的微基准测试说，“喏，看到了吧？”
 
-Instead, what we really need is a *suite* of larger benchmarks. Ideally, they
-would be distilled from real-world applications -- not that such a thing exists
-for a toy language like Lox. Then we can measure the aggregate performance
-changes across all of those. I did my best to cobble together a handful of
-larger Lox programs. On my machine, the new value representation seems to make
-everything roughly 10% faster across the board.
+这时候，真正需要的是*一整套*规模较大的基准程序。最好能从实际应用里提炼出来。当然，Lox 这样的玩具语言，哪来什么实际应用呢。有了这些程序，就能综合衡量各项测试的性能变化。我尽力凑了几个稍大些的 Lox 程序。在我的机器上，换了新的值表示以后，总体速度大约提高了 10%。
 
-That's not a huge improvement, especially compared to the profound effect of
-making hash table lookups faster. I added this optimization in large part
-because it's a good example of a certain *kind* of performance work you may
-experience, and honestly, because I think it's technically really cool. It might
-not be the first thing I would reach for if I were seriously trying to make clox
-faster. There is probably other, lower-hanging fruit.
+这个提升算不上大，尤其是跟加快哈希表查找带来的巨大变化相比。我之所以加上这项优化，很大程度上是因为它很适合用来说明你将来可能碰到的某一*类*性能优化工作。还有，老实说，我觉得这项技术实在很酷。要是当真一门心思想让 clox 跑得更快，我未必会先抓它。很可能还有些更容易见效的办法。
 
-But, if you find yourself working on a program where all of the easy wins have
-been taken, then at some point you may want to think about tuning your value
-representation. I hope this chapter has shined a light on some of the options
-you have in that area.
+不过，如果有一天，你手头的程序已经把那些唾手可得的好处全拿到了，那接下来，或许就该考虑调一调值的表示方式了。希望这一章能让你看清，在这方面都有哪些选择。
 
-## Where to Next
+## 下一步往哪儿走 <!-- #where-to-next -->
 
-We'll stop here with the Lox language and our two interpreters. We could tinker
-on it forever, adding new language features and clever speed improvements. But,
-for this book, I think we've reached a natural place to call our work complete.
-I won't rehash everything we've learned in the past many pages. You were there
-with me and you remember. Instead, I'd like to take a minute to talk about where
-you might go from here. What is the next step in your programming language
-journey?
+Lox 这门语言和我们的两个解释器，就讲到这里。真要折腾，可以永远折腾下去，不断添加新的语言特性，想出巧妙的提速办法。不过，就这本书而言，我觉得走到这里，正好可以画上一个句号。前面这么多页里学过什么，我就不再一一回顾了。你一路陪我走过来，心里都有数。我想花一点儿时间，跟你聊聊从这里出发还能去哪儿。你的编程语言之旅，下一步想怎么走？
 
-Most of you probably won't spend a significant part of your career working in
-compilers or interpreters. It's a pretty small slice of the computer science
-academia pie, and an even smaller segment of software engineering in industry.
-That's OK. Even if you never work on a compiler again in your life, you will
-certainly *use* one, and I hope this book has equipped you with a better
-understanding of how the programming languages you use are designed and
-implemented.
+你们当中的大多数人，恐怕不会把职业生涯里的大把时光都花在编译器或解释器上。即使在研究计算机科学的学术界，这个领域也只占一小块。到了工业界，在软件工程里占的份额就更小了。这没什么。哪怕今生再也不写编译器，你也一定还会*用*编译器。希望这本书能让你对自己日常使用的编程语言有更深的了解，知道它们是怎样设计出来，又是怎样实现的。
 
-You have also learned a handful of important, fundamental data structures and
-gotten some practice doing low-level profiling and optimization work. That kind
-of expertise is helpful no matter what domain you program in.
+你还学会了几种重要的基础数据结构，亲手练习过底层的性能分析和优化。不管在哪个领域编程，这些本领都能帮上忙。
 
-I also hope I gave you a new way of <span name="domain">looking</span> at and
-solving problems. Even if you never work on a language again, you may be
-surprised to discover how many programming problems can be seen as
-language-*like*. Maybe that report generator you need to write can be modeled as
-a series of stack-based "instructions" that the generator "executes". That user
-interface you need to render looks an awful lot like traversing an AST.
+我也希望给你添了一种<span name="domain">看待</span>问题、解决问题的新思路。哪怕以后再也不做编程语言，你也可能惊讶地发现，许多编程问题都跟语言*很像*。也许，手头要写的报表生成器，可以建模成一串基于栈的“指令”，交给生成器去“执行”。再看看渲染用户界面的过程，简直就像在遍历一棵 AST。
 
 <aside name="domain">
 
-This goes for other domains too. I don't think there's a single topic I've
-learned in programming -- or even outside of programming -- that I haven't ended
-up finding useful in other areas. One of my favorite aspects of software
-engineering is how much it rewards those with eclectic interests.
+换到别的领域，也是一样。回想起来，我在编程里学到的每一样东西，甚至在编程之外学到的东西，最后好像全都在别处派上了用场。软件工程特别厚待兴趣广泛的人。这是我最喜欢它的地方之一。
 
 </aside>
 
-If you do want to go further down the programming language rabbit hole, here
-are some suggestions for which branches in the tunnel to explore:
+如果还想顺着编程语言这个兔子洞继续往深处钻，这里有几条岔路，供你探一探。
 
-*   Our simple, single-pass bytecode compiler pushed us towards mostly runtime
-    optimization. In a mature language implementation, compile-time optimization
-    is generally more important, and the field of compiler optimizations is
-    incredibly rich. Grab a classic <span name="cooper">compilers</span> book,
-    and rebuild the front end of clox or jlox to be a sophisticated compilation
-    pipeline with some interesting intermediate representations and optimization
-    passes.
+*   我们的单遍字节码编译器很简单，做优化时自然更多着眼于运行时。成熟的语言实现里，编译时优化通常更重要，而编译器优化这个领域的内容丰富得惊人。找一本讲<span name="cooper">编译器</span>的经典著作，重新搭建 clox 或 jlox 的前端，把它扩展成一套精细的编译流程，试试几种有意思的中间表示，再加上几轮优化。
 
-    Dynamic typing will place some restrictions on how far you can go, but there
-    is still a lot you can do. Or maybe you want to take a big leap and add
-    static types and a type checker to Lox. That will certainly give your front
-    end a lot more to chew on.
+    动态类型会限制你能走多远，不过仍然大有可为。也许你想来个大跨越，给 Lox 加上静态类型和类型检查器。那可有够前端忙的了。
 
     <aside name="cooper">
 
-    I like Cooper and Torczon's *Engineering a Compiler* for this. Appel's
-    *Modern Compiler Implementation* books are also well regarded.
+    讲这方面的书，我喜欢库珀和托尔松合著的《*编译器设计*》（Engineering a Compiler）。阿佩尔的《*现代编译原理*》（Modern Compiler Implementation）系列也广受好评。
 
     </aside>
 
-*   In this book, I aim to be correct, but not particularly rigorous. My goal is
-    mostly to give you an *intuition* and a feel for doing language work. If you
-    like more precision, then the whole world of programming language academia
-    is waiting for you. Languages and compilers have been studied formally since
-    before we even had computers, so there is no shortage of books and papers on
-    parser theory, type systems, semantics, and formal logic. Going down this
-    path will also teach you how to read CS papers, which is a valuable skill in
-    its own right.
+*   这本书里，我力求讲得正确，却没有处处追求形式上的严密。最想给你的，是做语言工作时的那份*直觉*和手感。如果你喜欢更精确的东西，研究编程语言的整个学术世界都在等你。早在计算机问世之前，人们就开始了对形式语言的研究。此后，语言和编译器的形式化研究积累了大量著作和论文，语法分析理论、类型系统、语义学、形式逻辑，什么都不缺。走这条路，你还会学到怎样阅读计算机科学论文。单凭这项本领，就很有价值。
 
-*   Or, if you just really enjoy hacking on and making languages, you can take
-    Lox and turn it into your own <span name="license">plaything</span>. Change
-    the syntax to something that delights your eye. Add missing features or
-    remove ones you don't like. Jam new optimizations in there.
+*   又或者，你就是喜欢动手折腾语言、创造语言，那就把 Lox 拿去，当成自己的<span name="license">玩具</span>吧。语法改成什么样子看着舒坦，就改成什么样子。添上缺的特性，删掉不喜欢的，再塞进几招新的优化。
 
     <aside name="license">
 
-    The *text* of this book is copyrighted to me, but the *code* and the
-    implementations of jlox and clox use the very permissive [MIT license][].
-    You are more than welcome to [take either of those interpreters][source] and
-    do whatever you want with them. Go to town.
+    这本书*正文*的版权归我所有，书里的*代码*以及 jlox 和 clox 的实现则采用相当宽松的 [MIT 许可证][mit license]。非常欢迎你[把这两个解释器中的任何一个拿去][source]，想怎么用就怎么用。放手干吧。
 
-    If you make significant changes to the language, it would be good to also
-    change the name, mostly to avoid confusing people about what the name "Lox"
-    represents.
+    如果对语言做了大幅改动，最好也换个名字。主要是为了免得大家弄不清“Lox”这个名字究竟指的是什么。
 
     </aside>
 
-    Eventually you may get to a point where you have something you think others
-    could use as well. That gets you into the very distinct world of programming
-    language *popularity*. Expect to spend a ton of time writing documentation,
-    example programs, tools, and useful libraries. The field is crowded with
-    languages vying for users. To thrive in that space you'll have to put on
-    your marketing hat and *sell*. Not everyone enjoys that kind of
-    public-facing work, but if you do, it can be incredibly gratifying to see
-    people use your language to express themselves.
+    也许有一天，你会觉得手里的东西别人也能用得上。这时，你就进入了一个截然不同的世界，得琢磨怎样让一门编程语言*流行起来*。做好准备，要花上大把时间写文档、示例程序、工具和实用的库。这个领域里，争夺用户的语言已经挤得满满当当。想在这里站稳脚跟，你还得戴上市场营销的帽子，学会*推销*。并非人人都喜欢这种要跟公众打交道的工作。可要是你喜欢，亲眼看见别人用你创造的语言表达自己，那份满足感真是无与伦比。
 
-Or maybe this book has satisfied your craving and you'll stop here. Whichever
-way you go, or don't go, there is one lesson I hope to lodge in your heart. Like
-I was, you may have initially been intimidated by programming languages. But in
-these chapters, you've seen that even really challenging material can be tackled
-by us mortals if we get our hands dirty and take it a step at a time. If you can
-handle compilers and interpreters, you can do anything you put your mind to.
+也许，这本书已经让你过足了瘾，你就打算在这里停下来。不管你往哪儿走，还是就此止步，有一件事，我希望你能把它记在心里。刚开始的时候，你或许也跟当年的我一样，觉得编程语言高深得让人望而生畏。可这一路走来，你已经亲眼看到，再难啃的东西，只要肯亲自动手，一步一步来，咱们普通人也能啃得下来。连编译器和解释器你都能搞定，还有什么是下定决心后做不成的呢？
 
 [mit license]: https://en.wikipedia.org/wiki/MIT_License
 [source]: https://github.com/munificent/craftinginterpreters
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-Assigning homework on the last day of school seems cruel but if you really want
-something to do during your summer vacation:
+放假前最后一天还布置作业，似乎有点儿残忍。不过，要是你真想给暑假找点儿事做……
 
-1.  Fire up your profiler, run a couple of benchmarks, and look for other
-    hotspots in the VM. Do you see anything in the runtime that you can improve?
+1.  打开性能分析器，跑上几个基准程序，找找虚拟机里还有哪些热点。运行时有没有什么地方，你觉得能再改进一下？
 
-2.  Many strings in real-world user programs are small, often only a character
-    or two. This is less of a concern in clox because we intern strings, but
-    most VMs don't. For those that don't, heap allocating a tiny character array
-    for each of those little strings and then representing the value as a
-    pointer to that array is wasteful. Often, the pointer is larger than the
-    string's characters. A classic trick is to have a separate value
-    representation for small strings that stores the characters inline in the
-    value.
+2.  在实际的用户程序里，很多字符串都很短，常常只有一两个字符。clox 会驻留字符串，所以这个问题还不算突出，可大多数虚拟机并不会驻留所有字符串。对它们来说，给每个小字符串都在堆上分配一个小小的字符数组，再用指向这个数组的指针来表示字符串值，实在浪费。往往指针本身就比字符串里的字符还占地方。有个经典的技巧，给短字符串单独设计一种值的表示，直接把字符存在值本身里面。
 
-    Starting from clox's original tagged union representation, implement that
-    optimization. Write a couple of relevant benchmarks and see if it helps.
+    从 clox 最初那套带标签的联合体表示出发，实现这项优化。写几个有针对性的基准测试，看看有没有帮助。
 
-3.  Reflect back on your experience with this book. What parts of it worked well
-    for you? What didn't? Was it easier for you to learn bottom-up or top-down?
-    Did the illustrations help or distract? Did the analogies clarify or
-    confuse?
+3.  回想一下读这本书的经历。哪些地方对你很有帮助？哪些地方没什么用？自底向上和自顶向下，哪种学起来更容易？插图帮你理解了内容，还是分散了注意力？那些比方让你豁然开朗，还是听得更糊涂了？
 
-    The more you understand your personal learning style, the more effectively
-    you can upload knowledge into your head. You can specifically target
-    material that teaches you the way you learn best.
+    越了解适合自己的学习方式，就越能高效地把知识装进脑子里。往后，你就能专门去找那些教法最合你胃口的学习材料了。
 
 </div>

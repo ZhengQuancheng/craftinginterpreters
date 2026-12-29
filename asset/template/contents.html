@@ -1,30 +1,30 @@
 {{ include "header" }}
 
 <nav class="wide">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
   <div class="contents">
     {{ include "contents-nav" }}
   </div>
 </nav>
 
 <nav class="narrow">
-<a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
+<a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
 {{ if prev }}
-<a href="{{ prev.file }}.html" title="{{ prev.title }}" class="prev">←</a>
+<a href="{{ prev.file }}.html" title="{{ prev.title }}" aria-label="上一页，{{ prev.title }}" class="prev">←</a>
 {{ end }}
 {{ if next }}
-<a href="{{ next.file }}.html" title="{{ next.title }}" class="next">→</a>
+<a href="{{ next.file }}.html" title="{{ next.title }}" aria-label="下一页，{{ next.title }}" class="next">→</a>
 {{ end }}
 </nav>
 
 <div class="page">
 <div class="nav-wrapper">
 <nav class="floating">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-  <div class="expandable">
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+  <div class="expandable" id="page-nav" inert>
     {{ include "contents-nav" }}
   </div>
-  <a id="expand-nav">≡</a>
+  <button type="button" id="expand-nav" aria-label="展开或收起导航目录" aria-controls="page-nav" aria-expanded="false">≡</button>
 </nav>
 </div>
 
@@ -35,10 +35,10 @@
 <div class="chapters">
   <div class="row">
     <div class="first">
-    <h2><span class="num">&#10087;</span>Frontmatter</h2>
+    <h2><span class="num">&#10087;</span>卷首</h2>
     <ul>
-      <li><span class="num">&nbsp;</span><a href="dedication.html">Dedication</a></li>
-      <li><span class="num">&nbsp;</span><a href="acknowledgements.html">Acknowledgements</a></li>
+      <li><span class="num">&nbsp;</span><a href="dedication.html">献词</a></li>
+      <li><span class="num">&nbsp;</span><a href="acknowledgements.html">致谢</a></li>
     </ul>
 
     {{ if part_1 }}
@@ -53,10 +53,10 @@
       {{ include "contents-part" with part = part_3 }}
     {{ end }}
 
-    <h2><span class="num">&#10087;</span><a href="backmatter.html" name="backmatter">Backmatter</a></h2>
+    <h2><span class="num">&#10087;</span><a href="backmatter.html" name="backmatter">附录</a></h2>
     <ul>
-      <li><span class="num">A1.</span><a href="appendix-i.html">Appendix I: Lox Grammar</a></li>
-      <li><span class="num">A2.</span><a href="appendix-ii.html">Appendix II: Generated Syntax Tree Classes</a></li>
+      <li><span class="num">A1.</span><a href="appendix-i.html">附录一　Lox 文法</a></li>
+      <li><span class="num">A2.</span><a href="appendix-ii.html">附录二　自动生成的语法树节点类</a></li>
     </ul>
     </div>
   </div>
@@ -64,9 +64,9 @@
 
 <footer>
   <a href="{{ next.file }}.html" class="next">
-    First {{ next.type }}: &ldquo;{{ next.title }}&rdquo; &rarr;
+    从《{{ next.title }}》开始 &rarr;
   </a>
-Handcrafted by Robert Nystrom&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2020</a>
+罗伯特·尼斯特龙（Robert Nystrom）著&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2020</a>
 </footer>
 </article>
 

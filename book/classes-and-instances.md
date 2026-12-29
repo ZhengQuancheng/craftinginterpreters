@@ -1,562 +1,377 @@
-> Caring too much for objects can destroy you. Only -- if you care for a thing
-> enough, it takes on a life of its own, doesn't it? And isn’t the whole point
-> of things -- beautiful things -- that they connect you to some larger beauty?
+> 太在意身外之物，足以毁了一个人。可话又说回来，你若足够珍视一样东西，它不就有了自己的生命吗？而那些东西，那些美的东西，全部的意义不就在于它们让你与某种更宏大的美相连吗？
 >
-> <cite>Donna Tartt, <em>The Goldfinch</em></cite>
+> <cite>唐娜·塔特，<em>《金翅雀》</em></cite>
 
-The last area left to implement in clox is object-oriented programming. <span
-name="oop">OOP</span> is a bundle of intertwined features: classes, instances,
-fields, methods, initializers, and inheritance. Using relatively high-level
-Java, we packed all that into two chapters. Now that we're coding in C, which
-feels like building a model of the Eiffel tower out of toothpicks, we'll devote
-three chapters to covering the same territory. This makes for a leisurely stroll
-through the implementation. After strenuous chapters like [closures][] and the
-[garbage collector][], you have earned a rest. In fact, the book should be easy
-from here on out.
+给 clox 拼上最后一块拼图，得让它支持<span name="oop">面向对象编程</span>（OOP）。类、实例、字段、方法、初始化器和继承，这些特性彼此交织，共同构成了 Lox 的面向对象机制。用抽象层次较高的 Java 时，两章就把这些全讲完了。现在我们用的是 C，感觉就像拿牙签搭埃菲尔铁塔的模型，所以得用三章来走完同一段路。这么一来，倒可以不紧不慢地把实现细节讲清楚。刚啃完[闭包][closures]和[垃圾回收器][garbage collector]这么费劲的两章，你也该歇口气了。其实，从这里往后，书里的内容应该都不难了。
 
 <aside name="oop">
 
-People who have strong opinions about object-oriented programming -- read
-"everyone" -- tend to assume OOP means some very specific list of language
-features, but really there's a whole space to explore, and each language has its
-own ingredients and recipes.
+对面向对象编程颇有主见的人（也就是“所有人”），往往认定叫作 OOP 就得有某几样语言特性。其实呢，这里面大有天地可供探索，每种语言都有自己的选料和菜谱。
 
-Self has objects but no classes. CLOS has methods but doesn't attach them to
-specific classes. C++ initially had no runtime polymorphism -- no virtual
-methods. Python has multiple inheritance, but Java does not. Ruby attaches
-methods to classes, but you can also define methods on a single object.
+Self 有对象，没有类。CLOS 有方法，却不把方法绑在某个特定的类上。C++ 最初没有运行时多态，也就是没有虚方法。Python 支持多重继承，Java 则不支持类的多重继承。Ruby 把方法放在类上，但你也可以只给某一个对象定义方法。
 
 </aside>
 
-In this chapter, we cover the first three features: classes, instances, and
-fields. This is the stateful side of object orientation. Then in the next two
-chapters, we will hang behavior and code reuse off of those objects.
+这一章先讲前三样，类、实例和字段。有了这几样，对象就能保存状态了。接下来两章，再给这些对象添上行为和代码复用的能力。
 
 [closures]: closures.html
 [garbage collector]: garbage-collection.html
 
-## Class Objects
+## 类对象 <!-- #class-objects -->
 
-In a class-based object-oriented language, everything begins with classes. They
-define what sorts of objects exist in the program and are the factories used to
-produce new instances. Going bottom-up, we'll start with their runtime
-representation and then hook that into the language.
+在基于类的面向对象语言里，一切从类开始。类既定义了程序里有哪些种类的对象，也是生产新实例的工厂。我们自底向上，先实现类在运行时的表示，再把它接进语言里。
 
-By this point, we're well-acquainted with the process of adding a new object
-type to the VM. We start with a struct.
+到了这一步，给虚拟机添加新对象类型的流程，我们已经再熟悉不过了。从一个结构体开始。
 
 ^code obj-class (1 before, 2 after)
 
-After the Obj header, we store the class's name. This isn't strictly needed for
-the user's program, but it lets us show the name at runtime for things like
-stack traces.
+紧跟着 Obj 头部，存下类的名字。严格说来，用户程序并不需要它。不过有了这个名字，就可以在运行时把它显示出来，比如用在栈跟踪信息里。
 
-The new type needs a corresponding case in the ObjType enum.
+新类型需要在 ObjType 枚举里有对应的一项。
 
 ^code obj-type-class (1 before, 1 after)
 
-And that type gets a corresponding pair of macros. First, for testing an
-object's type:
+再给它配上一对宏。第一个用来检查对象类型。
 
 ^code is-class (2 before, 1 after)
 
-And then for casting a Value to an ObjClass pointer:
+第二个把 Value 转换成 ObjClass 指针。
 
 ^code as-class (2 before, 1 after)
 
-The VM creates new class objects using this function:
+虚拟机用下面这个函数创建新的类对象。
 
 ^code new-class-h (2 before, 1 after)
 
-The implementation lives over here:
+实现在这里。
 
 ^code new-class
 
-Pretty much all boilerplate. It takes in the class's name as a string and stores
-it. Every time the user declares a new class, the VM will create a new one of
-these ObjClass structs to represent it.
+基本都是例行公事。它接收一个表示类名的字符串，把它存起来。用户每声明一个新类，虚拟机就创建一个这样的 ObjClass 结构体来表示它。
 
 <aside name="klass">
 
-<img src="image/classes-and-instances/klass.png" alt="'Klass' in a zany kidz font."/>
+<img src="image/classes-and-instances/klass.png" alt="用俏皮的卡通字体写成的“KLASS”。"/>
 
-I named the variable "klass" not just to give the VM a zany preschool "Kidz
-Korner" feel. It makes it easier to get clox compiling as C++ where "class" is
-a reserved word.
+把“class”拼成“klass”，就像有些幼儿园把“Kids’ Corner”（儿童角）写成“Kidz Korner”一样，看着挺俏皮。我给变量起这个名字还有个实际的考虑。“class”是 C++ 的保留字，换个拼法，拿 C++ 编译器编译 clox 就方便多了。
 
 </aside>
 
-When the VM no longer needs a class, it frees it like so:
+虚拟机不再需要一个类时，就这样把它释放掉。
 
 ^code free-class (1 before, 1 after)
 
 <aside name="braces">
 
-The braces here are pointless now, but will be useful in the next chapter when
-we add some more code to the switch case.
+这里的花括号现在没什么用。到了下一章，这个 switch 分支里还要多写些代码，就用得着了。
 
 </aside>
 
-We have a memory manager now, so we also need to support tracing through class
-objects.
+现在有了内存管理器，还得支持追踪类对象里的引用。
 
 ^code blacken-class (1 before, 1 after)
 
-When the GC reaches a class object, it marks the class's name to keep that
-string alive too.
+GC 遇到类对象时，会标记类名，让这个字符串也活下来。
 
-The last operation the VM can perform on a class is printing it.
+虚拟机还能对类做的最后一项操作，就是打印它。
 
 ^code print-class (1 before, 1 after)
 
-A class simply says its own name.
+类只需报出自己的名字。
 
-## Class Declarations
+## 类声明 <!-- #class-declarations -->
 
-Runtime representation in hand, we are ready to add support for classes to the
-language. Next, we move into the parser.
+有了运行时的表示，就可以让语言支持类了。接下来转到语法分析器。
 
 ^code match-class (1 before, 1 after)
 
-Class declarations are statements, and the parser recognizes one by the leading
-`class` keyword. The rest of the compilation happens over here:
+分析声明时，语法分析器靠开头的 `class` 关键字认出类声明。余下的编译工作在这里完成。
 
 ^code class-declaration
 
-Immediately after the `class` keyword is the class's name. We take that
-identifier and add it to the surrounding function's constant table as a string.
-As you just saw, printing a class shows its name, so the compiler needs to stuff
-the name string somewhere that the runtime can find. The constant table is the
-way to do that.
+紧跟在 `class` 关键字后面的是类名。我们把这个标识符作为字符串，加到所在函数的常量表里。刚才已经看到，打印一个类，显示的是它的名字。所以编译器得找个运行时能拿到的地方，存下类名字符串。常量表正合适。
 
-The class's <span name="variable">name</span> is also used to bind the class
-object to a variable of the same name. So we declare a variable with that
-identifier right after consuming its token.
+类的<span name="variable">名字</span>还有另一个用途，要把类对象绑定到一个同名变量上。所以，刚读完这个标识符词法单元，就用它声明一个变量。
 
 <aside name="variable">
 
-We could have made class declarations be *expressions* instead of statements --
-they are essentially a literal that produces a value after all. Then users would
-have to explicitly bind the class to a variable themselves like:
+也可以把类声明设计成*表达式*，毕竟它实质上就是一种产生值的字面量。那样的话，用户就得自己显式地把类绑定到变量上，就像这样。
 
 ```lox
 var Pie = class {}
 ```
 
-Sort of like lambda functions but for classes. But since we generally want
-classes to be named anyway, it makes sense to treat them as declarations.
+有点儿像给类也配上了函数里的 lambda 写法。不过，反正一般都想给类起个名字，所以把它当成声明也很合理。
 
 </aside>
 
-Next, we emit a new instruction to actually create the class object at runtime.
-That instruction takes the constant table index of the class's name as an
-operand.
+接着，生成一条新指令，在运行时真正创建类对象。这条指令的操作数，就是类名在常量表里的下标。
 
-After that, but before compiling the body of the class, we define the variable
-for the class's name. *Declaring* the variable adds it to the scope, but recall
-from [a previous chapter][scope] that we can't *use* the variable until it's
-*defined*. For classes, we define the variable before the body. That way, users
-can refer to the containing class inside the bodies of its own methods. That's
-useful for things like factory methods that produce new instances of the class.
+做完这一步，还没开始编译类体，我们就把类名对应的变量定义好。*声明*变量会把它加进作用域，不过还记得[前面一章][scope]说过的吗？变量得先*定义*，才能*使用*。提前定义好这个变量，用户在方法体里就能引用方法所属的类了。要写个能创建该类新实例的工厂方法，这一点就很方便。
 
 [scope]: local-variables.html#another-scope-edge-case
 
-Finally, we compile the body. We don't have methods yet, so right now it's
-simply an empty pair of braces. Lox doesn't require fields to be declared in the
-class, so we're done with the body -- and the parser -- for now.
+最后编译类体。我们还没做方法，所以现在的类体就只是一对空花括号。Lox 不要求在类里声明字段，眼下类体就处理完了，语法分析器这边也完事了。
 
-The compiler is emitting a new instruction, so let's define that.
+编译器生成了一条新指令，来定义它吧。
 
 ^code class-op (1 before, 1 after)
 
-And add it to the disassembler:
+顺便把它加到反汇编器里。
 
 ^code disassemble-class (2 before, 1 after)
 
-For such a large-seeming feature, the interpreter support is minimal.
+看上去这么大的一项语言特性，解释器需要做的事却少得可怜。
 
 ^code interpret-class (2 before, 1 after)
 
-We load the string for the class's name from the constant table and pass that to
-`newClass()`. That creates a new class object with the given name. We push that
-onto the stack and we're good. If the class is bound to a global variable, then
-the compiler's call to `defineVariable()` will emit code to store that object
-from the stack into the global variable table. Otherwise, it's right where it
-needs to be on the stack for a new <span name="local">local</span> variable.
+从常量表里加载类名字符串，传给 `newClass()`。它会用给定的名字创建一个新类对象。把这个对象压栈，就好了。如果类绑定到全局变量上，编译器调用 `defineVariable()` 时就会生成代码，把对象从栈上存入全局变量表。否则，对象在栈上的位置恰好就是新<span name="local">局部变量</span>该在的位置。
 
 <aside name="local">
 
-"Local" classes -- classes declared inside the body of a function or block, are
-an unusual concept. Many languages don't allow them at all. But since Lox is a
-dynamically typed scripting language, it treats the top level of a program and
-the bodies of functions and blocks uniformly. Classes are just another kind of
-declaration, and since you can declare variables and functions inside blocks,
-you can declare classes in there too.
+“局部”类，也就是声明在函数体或块里的类，是个不太常见的概念。许多语言根本不允许这么做。不过，Lox 是门动态类型的脚本语言，对程序顶层、函数体和块内的代码一视同仁。类声明也是声明的一种。既然可以在块里声明变量和函数，当然也能声明类。
 
 </aside>
 
-There you have it, our VM supports classes now. You can run this:
+就这么简单，虚拟机现在支持类了。拿布里欧修面包（Brioche）来试试吧。
 
 ```lox
 class Brioche {}
 print Brioche;
 ```
 
-Unfortunately, printing is about *all* you can do with classes, so next is
-making them more useful.
+可惜，打印差不多就是眼下能拿类做的*全部*事情。接下来，想办法让它们多派些用场。
 
-## Instances of Classes
+## 类的实例 <!-- #instances-of-classes -->
 
-Classes serve two main purposes in a language:
+在一门语言里，类主要有两个用途。
 
-*   **They are how you create new instances.** Sometimes this involves a `new`
-    keyword, other times it's a method call on the class object, but you usually
-    mention the class by name *somehow* to get a new instance.
+*   **用来创建新实例。** 有的语言要用 `new` 关键字，有的要调用类对象上的一个方法。总之，要得到一个新实例，通常得*想个办法*指明类的名字。
 
-*   **They contain methods.** These define how all instances of the class
-    behave.
+*   **用来容纳方法。** 方法定义了这个类的所有实例都有哪些行为。
 
-We won't get to methods until the next chapter, so for now we will only worry
-about the first part. Before classes can create instances, we need a
-representation for them.
+下一章才轮到方法，眼下只管第一件事。要让类能够创建实例，先得有个表示实例的办法。
 
 ^code obj-instance (1 before, 2 after)
 
-Instances know their class -- each instance has a pointer to the class that it
-is an instance of.  We won't use this much in this chapter, but it will become
-critical when we add methods.
+每个实例都知道自己属于哪个类。它有个指针，指向创建它的那个类。这一章里还不大会用到它，等添加方法时，它可就至关重要了。
 
-More important to this chapter is how instances store their state. Lox lets
-users freely add fields to an instance at runtime. This means we need a storage
-mechanism that can grow. We could use a dynamic array, but we also want to look
-up fields by name as quickly as possible. There's a data structure that's just
-perfect for quickly accessing a set of values by name and
--- even more conveniently -- we've already implemented it. Each instance stores
-its fields using a hash table.
+这一章更要紧的是，实例怎样保存自己的状态。Lox 允许用户在运行时随意给实例添加字段，所以得有一种可以增长的存储结构。可以用动态数组，可我们又希望按名字查找字段时尽量快。有一种数据结构，特别适合按名字快速访问一组值。更巧的是，我们已经实现过了。让每个实例用一张哈希表存放自己的字段吧。
 
 <aside name="fields">
 
-Being able to freely add fields to an object at runtime is a big practical
-difference between most dynamic and static languages. Statically typed languages
-usually require fields to be explicitly declared. This way, the compiler knows
-exactly what fields each instance has. It can use that to determine the precise
-amount of memory needed for each instance and the offsets in that memory where
-each field can be found.
+运行时能否自由地给对象增添字段，是大多数动态语言和静态语言在实际使用中的一大区别。静态类型语言通常要求显式声明字段。这样，编译器就确切知道每个实例有哪些字段，还能据此算准每个实例需要多少内存，以及每个字段在这块内存里位于什么偏移量。
 
-In Lox and other dynamic languages, accessing a field is usually a hash table
-lookup. Constant time, but still pretty heavyweight. In a language like C++,
-accessing a field is as fast as offsetting a pointer by an integer constant.
+在 Lox 和其他动态语言里，访问一个字段通常要查一次哈希表。平均时间复杂度是常数，可操作本身还是挺费事。换成 C++ 这样的语言，访问一个字段，快得就跟给指针加上一个整数常量一样。
 
 </aside>
 
-We only need to add an include, and we've got it.
+只要包含一个头文件，这张表就能用了。
 
 ^code object-include-table (1 before, 1 after)
 
-This new struct gets a new object type.
+新结构体也要有新的对象类型。
 
 ^code obj-type-instance (1 before, 1 after)
 
-I want to slow down a bit here because the Lox *language's* notion of "type" and
-the VM *implementation's* notion of "type" brush against each other in ways that
-can be confusing. Inside the C code that makes clox, there are a number of
-different types of Obj -- ObjString, ObjClosure, etc. Each has its own internal
-representation and semantics.
+这里我想稍微放慢一点儿。Lox 这门*语言*里的“类型”，和虚拟机的*实现*里的“类型”，两者碰到一块儿，很容易让人犯迷糊。实现 clox 的 C 代码里，Obj 分为好几种类型，ObjString、ObjClosure 等等。每一种都有各自的内部表示和语义。
 
-In the Lox *language*, users can define their own classes -- say Cake and Pie --
-and then create instances of those classes. From the user's perspective, an
-instance of Cake is a different type of object than an instance of Pie. But,
-from the VM's perspective, every class the user defines is simply another value
-of type ObjClass. Likewise, each instance in the user's program, no matter what
-class it is an instance of, is an ObjInstance. That one VM object type covers
-instances of all classes. The two worlds map to each other something like this:
+在 Lox 这门*语言*中，用户可以定义自己的类，比如 Cake 和 Pie，然后创建这些类的实例。在用户看来，Cake 的实例跟 Pie 的实例是不同类型的对象。可在虚拟机看来，用户每定义一个类，无非就是多了一个类型为 ObjClass 的值。同样，用户程序里的每个实例，不管属于哪个类，都是一个 ObjInstance。虚拟机里的这一种对象类型，涵盖了所有类的实例。两个世界里的类型大致是这样对应的。
 
-<img src="image/classes-and-instances/lox-clox.png" alt="A set of class declarations and instances, and the runtime representations each maps to."/>
+<img src="image/classes-and-instances/lox-clox.png" alt="Cake 和 Pie 各对应一个 ObjClass。四个实例各有一个 ObjInstance，分别指向所属的类，并各自持有一张字段表。"/>
 
-Got it? OK, back to the implementation. We also get our usual macros.
+<div class="figure-caption">同是蛋糕，黄油蛋糕用黄油，戚风蛋糕用植物油。同是馅饼，一个包苹果馅，一个包樱桃馅。类可以共享，字段表却是每个实例各有一份。</div>
+
+弄清楚了吗？好，回到实现。照例，先来一个宏。
 
 ^code is-instance (1 before, 1 after)
 
-And:
+再来一个。
 
 ^code as-instance (1 before, 1 after)
 
-Since fields are added after the instance is created, the "constructor" function
-only needs to know the class.
+实例创建好之后才会添加字段，所以这个“构造器”只需要知道它属于哪个类。
 
 ^code new-instance-h (1 before, 1 after)
 
-We implement that function here:
+函数在这里实现。
 
 ^code new-instance
 
-We store a reference to the instance's class. Then we initialize the field
-table to an empty hash table. A new baby object is born!
+存下对实例所属的类的引用。再把字段表初始化为一张空哈希表。一个小小的对象就这样诞生了！
 
-At the sadder end of the instance's lifespan, it gets freed.
+到了实例一生中比较伤感的另一头，就该释放它了。
 
 ^code free-instance (3 before, 1 after)
 
-The instance owns its field table so when freeing the instance, we also free the
-table. We don't explicitly free the entries *in* the table, because there may
-be other references to those objects. The garbage collector will take care of
-those for us. Here we free only the entry array of the table itself.
+字段表归实例所有，所以释放实例时还要把表一起释放掉。不过，表*里面*的各项所引用的对象，我们不会逐一显式释放，毕竟还可能有别的地方引用它们。这些对象交给垃圾回收器照看。这里释放的只是表里用来存放条目的数组。
 
-Speaking of the garbage collector, it needs support for tracing through
-instances.
+说到垃圾回收器，它还得能追踪实例里的引用。
 
 ^code blacken-instance (3 before, 1 after)
 
-If the instance is alive, we need to keep its class around. Also, we need to
-keep every object referenced by the instance's fields. Most live objects that
-are not roots are reachable because some instance refers to the object in a
-field. Fortunately, we already have a nice `markTable()` function to make
-tracing them easy.
+只要实例还活着，它所属的类就得留着。实例字段引用的每个对象，也都得保留下来。很多本身并不是根的活对象，之所以可达，就是因为某个实例的字段引用了它。好在我们已经有了顺手的 `markTable()` 函数，追踪这些引用很容易。
 
-Less critical but still important is printing.
+还有一件事虽没那么关键，却也不能少。得让用户能打印实例。
 
 ^code print-instance (1 before, 1 after)
 
-<span name="print">An</span> instance prints its name followed by "instance".
-(The "instance" part is mainly so that classes and instances don't print the
-same.)
+打印<span name="print">实例</span>时，先打印它的类名，再跟上“instance”。（加上“instance”主要是为了让类和实例打印出来不至于一模一样。）
 
 <aside name="print">
 
-Most object-oriented languages let a class define some sort of `toString()`
-method that lets the class specify how its instances are converted to a string
-and printed. If Lox was less of a toy language, I would want to support that
-too.
+大多数面向对象语言都允许类定义一个类似 `toString()` 的方法，指定它的实例要怎样转换成字符串、打印出来。要是 Lox 再往实用语言的方向走几步，我也想加上这个功能。
 
 </aside>
 
-The real fun happens over in the interpreter. Lox has no special `new` keyword.
-The way to create an instance of a class is to invoke the class itself as if it
-were a function. The runtime already supports function calls, and it checks the
-type of object being called to make sure the user doesn't try to invoke a number
-or other invalid type.
+真正好玩的部分在解释器里。Lox 没有专门的 `new` 关键字。要创建一个类的实例，就把类本身当成函数来调用。运行时已经支持函数调用了，而且会检查被调用对象的类型，免得用户试图调用一个数字，或是其他不能调用的东西。
 
-We extend that runtime checking with a new case.
+我们把运行时的类型检查再扩充一个分支。
 
 ^code call-class (1 before, 1 after)
 
-If the value being called -- the object that results when evaluating the
-expression to the left of the opening parenthesis -- is a class, then we treat
-it as a constructor call. We <span name="args">create</span> a new instance of
-the called class and store the result on the stack.
+先看左圆括号前的表达式求出了什么值。如果是个类，就把这次调用当作构造器调用。我们<span name="args">创建</span>一个该类的新实例，放进原本存放类对象的栈槽。
 
 <aside name="args">
 
-We ignore any arguments passed to the call for now. We'll revisit this code in
-the [next chapter][next] when we add support for initializers.
+目前先不处理调用时传来的实参。等[下一章][next]支持初始化器时，我们还会回到这段代码。（译注：这一版还没把实参从栈上移走。比如给空类 Brioche 传入 42，再打印调用结果，看到的会是栈顶的 42。本章试运行时请用空实参列表。）
 
 [next]: methods-and-initializers.html
 
 </aside>
 
-We're one step farther. Now we can define classes and create instances of them.
+又往前走了一步。现在既能定义类，也能创建它的实例了。
 
 ```lox
 class Brioche {}
 print Brioche();
 ```
 
-Note the parentheses after `Brioche` on the second line now. This prints
-"Brioche instance".
+注意，这次第二行的 `Brioche` 后面跟了一对圆括号。这回打印出来的是“Brioche instance”，也就是 Brioche 类的一个实例。
 
-## Get and Set Expressions
+## 取值表达式与设值表达式 <!-- #get-and-set-expressions -->
 
-Our object representation for instances can already store state, so all that
-remains is exposing that functionality to the user. Fields are accessed and
-modified using get and set expressions. Not one to break with tradition, Lox
-uses the classic "dot" syntax:
+用来表示实例的对象已经能存储状态了，剩下的事就是把这个能力交给用户。要访问和修改字段，我们用取值表达式和设值表达式。Lox 也没打算打破传统，沿用的是经典的“点号”语法。
 
 ```lox
 eclair.filling = "pastry creme";
 print eclair.filling;
 ```
 
-The period -- full stop for my English friends -- works <span
-name="sort">sort</span> of like an infix operator. There is an expression to the
-left that is evaluated first and produces an instance. After that is the `.`
-followed by a field name. Since there is a preceding operand, we hook this into
-the parse table as an infix expression.
+第一行给闪电泡芙（eclair）填上卡仕达酱，第二行再读出馅料（filling）。字段名前面这个小圆点，也就是英文里的句号，用起来<span name="sort">有点儿</span>像个中缀运算符。左边有个表达式，先给它求值，得到一个实例。接着是 `.`，后面跟着字段名。既然前面有操作数，就把它当作中缀表达式接到语法分析规则表里。
 
 <aside name="sort">
 
-I say "sort of" because the right-hand side after the `.` is not an expression,
-but a single identifier whose semantics are handled by the get or set expression
-itself. It's really closer to a postfix expression.
+之所以说“有点儿像”，是因为 `.` 右边只有一个标识符，并不是表达式。这个标识符的语义直接由取值或设值表达式来解释。细说起来，它跟后缀表达式更像。
 
 </aside>
 
 ^code table-dot (1 before, 1 after)
 
-As in other languages, the `.` operator binds tightly, with precedence as high
-as the parentheses in a function call. After the parser consumes the dot token,
-it dispatches to a new parse function.
+跟其他语言一样，`.` 运算符结合得很紧，优先级跟函数调用的圆括号一样高。语法分析器读掉点号词法单元之后，就转到一个新的分析函数。
 
 ^code compile-dot
 
-The parser expects to find a <span name="prop">property</span> name immediately
-after the dot. We load that token's lexeme into the constant table as a string
-so that the name is available at runtime.
+语法分析器要求点号之后紧跟一个<span name="prop">属性</span>名。我们把这个词法单元的词素作为字符串存进常量表，运行时就能取到这个名字了。
 
 <aside name="prop">
 
-The compiler uses "property" instead of "field" here because, remember, Lox also
-lets you use dot syntax to access a method without calling it. "Property" is the
-general term we use to refer to any named entity you can access on an instance.
-Fields are the subset of properties that are backed by the instance's state.
+编译器这里用的是“属性”而非“字段”。别忘了，在 Lox 里，还可以用点号语法取出一个方法，却不调用它。“属性”是个统称，实例上凡是有名字、能访问的东西都算。字段则是属性的一个子集，背后对应着实例里存储的状态。
 
 </aside>
 
-We have two new expression forms -- getters and setters -- that this one
-function handles. If we see an equals sign after the field name, it must be a
-set expression that is assigning to a field. But we don't *always* allow an
-equals sign after the field to be compiled. Consider:
+取值和设值这两种新表达式，全由这一个函数处理。看到字段名后面紧跟一个等号，第一反应自然是把它当成给字段赋值的设值表达式。可即便看到了等号，也*不是每次*都能把它一起编译掉。请看。
 
 ```lox
 a + b.c = 3
 ```
 
-This is syntactically invalid according to Lox's grammar, which means our Lox
-implementation is obligated to detect and report the error. If `dot()` silently
-parsed the `= 3` part, we would incorrectly interpret the code as if the user
-had written:
+按照 Lox 的文法，这段代码有语法错误。既然如此，我们的 Lox 实现就有责任发现并报告它。要是 `dot()` 一声不吭地把 `= 3` 这部分也分析进去，就会把代码错误地理解成用户写的是下面这样。
 
 ```lox
 a + (b.c = 3)
 ```
 
-The problem is that the `=` side of a set expression has much lower precedence
-than the `.` part. The parser may call `dot()` in a context that is too high
-precedence to permit a setter to appear. To avoid incorrectly allowing that, we
-parse and compile the equals part only when `canAssign` is true. If an equals
-token appears when `canAssign` is false, `dot()` leaves it alone and returns. In
-that case, the compiler will eventually unwind up to `parsePrecedence()`, which
-stops at the unexpected `=` still sitting as the next token and reports an
-error.
+问题在于，设值表达式里 `=` 那一部分的优先级，比 `.` 那一部分低得多。语法分析器调用 `dot()` 的时候，所处上下文要求的优先级可能太高，容不下设值表达式。为了不把这种写法误判为合法，只有 `canAssign` 为真时，才分析并编译等号开始的那一部分。要是 `canAssign` 为假时遇到了等号，`dot()` 就把它留在原处，直接返回。编译器最终会一层层返回到允许赋值的那次 `parsePrecedence()` 调用。它发现 `=` 还在原地，就会报告赋值目标不合法。
 
-If we find an `=` in a context where it *is* allowed, then we compile the
-expression that follows. After that, we emit a new <span
-name="set">`OP_SET_PROPERTY`</span> instruction. That takes a single operand for
-the index of the property name in the constant table. If we didn't compile a set
-expression, we assume it's a getter and emit an `OP_GET_PROPERTY` instruction,
-which also takes an operand for the property name.
+如果遇到 `=`，而且当前上下文*允许*赋值，就编译它后面的表达式。然后生成一条新的 <span name="set">`OP_SET_PROPERTY`</span> 指令。它只有一个操作数，表示属性名在常量表里的下标。如果没编译设值表达式，就当成取值表达式，生成一条 `OP_GET_PROPERTY` 指令。它同样带一个指明属性名的操作数。
 
 <aside name="set">
 
-You can't *set* a non-field property, so I suppose that instruction could have
-been `OP_SET_FIELD`, but I thought it looked nicer to be consistent with the get
-instruction.
+能被*赋值*的属性只能是字段，所以这条指令大概也可以叫 `OP_SET_FIELD`。不过我觉得，跟取值指令的名字保持一致，看上去更顺眼。
 
 </aside>
 
-Now is a good time to define these two new instructions.
+趁现在，把两条新指令定义好。
 
 ^code property-ops (1 before, 1 after)
 
-And add support for disassembling them:
+再让反汇编器也认识它们。
 
 ^code disassemble-property-ops (1 before, 1 after)
 
-### Interpreting getter and setter expressions
+### 解释执行取值和设值表达式 <!-- #interpreting-getter-and-setter-expressions -->
 
-Sliding over to the runtime, we'll start with get expressions since those are a
-little simpler.
+转到运行时。取值表达式简单些，先从它开始。
 
 ^code interpret-get-property (1 before, 1 after)
 
-When the interpreter reaches this instruction, the expression to the left of the
-dot has already been executed and the resulting instance is on top of the stack.
-We read the field name from the constant pool and look it up in the instance's
-field table. If the hash table contains an entry with that name, we pop the
-instance and push the entry's value as the result.
+解释器执行到这条指令时，点号左边的表达式已经求值完毕，得到的实例就在栈顶。从常量表里读出字段名，在实例的字段表里查找。如果找到了与这个名字匹配的条目，就把实例弹栈，再把条目里的值作为结果压栈。
 
-Of course, the field might not exist. In Lox, we've defined that to be a runtime
-error. So we add a check for that and abort if it happens.
+当然，字段有可能根本不存在。Lox 规定，这是个运行时错误。所以得加一道检查，碰上这种情况就终止执行。（译注：请把下面这段也写完再编译。否则，一旦查找失败，程序就会接着执行下一个 `case` 分支。）
 
 ^code get-undefined (3 before, 2 after)
 
-<span name="field">There</span> is another failure mode to handle which you've
-probably noticed. The above code assumes the expression to the left of the dot
-did evaluate to an ObjInstance. But there's nothing preventing a user from
-writing this:
+<span name="field">还有</span>一种出错的情况需要处理，你多半也注意到了。上面的代码假定点号左边的表达式确实求出了一个 ObjInstance。可用户完全可以写出这样的代码。
 
 ```lox
 var obj = "not an instance";
 print obj.field;
 ```
 
-The user's program is wrong, but the VM still has to handle it with some grace.
-Right now, it will misinterpret the bits of the ObjString as an ObjInstance and,
-I don't know, catch on fire or something definitely not graceful.
+用户的程序是写错了，虚拟机也还是得体面地应对。照现在的写法，它会把 ObjString 的那串比特错当成 ObjInstance，接下来嘛，谁知道呢，没准儿就着火了。反正肯定谈不上体面。
 
-In Lox, only instances are allowed to have fields. You can't stuff a field onto
-a string or number. So we need to check that the value is an instance before
-accessing any fields on it.
+在 Lox 里，只有实例才允许有字段。没法给一个字符串或数字硬塞个字段进去。所以，访问字段之前，得先检查这个值是不是实例。
 
 <aside name="field">
 
-Lox *could* support adding fields to values of other types. It's our language
-and we can do what we want. But it's likely a bad idea. It significantly
-complicates the implementation in ways that hurt performance -- for example,
-string interning gets a lot harder.
+Lox *当然可以*支持给其他类型的值添加字段。这是我们自己的语言，爱怎么定就怎么定。不过，这多半是个馊主意。实现会复杂得多，性能也会受牵连。比如，字符串驻留就麻烦多了。
 
-Also, it raises gnarly semantic questions around the equality and identity of
-values. If I attach a field to the number `3`, does the result of `1 + 2` have
-that field as well? If so, how does the implementation track that? If not, are
-those two resulting "threes" still considered equal?
+另外，值的相等性和同一性也会冒出些棘手的语义问题。假设我给数字 `3` 加了个字段，`1 + 2` 的结果也有这个字段吗？有的话，语言实现怎么记录这回事？没有的话，这两个“三”还算相等吗？
 
 </aside>
 
 ^code get-not-instance (1 before, 1 after)
 
-If the value on the stack isn't an instance, we report a runtime error and
-safely exit.
+如果栈上的值不是实例，就报告运行时错误，安全退出。
 
-Of course, get expressions are not very useful when no instances have any
-fields. For that we need setters.
+当然，要是所有实例都没有字段，取值表达式也没什么用。要有字段，还得靠设值表达式。
 
 ^code interpret-set-property (2 before, 1 after)
 
-This is a little more complex than `OP_GET_PROPERTY`. When this executes, the
-top of the stack has the instance whose field is being set and above that, the
-value to be stored. Like before, we read the instruction's operand and find the
-field name string. Using that, we store the value on top of the stack into the
-instance's field table.
+这比 `OP_GET_PROPERTY` 稍微复杂一点儿。执行这条指令时，栈顶是要存入的值，它下面紧挨着的就是要设置字段的实例。跟先前一样，读出指令的操作数，找到字段名字符串。然后用这个名字，把栈顶的值存进实例的字段表里。
 
-After that is a little <span name="stack">stack</span> juggling. We pop the
-stored value off, then pop the instance, and finally push the value back on. In
-other words, we remove the *second* element from the stack while leaving the top
-alone. A setter is itself an expression whose result is the assigned value, so
-we need to leave that value on the stack. Here's what I mean:
+接下来得把<span name="stack">栈</span>上的东西稍微倒腾一下。先弹出刚才存入字段的值，再弹出实例，最后把那个值压回去。换句话说，我们要从栈顶往下数，去掉*第二个*元素，留下最上面的那个。设值操作本身也是表达式，求值结果就是所赋的值，所以得把它留在栈上。举个例子。
 
 <aside name="stack">
 
-The stack operations go like this:
+栈上的操作过程如下。
 
-<img src="image/classes-and-instances/stack.png" alt="Popping two values and then pushing the first value back on the stack."/>
+<img src="image/classes-and-instances/stack.png" alt="先弹出字符串 &quot;grape&quot;，再弹出实例 toast，最后把 &quot;grape&quot; 压回栈顶。"/>
 
 </aside>
 
 ```lox
 class Toast {}
 var toast = Toast();
-print toast.jam = "grape"; // Prints "grape".
+print toast.jam = "grape"; // 打印 "grape"。
 ```
 
-Unlike when reading a field, we don't need to worry about the hash table not
-containing the field. A setter implicitly creates the field if needed. We do
-need to handle the user incorrectly trying to store a field on a value that
-isn't an instance.
+跟读取字段不同，写入时不用担心哈希表里找不到这个字段。需要的话，设值表达式会隐式地创建它。倒是还有一种情况得处理。要是用户想给一个值设置字段，可这个值压根儿就不是实例呢？
 
 ^code set-not-instance (1 before, 1 after)
 
-Exactly like with get expressions, we check the value's type and report a
-runtime error if it's invalid. And, with that, the stateful side of Lox's
-support for object-oriented programming is in place. Give it a try:
+跟取值指令一样，一进入这条指令，我们就检查目标对象的类型，类型不对就报告运行时错误。（译注：执行设值指令时，等号右侧已经求值完毕。所以，即使目标不是实例，右侧的副作用也可能已经发生。第 12 章的 jlox 则会在求右侧的值之前报错。）至此，Lox 的面向对象编程里跟状态有关的部分就齐了。试试看吧。
 
 ```lox
 class Pair {}
@@ -567,41 +382,22 @@ pair.second = 2;
 print pair.first + pair.second; // 3.
 ```
 
-This doesn't really feel very *object*-oriented. It's more like a strange,
-dynamically typed variant of C where objects are loose struct-like bags of data.
-Sort of a dynamic procedural language. But this is a big step in expressiveness.
-Our Lox implementation now lets users freely aggregate data into bigger units.
-In the next chapter, we will breathe life into those inert blobs.
+这感觉还真没多大“面向*对象*”的味道。倒更像某种奇特的动态类型版 C，对象就像一个个结构松散的结构体，里面装着一包数据。姑且算是门动态的过程式语言吧。不过，语言的表达能力已经迈出了一大步。现在，用户可以把数据自由地组合成更大的单元了。下一章，咱们就来给这些静静躺着的数据注入生命。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Trying to access a non-existent field on an object immediately aborts the
-    entire VM. The user has no way to recover from this runtime error, nor is
-    there any way to see if a field exists *before* trying to access it. It's up
-    to the user to ensure on their own that only valid fields are read.
+1.  尝试访问对象上不存在的字段，会立刻终止虚拟机的本次执行。用户既没法从这个运行时错误中恢复，也没法在尝试访问字段*之前*先看看它是否存在。只能靠用户自己保证，读取的字段都有效。
 
-    How do other dynamically typed languages handle missing fields? What do you
-    think Lox should do? Implement your solution.
+    其他动态类型语言怎样处理缺失的字段？你觉得 Lox 应该怎么做？实现你的方案。
 
-2.  Fields are accessed at runtime by their *string* name. But that name must
-    always appear directly in the source code as an *identifier token*. A user
-    program cannot imperatively build a string value and then use that as the
-    name of a field. Do you think they should be able to? Devise a language
-    feature that enables that and implement it.
+2.  运行时，字段是按名字这个*字符串*来访问的。可这个名字始终得以*标识符词法单元*的形式，直接写在源码里。用户程序没法在运行时拼出一个字符串，再拿它当字段名。你觉得应该允许这样做吗？设计一项支持这种用法的语言特性，并实现它。
 
-3.  Conversely, Lox offers no way to *remove* a field from an instance. You can
-    set a field's value to `nil`, but the entry in the hash table is still
-    there. How do other languages handle this? Choose and implement a strategy
-    for Lox.
+3.  反过来，Lox 也没提供从实例上*删除*字段的办法。可以把字段的值设成 `nil`，可哈希表里的条目还在。其他语言怎样处理这件事？为 Lox 选一种方案并实现它。
 
-4.  Because fields are accessed by name at runtime, working with instance state
-    is slow. It's technically a constant-time operation -- thanks, hash tables
-    -- but the constant factors are relatively large. This is a major component
-    of why dynamic languages are slower than statically typed ones.
+4.  运行时要按名字访问字段，所以操作实例状态的速度比较慢。多亏了哈希表，严格说来，平均时间复杂度是常数，可这个常数因子还挺大。这是动态语言通常比静态类型语言慢的一个重要原因。
 
-    How do sophisticated implementations of dynamically typed languages cope
-    with and optimize this?
+    成熟的动态类型语言实现怎样应对这个问题，又做了哪些优化？
 
 </div>

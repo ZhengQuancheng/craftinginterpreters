@@ -1,16 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
-<title>Classes and Instances &middot; Crafting Interpreters</title>
+<title>类与实例 &middot; 手写解释器</title>
 
 <!-- Tell mobile browsers we're optimized for them and they don't need to crop
      the viewport. -->
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="stylesheet" type="text/css" href="style.css" />
-
-<!-- Oh, God, Source Code Pro is so beautiful it makes me want to cry. -->
-<link href='https://fonts.googleapis.com/css?family=Source+Code+Pro:400|Source+Sans+Pro:300,400,600' rel='stylesheet' type='text/css'>
 
 <link rel="icon" type="image/png" href="image/favicon.png" />
 <script src="jquery-3.4.1.min.js"></script>
@@ -20,104 +17,82 @@
 
 <!-- <div class="scrim"></div> -->
 <nav class="wide">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
   <div class="contents">
-<h3><a href="#top">Classes and Instances<small>27</small></a></h3>
+<h3><a href="#top">类与实例<small>27</small></a></h3>
 
 <ul>
-    <li><a href="#class-objects"><small>27.1</small> Class Objects</a></li>
-    <li><a href="#class-declarations"><small>27.2</small> Class Declarations</a></li>
-    <li><a href="#instances-of-classes"><small>27.3</small> Instances of Classes</a></li>
-    <li><a href="#get-and-set-expressions"><small>27.4</small> Get and Set Expressions</a></li>
+    <li><a href="#class-objects"><small>27.1</small> 类对象</a></li>
+    <li><a href="#class-declarations"><small>27.2</small> 类声明</a></li>
+    <li><a href="#instances-of-classes"><small>27.3</small> 类的实例</a></li>
+    <li><a href="#get-and-set-expressions"><small>27.4</small> 取值表达式与设值表达式</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="garbage-collection.html" title="Garbage Collection" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-bytecode-virtual-machine.html" title="A Bytecode Virtual Machine">&uarr;&nbsp;Up</a>
-    <a href="methods-and-initializers.html" title="Methods and Initializers" class="right">Next&nbsp;&rarr;</a>
+    <a href="garbage-collection.html" title="垃圾回收" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-bytecode-virtual-machine.html" title="字节码虚拟机">&uarr;&nbsp;上一级</a>
+    <a href="methods-and-initializers.html" title="方法与初始化器" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
 </nav>
 
 <nav class="narrow">
-<a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-<a href="garbage-collection.html" title="Garbage Collection" class="prev">←</a>
-<a href="methods-and-initializers.html" title="Methods and Initializers" class="next">→</a>
+<a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+<a href="garbage-collection.html" title="垃圾回收" aria-label="上一页，垃圾回收" class="prev">←</a>
+<a href="methods-and-initializers.html" title="方法与初始化器" aria-label="下一页，方法与初始化器" class="next">→</a>
 </nav>
 
 <div class="page">
 <div class="nav-wrapper">
 <nav class="floating">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-  <div class="expandable">
-<h3><a href="#top">Classes and Instances<small>27</small></a></h3>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+  <div class="expandable" id="page-nav" inert>
+<h3><a href="#top">类与实例<small>27</small></a></h3>
 
 <ul>
-    <li><a href="#class-objects"><small>27.1</small> Class Objects</a></li>
-    <li><a href="#class-declarations"><small>27.2</small> Class Declarations</a></li>
-    <li><a href="#instances-of-classes"><small>27.3</small> Instances of Classes</a></li>
-    <li><a href="#get-and-set-expressions"><small>27.4</small> Get and Set Expressions</a></li>
+    <li><a href="#class-objects"><small>27.1</small> 类对象</a></li>
+    <li><a href="#class-declarations"><small>27.2</small> 类声明</a></li>
+    <li><a href="#instances-of-classes"><small>27.3</small> 类的实例</a></li>
+    <li><a href="#get-and-set-expressions"><small>27.4</small> 取值表达式与设值表达式</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="garbage-collection.html" title="Garbage Collection" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-bytecode-virtual-machine.html" title="A Bytecode Virtual Machine">&uarr;&nbsp;Up</a>
-    <a href="methods-and-initializers.html" title="Methods and Initializers" class="right">Next&nbsp;&rarr;</a>
+    <a href="garbage-collection.html" title="垃圾回收" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-bytecode-virtual-machine.html" title="字节码虚拟机">&uarr;&nbsp;上一级</a>
+    <a href="methods-and-initializers.html" title="方法与初始化器" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
-  <a id="expand-nav">≡</a>
+  <button type="button" id="expand-nav" aria-label="展开或收起导航目录" aria-controls="page-nav" aria-expanded="false">≡</button>
 </nav>
 </div>
 
 <article class="chapter">
 
   <div class="number">27</div>
-  <h1>Classes and Instances</h1>
+  <h1>类与实例</h1>
 
 <blockquote>
-<p>Caring too much for objects can destroy you. Only<span class="em">&mdash;</span>if you care for a thing
-enough, it takes on a life of its own, doesn&rsquo;t it? And isn’t the whole point
-of things<span class="em">&mdash;</span>beautiful things<span class="em">&mdash;</span>that they connect you to some larger beauty?</p>
-<p><cite>Donna Tartt, <em>The Goldfinch</em></cite></p>
+<p>太在意身外之物，足以毁了一个人。可话又说回来，你若足够珍视一样东西，它不就有了自己的生命吗？而那些东西，那些美的东西，全部的意义不就在于它们让你与某种更宏大的美相连吗？</p>
+<p><cite>唐娜·塔特，<em>《金翅雀》</em></cite></p>
 </blockquote>
-<p>The last area left to implement in clox is object-oriented programming. <span
-name="oop">OOP</span> is a bundle of intertwined features: classes, instances,
-fields, methods, initializers, and inheritance. Using relatively high-level
-Java, we packed all that into two chapters. Now that we&rsquo;re coding in C, which
-feels like building a model of the Eiffel tower out of toothpicks, we&rsquo;ll devote
-three chapters to covering the same territory. This makes for a leisurely stroll
-through the implementation. After strenuous chapters like <a href="closures.html">closures</a> and the
-<a href="garbage-collection.html">garbage collector</a>, you have earned a rest. In fact, the book should be easy
-from here on out.</p>
+<p>给 clox 拼上最后一块拼图，得让它支持<span name="oop">面向对象编程</span>（OOP）。类、实例、字段、方法、初始化器和继承，这些特性彼此交织，共同构成了 Lox 的面向对象机制。用抽象层次较高的 Java 时，两章就把这些全讲完了。现在我们用的是 C，感觉就像拿牙签搭埃菲尔铁塔的模型，所以得用三章来走完同一段路。这么一来，倒可以不紧不慢地把实现细节讲清楚。刚啃完<a href="closures.html">闭包</a>和<a href="garbage-collection.html">垃圾回收器</a>这么费劲的两章，你也该歇口气了。其实，从这里往后，书里的内容应该都不难了。</p>
 <aside name="oop">
-<p>People who have strong opinions about object-oriented programming<span class="em">&mdash;</span>read
-&ldquo;everyone&rdquo;<span class="em">&mdash;</span>tend to assume OOP means some very specific list of language
-features, but really there&rsquo;s a whole space to explore, and each language has its
-own ingredients and recipes.</p>
-<p>Self has objects but no classes. CLOS has methods but doesn&rsquo;t attach them to
-specific classes. C++ initially had no runtime polymorphism<span class="em">&mdash;</span>no virtual
-methods. Python has multiple inheritance, but Java does not. Ruby attaches
-methods to classes, but you can also define methods on a single object.</p>
+<p>对面向对象编程颇有主见的人（也就是“所有人”），往往认定叫作 OOP 就得有某几样语言特性。其实呢，这里面大有天地可供探索，每种语言都有自己的选料和菜谱。</p>
+<p>Self 有对象，没有类。CLOS 有方法，却不把方法绑在某个特定的类上。C++ 最初没有运行时多态，也就是没有虚方法。Python 支持多重继承，Java 则不支持类的多重继承。Ruby 把方法放在类上，但你也可以只给某一个对象定义方法。</p>
 </aside>
-<p>In this chapter, we cover the first three features: classes, instances, and
-fields. This is the stateful side of object orientation. Then in the next two
-chapters, we will hang behavior and code reuse off of those objects.</p>
-<h2><a href="#class-objects" id="class-objects"><small>27&#8202;.&#8202;1</small>Class Objects</a></h2>
-<p>In a class-based object-oriented language, everything begins with classes. They
-define what sorts of objects exist in the program and are the factories used to
-produce new instances. Going bottom-up, we&rsquo;ll start with their runtime
-representation and then hook that into the language.</p>
-<p>By this point, we&rsquo;re well-acquainted with the process of adding a new object
-type to the VM. We start with a struct.</p>
+<p>这一章先讲前三样，类、实例和字段。有了这几样，对象就能保存状态了。接下来两章，再给这些对象添上行为和代码复用的能力。</p>
+<h2><a href="#class-objects" id="class-objects"><small>27&#8202;.&#8202;1</small>类对象</a></h2>
+<p>在基于类的面向对象语言里，一切从类开始。类既定义了程序里有哪些种类的对象，也是生产新实例的工厂。我们自底向上，先实现类在运行时的表示，再把它接进语言里。</p>
+<p>到了这一步，给虚拟机添加新对象类型的流程，我们已经再熟悉不过了。从一个结构体开始。</p>
 <div class="codehilite"><pre class="insert-before">} ObjClosure;
 </pre><div class="source-file"><em>object.h</em><br>
-add after struct <em>ObjClosure</em></div>
+添加到结构体 <em>ObjClosure</em> 之后</div>
 <pre class="insert">
 
 <span class="k">typedef</span> <span class="k">struct</span> {
@@ -128,22 +103,19 @@ add after struct <em>ObjClosure</em></div>
 
 ObjClosure* newClosure(ObjFunction* function);
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, add after struct <em>ObjClosure</em></div>
+<div class="source-file-narrow"><em>object.h</em>，添加到结构体 <em>ObjClosure</em> 之后</div>
 
-<p>After the Obj header, we store the class&rsquo;s name. This isn&rsquo;t strictly needed for
-the user&rsquo;s program, but it lets us show the name at runtime for things like
-stack traces.</p>
-<p>The new type needs a corresponding case in the ObjType enum.</p>
+<p>紧跟着 Obj 头部，存下类的名字。严格说来，用户程序并不需要它。不过有了这个名字，就可以在运行时把它显示出来，比如用在栈跟踪信息里。</p>
+<p>新类型需要在 ObjType 枚举里有对应的一项。</p>
 <div class="codehilite"><pre class="insert-before">typedef enum {
 </pre><div class="source-file"><em>object.h</em><br>
-in enum <em>ObjType</em></div>
+在枚举 <em>ObjType</em> 中</div>
 <pre class="insert">  <span class="a">OBJ_CLASS</span>,
 </pre><pre class="insert-after">  OBJ_CLOSURE,
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, in enum <em>ObjType</em></div>
+<div class="source-file-narrow"><em>object.h</em>，在枚举 <em>ObjType</em> 中</div>
 
-<p>And that type gets a corresponding pair of macros. First, for testing an
-object&rsquo;s type:</p>
+<p>再给它配上一对宏。第一个用来检查对象类型。</p>
 <div class="codehilite"><pre class="insert-before">#define OBJ_TYPE(value)        (AS_OBJ(value)-&gt;type)
 
 </pre><div class="source-file"><em>object.h</em></div>
@@ -152,7 +124,7 @@ object&rsquo;s type:</p>
 </pre></div>
 <div class="source-file-narrow"><em>object.h</em></div>
 
-<p>And then for casting a Value to an ObjClass pointer:</p>
+<p>第二个把 Value 转换成 ObjClass 指针。</p>
 <div class="codehilite"><pre class="insert-before">#define IS_STRING(value)       isObjType(value, OBJ_STRING)
 
 </pre><div class="source-file"><em>object.h</em></div>
@@ -161,57 +133,51 @@ object&rsquo;s type:</p>
 </pre></div>
 <div class="source-file-narrow"><em>object.h</em></div>
 
-<p>The VM creates new class objects using this function:</p>
+<p>虚拟机用下面这个函数创建新的类对象。</p>
 <div class="codehilite"><pre class="insert-before">} ObjClass;
 
 </pre><div class="source-file"><em>object.h</em><br>
-add after struct <em>ObjClass</em></div>
+添加到结构体 <em>ObjClass</em> 之后</div>
 <pre class="insert"><span class="t">ObjClass</span>* <span class="i">newClass</span>(<span class="t">ObjString</span>* <span class="i">name</span>);
 </pre><pre class="insert-after">ObjClosure* newClosure(ObjFunction* function);
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, add after struct <em>ObjClass</em></div>
+<div class="source-file-narrow"><em>object.h</em>，添加到结构体 <em>ObjClass</em> 之后</div>
 
-<p>The implementation lives over here:</p>
+<p>实现在这里。</p>
 <div class="codehilite"><div class="source-file"><em>object.c</em><br>
-add after <em>allocateObject</em>()</div>
+添加到 <em>allocateObject</em>() 之后</div>
 <pre><span class="t">ObjClass</span>* <span class="i">newClass</span>(<span class="t">ObjString</span>* <span class="i">name</span>) {
   <span class="t">ObjClass</span>* <span class="i">klass</span> = <span class="a">ALLOCATE_OBJ</span>(<span class="t">ObjClass</span>, <span class="a">OBJ_CLASS</span>);
   <span class="i">klass</span>-&gt;<span class="i">name</span> = <span class="i">name</span>;<span name="klass"> </span>
   <span class="k">return</span> <span class="i">klass</span>;
 }
 </pre></div>
-<div class="source-file-narrow"><em>object.c</em>, add after <em>allocateObject</em>()</div>
+<div class="source-file-narrow"><em>object.c</em>，添加到 <em>allocateObject</em>() 之后</div>
 
-<p>Pretty much all boilerplate. It takes in the class&rsquo;s name as a string and stores
-it. Every time the user declares a new class, the VM will create a new one of
-these ObjClass structs to represent it.</p>
+<p>基本都是例行公事。它接收一个表示类名的字符串，把它存起来。用户每声明一个新类，虚拟机就创建一个这样的 ObjClass 结构体来表示它。</p>
 <aside name="klass">
-<img src="image/classes-and-instances/klass.png" alt="'Klass' in a zany kidz font."/>
-<p>I named the variable &ldquo;klass&rdquo; not just to give the VM a zany preschool &ldquo;Kidz
-Korner&rdquo; feel. It makes it easier to get clox compiling as C++ where &ldquo;class&rdquo; is
-a reserved word.</p>
+<img src="image/classes-and-instances/klass.png" alt="用俏皮的卡通字体写成的“KLASS”。"/>
+<p>把“class”拼成“klass”，就像有些幼儿园把“Kids’ Corner”（儿童角）写成“Kidz Korner”一样，看着挺俏皮。我给变量起这个名字还有个实际的考虑。“class”是 C++ 的保留字，换个拼法，拿 C++ 编译器编译 clox 就方便多了。</p>
 </aside>
-<p>When the VM no longer needs a class, it frees it like so:</p>
+<p>虚拟机不再需要一个类时，就这样把它释放掉。</p>
 <div class="codehilite"><pre class="insert-before">  switch (object-&gt;type) {
 </pre><div class="source-file"><em>memory.c</em><br>
-in <em>freeObject</em>()</div>
+在 <em>freeObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_CLASS</span>: {
       <span class="a">FREE</span>(<span class="t">ObjClass</span>, <span class="i">object</span>);
       <span class="k">break</span>;
     }<span name="braces"> </span>
 </pre><pre class="insert-after">    case OBJ_CLOSURE: {
 </pre></div>
-<div class="source-file-narrow"><em>memory.c</em>, in <em>freeObject</em>()</div>
+<div class="source-file-narrow"><em>memory.c</em>，在 <em>freeObject</em>() 中</div>
 
 <aside name="braces">
-<p>The braces here are pointless now, but will be useful in the next chapter when
-we add some more code to the switch case.</p>
+<p>这里的花括号现在没什么用。到了下一章，这个 switch 分支里还要多写些代码，就用得着了。</p>
 </aside>
-<p>We have a memory manager now, so we also need to support tracing through class
-objects.</p>
+<p>现在有了内存管理器，还得支持追踪类对象里的引用。</p>
 <div class="codehilite"><pre class="insert-before">  switch (object-&gt;type) {
 </pre><div class="source-file"><em>memory.c</em><br>
-in <em>blackenObject</em>()</div>
+在 <em>blackenObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_CLASS</span>: {
       <span class="t">ObjClass</span>* <span class="i">klass</span> = (<span class="t">ObjClass</span>*)<span class="i">object</span>;
       <span class="i">markObject</span>((<span class="t">Obj</span>*)<span class="i">klass</span>-&gt;<span class="i">name</span>);
@@ -219,40 +185,37 @@ in <em>blackenObject</em>()</div>
     }
 </pre><pre class="insert-after">    case OBJ_CLOSURE: {
 </pre></div>
-<div class="source-file-narrow"><em>memory.c</em>, in <em>blackenObject</em>()</div>
+<div class="source-file-narrow"><em>memory.c</em>，在 <em>blackenObject</em>() 中</div>
 
-<p>When the GC reaches a class object, it marks the class&rsquo;s name to keep that
-string alive too.</p>
-<p>The last operation the VM can perform on a class is printing it.</p>
+<p>GC 遇到类对象时，会标记类名，让这个字符串也活下来。</p>
+<p>虚拟机还能对类做的最后一项操作，就是打印它。</p>
 <div class="codehilite"><pre class="insert-before">  switch (OBJ_TYPE(value)) {
 </pre><div class="source-file"><em>object.c</em><br>
-in <em>printObject</em>()</div>
+在 <em>printObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_CLASS</span>:
       <span class="i">printf</span>(<span class="s">&quot;%s&quot;</span>, <span class="a">AS_CLASS</span>(<span class="i">value</span>)-&gt;<span class="i">name</span>-&gt;<span class="i">chars</span>);
       <span class="k">break</span>;
 </pre><pre class="insert-after">    case OBJ_CLOSURE:
 </pre></div>
-<div class="source-file-narrow"><em>object.c</em>, in <em>printObject</em>()</div>
+<div class="source-file-narrow"><em>object.c</em>，在 <em>printObject</em>() 中</div>
 
-<p>A class simply says its own name.</p>
-<h2><a href="#class-declarations" id="class-declarations"><small>27&#8202;.&#8202;2</small>Class Declarations</a></h2>
-<p>Runtime representation in hand, we are ready to add support for classes to the
-language. Next, we move into the parser.</p>
+<p>类只需报出自己的名字。</p>
+<h2><a href="#class-declarations" id="class-declarations"><small>27&#8202;.&#8202;2</small>类声明</a></h2>
+<p>有了运行时的表示，就可以让语言支持类了。接下来转到语法分析器。</p>
 <div class="codehilite"><pre class="insert-before">static void declaration() {
 </pre><div class="source-file"><em>compiler.c</em><br>
-in <em>declaration</em>()<br>
-replace 1 line</div>
+在 <em>declaration</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">  <span class="k">if</span> (<span class="i">match</span>(<span class="a">TOKEN_CLASS</span>)) {
     <span class="i">classDeclaration</span>();
   } <span class="k">else</span> <span class="k">if</span> (<span class="i">match</span>(<span class="a">TOKEN_FUN</span>)) {
 </pre><pre class="insert-after">    funDeclaration();
 </pre></div>
-<div class="source-file-narrow"><em>compiler.c</em>, in <em>declaration</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>compiler.c</em>，在 <em>declaration</em>() 中，替换 1 行</div>
 
-<p>Class declarations are statements, and the parser recognizes one by the leading
-<code>class</code> keyword. The rest of the compilation happens over here:</p>
+<p>分析声明时，语法分析器靠开头的 <code>class</code> 关键字认出类声明。余下的编译工作在这里完成。</p>
 <div class="codehilite"><div class="source-file"><em>compiler.c</em><br>
-add after <em>function</em>()</div>
+添加到 <em>function</em>() 之后</div>
 <pre><span class="k">static</span> <span class="t">void</span> <span class="i">classDeclaration</span>() {
   <span class="i">consume</span>(<span class="a">TOKEN_IDENTIFIER</span>, <span class="s">&quot;Expect class name.&quot;</span>);
   <span class="t">uint8_t</span> <span class="i">nameConstant</span> = <span class="i">identifierConstant</span>(&amp;<span class="i">parser</span>.<span class="i">previous</span>);
@@ -265,107 +228,74 @@ add after <em>function</em>()</div>
   <span class="i">consume</span>(<span class="a">TOKEN_RIGHT_BRACE</span>, <span class="s">&quot;Expect &#39;}&#39; after class body.&quot;</span>);
 }
 </pre></div>
-<div class="source-file-narrow"><em>compiler.c</em>, add after <em>function</em>()</div>
+<div class="source-file-narrow"><em>compiler.c</em>，添加到 <em>function</em>() 之后</div>
 
-<p>Immediately after the <code>class</code> keyword is the class&rsquo;s name. We take that
-identifier and add it to the surrounding function&rsquo;s constant table as a string.
-As you just saw, printing a class shows its name, so the compiler needs to stuff
-the name string somewhere that the runtime can find. The constant table is the
-way to do that.</p>
-<p>The class&rsquo;s <span name="variable">name</span> is also used to bind the class
-object to a variable of the same name. So we declare a variable with that
-identifier right after consuming its token.</p>
+<p>紧跟在 <code>class</code> 关键字后面的是类名。我们把这个标识符作为字符串，加到所在函数的常量表里。刚才已经看到，打印一个类，显示的是它的名字。所以编译器得找个运行时能拿到的地方，存下类名字符串。常量表正合适。</p>
+<p>类的<span name="variable">名字</span>还有另一个用途，要把类对象绑定到一个同名变量上。所以，刚读完这个标识符词法单元，就用它声明一个变量。</p>
 <aside name="variable">
-<p>We could have made class declarations be <em>expressions</em> instead of statements<span class="em">&mdash;</span>they are essentially a literal that produces a value after all. Then users would
-have to explicitly bind the class to a variable themselves like:</p>
+<p>也可以把类声明设计成<em>表达式</em>，毕竟它实质上就是一种产生值的字面量。那样的话，用户就得自己显式地把类绑定到变量上，就像这样。</p>
 <div class="codehilite"><pre><span class="k">var</span> <span class="t">Pie</span> = <span class="k">class</span> {}
 </pre></div>
-<p>Sort of like lambda functions but for classes. But since we generally want
-classes to be named anyway, it makes sense to treat them as declarations.</p>
+<p>有点儿像给类也配上了函数里的 lambda 写法。不过，反正一般都想给类起个名字，所以把它当成声明也很合理。</p>
 </aside>
-<p>Next, we emit a new instruction to actually create the class object at runtime.
-That instruction takes the constant table index of the class&rsquo;s name as an
-operand.</p>
-<p>After that, but before compiling the body of the class, we define the variable
-for the class&rsquo;s name. <em>Declaring</em> the variable adds it to the scope, but recall
-from <a href="local-variables.html#another-scope-edge-case">a previous chapter</a> that we can&rsquo;t <em>use</em> the variable until it&rsquo;s
-<em>defined</em>. For classes, we define the variable before the body. That way, users
-can refer to the containing class inside the bodies of its own methods. That&rsquo;s
-useful for things like factory methods that produce new instances of the class.</p>
-<p>Finally, we compile the body. We don&rsquo;t have methods yet, so right now it&rsquo;s
-simply an empty pair of braces. Lox doesn&rsquo;t require fields to be declared in the
-class, so we&rsquo;re done with the body<span class="em">&mdash;</span>and the parser<span class="em">&mdash;</span>for now.</p>
-<p>The compiler is emitting a new instruction, so let&rsquo;s define that.</p>
+<p>接着，生成一条新指令，在运行时真正创建类对象。这条指令的操作数，就是类名在常量表里的下标。</p>
+<p>做完这一步，还没开始编译类体，我们就把类名对应的变量定义好。<em>声明</em>变量会把它加进作用域，不过还记得<a href="local-variables.html#another-scope-edge-case">前面一章</a>说过的吗？变量得先<em>定义</em>，才能<em>使用</em>。提前定义好这个变量，用户在方法体里就能引用方法所属的类了。要写个能创建该类新实例的工厂方法，这一点就很方便。</p>
+<p>最后编译类体。我们还没做方法，所以现在的类体就只是一对空花括号。Lox 不要求在类里声明字段，眼下类体就处理完了，语法分析器这边也完事了。</p>
+<p>编译器生成了一条新指令，来定义它吧。</p>
 <div class="codehilite"><pre class="insert-before">  OP_RETURN,
 </pre><div class="source-file"><em>chunk.h</em><br>
-in enum <em>OpCode</em></div>
+在枚举 <em>OpCode</em> 中</div>
 <pre class="insert">  <span class="a">OP_CLASS</span>,
 </pre><pre class="insert-after">} OpCode;
 </pre></div>
-<div class="source-file-narrow"><em>chunk.h</em>, in enum <em>OpCode</em></div>
+<div class="source-file-narrow"><em>chunk.h</em>，在枚举 <em>OpCode</em> 中</div>
 
-<p>And add it to the disassembler:</p>
+<p>顺便把它加到反汇编器里。</p>
 <div class="codehilite"><pre class="insert-before">    case OP_RETURN:
       return simpleInstruction(&quot;OP_RETURN&quot;, offset);
 </pre><div class="source-file"><em>debug.c</em><br>
-in <em>disassembleInstruction</em>()</div>
+在 <em>disassembleInstruction</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OP_CLASS</span>:
       <span class="k">return</span> <span class="i">constantInstruction</span>(<span class="s">&quot;OP_CLASS&quot;</span>, <span class="i">chunk</span>, <span class="i">offset</span>);
 </pre><pre class="insert-after">    default:
 </pre></div>
-<div class="source-file-narrow"><em>debug.c</em>, in <em>disassembleInstruction</em>()</div>
+<div class="source-file-narrow"><em>debug.c</em>，在 <em>disassembleInstruction</em>() 中</div>
 
-<p>For such a large-seeming feature, the interpreter support is minimal.</p>
+<p>看上去这么大的一项语言特性，解释器需要做的事却少得可怜。</p>
 <div class="codehilite"><pre class="insert-before">        break;
       }
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">      <span class="k">case</span> <span class="a">OP_CLASS</span>:
         <span class="i">push</span>(<span class="a">OBJ_VAL</span>(<span class="i">newClass</span>(<span class="a">READ_STRING</span>())));
         <span class="k">break</span>;
 </pre><pre class="insert-after">    }
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p>We load the string for the class&rsquo;s name from the constant table and pass that to
-<code>newClass()</code>. That creates a new class object with the given name. We push that
-onto the stack and we&rsquo;re good. If the class is bound to a global variable, then
-the compiler&rsquo;s call to <code>defineVariable()</code> will emit code to store that object
-from the stack into the global variable table. Otherwise, it&rsquo;s right where it
-needs to be on the stack for a new <span name="local">local</span> variable.</p>
+<p>从常量表里加载类名字符串，传给 <code>newClass()</code>。它会用给定的名字创建一个新类对象。把这个对象压栈，就好了。如果类绑定到全局变量上，编译器调用 <code>defineVariable()</code> 时就会生成代码，把对象从栈上存入全局变量表。否则，对象在栈上的位置恰好就是新<span name="local">局部变量</span>该在的位置。</p>
 <aside name="local">
-<p>&ldquo;Local&rdquo; classes<span class="em">&mdash;</span>classes declared inside the body of a function or block, are
-an unusual concept. Many languages don&rsquo;t allow them at all. But since Lox is a
-dynamically typed scripting language, it treats the top level of a program and
-the bodies of functions and blocks uniformly. Classes are just another kind of
-declaration, and since you can declare variables and functions inside blocks,
-you can declare classes in there too.</p>
+<p>“局部”类，也就是声明在函数体或块里的类，是个不太常见的概念。许多语言根本不允许这么做。不过，Lox 是门动态类型的脚本语言，对程序顶层、函数体和块内的代码一视同仁。类声明也是声明的一种。既然可以在块里声明变量和函数，当然也能声明类。</p>
 </aside>
-<p>There you have it, our VM supports classes now. You can run this:</p>
+<p>就这么简单，虚拟机现在支持类了。拿布里欧修面包（Brioche）来试试吧。</p>
 <div class="codehilite"><pre><span class="k">class</span> <span class="t">Brioche</span> {}
 <span class="k">print</span> <span class="t">Brioche</span>;
 </pre></div>
-<p>Unfortunately, printing is about <em>all</em> you can do with classes, so next is
-making them more useful.</p>
-<h2><a href="#instances-of-classes" id="instances-of-classes"><small>27&#8202;.&#8202;3</small>Instances of Classes</a></h2>
-<p>Classes serve two main purposes in a language:</p>
+<p>可惜，打印差不多就是眼下能拿类做的<em>全部</em>事情。接下来，想办法让它们多派些用场。</p>
+<h2><a href="#instances-of-classes" id="instances-of-classes"><small>27&#8202;.&#8202;3</small>类的实例</a></h2>
+<p>在一门语言里，类主要有两个用途。</p>
 <ul>
 <li>
-<p><strong>They are how you create new instances.</strong> Sometimes this involves a <code>new</code>
-keyword, other times it&rsquo;s a method call on the class object, but you usually
-mention the class by name <em>somehow</em> to get a new instance.</p>
+<p><strong>用来创建新实例。</strong> 有的语言要用 <code>new</code> 关键字，有的要调用类对象上的一个方法。总之，要得到一个新实例，通常得<em>想个办法</em>指明类的名字。</p>
 </li>
 <li>
-<p><strong>They contain methods.</strong> These define how all instances of the class
-behave.</p>
+<p><strong>用来容纳方法。</strong> 方法定义了这个类的所有实例都有哪些行为。</p>
 </li>
 </ul>
-<p>We won&rsquo;t get to methods until the next chapter, so for now we will only worry
-about the first part. Before classes can create instances, we need a
-representation for them.</p>
+<p>下一章才轮到方法，眼下只管第一件事。要让类能够创建实例，先得有个表示实例的办法。</p>
 <div class="codehilite"><pre class="insert-before">} ObjClass;
 </pre><div class="source-file"><em>object.h</em><br>
-add after struct <em>ObjClass</em></div>
+添加到结构体 <em>ObjClass</em> 之后</div>
 <pre class="insert">
 
 <span class="k">typedef</span> <span class="k">struct</span> {
@@ -377,29 +307,15 @@ add after struct <em>ObjClass</em></div>
 
 ObjClass* newClass(ObjString* name);
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, add after struct <em>ObjClass</em></div>
+<div class="source-file-narrow"><em>object.h</em>，添加到结构体 <em>ObjClass</em> 之后</div>
 
-<p>Instances know their class<span class="em">&mdash;</span>each instance has a pointer to the class that it
-is an instance of.  We won&rsquo;t use this much in this chapter, but it will become
-critical when we add methods.</p>
-<p>More important to this chapter is how instances store their state. Lox lets
-users freely add fields to an instance at runtime. This means we need a storage
-mechanism that can grow. We could use a dynamic array, but we also want to look
-up fields by name as quickly as possible. There&rsquo;s a data structure that&rsquo;s just
-perfect for quickly accessing a set of values by name and<span class="em">&mdash;</span>even more conveniently<span class="em">&mdash;</span>we&rsquo;ve already implemented it. Each instance stores
-its fields using a hash table.</p>
+<p>每个实例都知道自己属于哪个类。它有个指针，指向创建它的那个类。这一章里还不大会用到它，等添加方法时，它可就至关重要了。</p>
+<p>这一章更要紧的是，实例怎样保存自己的状态。Lox 允许用户在运行时随意给实例添加字段，所以得有一种可以增长的存储结构。可以用动态数组，可我们又希望按名字查找字段时尽量快。有一种数据结构，特别适合按名字快速访问一组值。更巧的是，我们已经实现过了。让每个实例用一张哈希表存放自己的字段吧。</p>
 <aside name="fields">
-<p>Being able to freely add fields to an object at runtime is a big practical
-difference between most dynamic and static languages. Statically typed languages
-usually require fields to be explicitly declared. This way, the compiler knows
-exactly what fields each instance has. It can use that to determine the precise
-amount of memory needed for each instance and the offsets in that memory where
-each field can be found.</p>
-<p>In Lox and other dynamic languages, accessing a field is usually a hash table
-lookup. Constant time, but still pretty heavyweight. In a language like C++,
-accessing a field is as fast as offsetting a pointer by an integer constant.</p>
+<p>运行时能否自由地给对象增添字段，是大多数动态语言和静态语言在实际使用中的一大区别。静态类型语言通常要求显式声明字段。这样，编译器就确切知道每个实例有哪些字段，还能据此算准每个实例需要多少内存，以及每个字段在这块内存里位于什么偏移量。</p>
+<p>在 Lox 和其他动态语言里，访问一个字段通常要查一次哈希表。平均时间复杂度是常数，可操作本身还是挺费事。换成 C++ 这样的语言，访问一个字段，快得就跟给指针加上一个整数常量一样。</p>
 </aside>
-<p>We only need to add an include, and we&rsquo;ve got it.</p>
+<p>只要包含一个头文件，这张表就能用了。</p>
 <div class="codehilite"><pre class="insert-before">#include &quot;chunk.h&quot;
 </pre><div class="source-file"><em>object.h</em></div>
 <pre class="insert"><span class="a">#include &quot;table.h&quot;</span>
@@ -407,27 +323,19 @@ accessing a field is as fast as offsetting a pointer by an integer constant.</p>
 </pre></div>
 <div class="source-file-narrow"><em>object.h</em></div>
 
-<p>This new struct gets a new object type.</p>
+<p>新结构体也要有新的对象类型。</p>
 <div class="codehilite"><pre class="insert-before">  OBJ_FUNCTION,
 </pre><div class="source-file"><em>object.h</em><br>
-in enum <em>ObjType</em></div>
+在枚举 <em>ObjType</em> 中</div>
 <pre class="insert">  <span class="a">OBJ_INSTANCE</span>,
 </pre><pre class="insert-after">  OBJ_NATIVE,
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, in enum <em>ObjType</em></div>
+<div class="source-file-narrow"><em>object.h</em>，在枚举 <em>ObjType</em> 中</div>
 
-<p>I want to slow down a bit here because the Lox <em>language&rsquo;s</em> notion of &ldquo;type&rdquo; and
-the VM <em>implementation&rsquo;s</em> notion of &ldquo;type&rdquo; brush against each other in ways that
-can be confusing. Inside the C code that makes clox, there are a number of
-different types of Obj<span class="em">&mdash;</span>ObjString, ObjClosure, etc. Each has its own internal
-representation and semantics.</p>
-<p>In the Lox <em>language</em>, users can define their own classes<span class="em">&mdash;</span>say Cake and Pie<span class="em">&mdash;</span>and then create instances of those classes. From the user&rsquo;s perspective, an
-instance of Cake is a different type of object than an instance of Pie. But,
-from the VM&rsquo;s perspective, every class the user defines is simply another value
-of type ObjClass. Likewise, each instance in the user&rsquo;s program, no matter what
-class it is an instance of, is an ObjInstance. That one VM object type covers
-instances of all classes. The two worlds map to each other something like this:</p><img src="image/classes-and-instances/lox-clox.png" alt="A set of class declarations and instances, and the runtime representations each maps to."/>
-<p>Got it? OK, back to the implementation. We also get our usual macros.</p>
+<p>这里我想稍微放慢一点儿。Lox 这门<em>语言</em>里的“类型”，和虚拟机的<em>实现</em>里的“类型”，两者碰到一块儿，很容易让人犯迷糊。实现 clox 的 C 代码里，Obj 分为好几种类型，ObjString、ObjClosure 等等。每一种都有各自的内部表示和语义。</p>
+<p>在 Lox 这门<em>语言</em>中，用户可以定义自己的类，比如 Cake 和 Pie，然后创建这些类的实例。在用户看来，Cake 的实例跟 Pie 的实例是不同类型的对象。可在虚拟机看来，用户每定义一个类，无非就是多了一个类型为 ObjClass 的值。同样，用户程序里的每个实例，不管属于哪个类，都是一个 ObjInstance。虚拟机里的这一种对象类型，涵盖了所有类的实例。两个世界里的类型大致是这样对应的。</p><img src="image/classes-and-instances/lox-clox.png" alt="Cake 和 Pie 各对应一个 ObjClass。四个实例各有一个 ObjInstance，分别指向所属的类，并各自持有一张字段表。"/>
+<div class="figure-caption">同是蛋糕，黄油蛋糕用黄油，戚风蛋糕用植物油。同是馅饼，一个包苹果馅，一个包樱桃馅。类可以共享，字段表却是每个实例各有一份。</div>
+<p>弄清楚了吗？好，回到实现。照例，先来一个宏。</p>
 <div class="codehilite"><pre class="insert-before">#define IS_FUNCTION(value)     isObjType(value, OBJ_FUNCTION)
 </pre><div class="source-file"><em>object.h</em></div>
 <pre class="insert"><span class="a">#define IS_INSTANCE(value)     isObjType(value, OBJ_INSTANCE)</span>
@@ -435,7 +343,7 @@ instances of all classes. The two worlds map to each other something like this:<
 </pre></div>
 <div class="source-file-narrow"><em>object.h</em></div>
 
-<p>And:</p>
+<p>再来一个。</p>
 <div class="codehilite"><pre class="insert-before">#define AS_FUNCTION(value)     ((ObjFunction*)AS_OBJ(value))
 </pre><div class="source-file"><em>object.h</em></div>
 <pre class="insert"><span class="a">#define AS_INSTANCE(value)     ((ObjInstance*)AS_OBJ(value))</span>
@@ -443,19 +351,18 @@ instances of all classes. The two worlds map to each other something like this:<
 </pre></div>
 <div class="source-file-narrow"><em>object.h</em></div>
 
-<p>Since fields are added after the instance is created, the &ldquo;constructor&rdquo; function
-only needs to know the class.</p>
+<p>实例创建好之后才会添加字段，所以这个“构造器”只需要知道它属于哪个类。</p>
 <div class="codehilite"><pre class="insert-before">ObjFunction* newFunction();
 </pre><div class="source-file"><em>object.h</em><br>
-add after <em>newFunction</em>()</div>
+添加到 <em>newFunction</em>() 之后</div>
 <pre class="insert"><span class="t">ObjInstance</span>* <span class="i">newInstance</span>(<span class="t">ObjClass</span>* <span class="i">klass</span>);
 </pre><pre class="insert-after">ObjNative* newNative(NativeFn function);
 </pre></div>
-<div class="source-file-narrow"><em>object.h</em>, add after <em>newFunction</em>()</div>
+<div class="source-file-narrow"><em>object.h</em>，添加到 <em>newFunction</em>() 之后</div>
 
-<p>We implement that function here:</p>
+<p>函数在这里实现。</p>
 <div class="codehilite"><div class="source-file"><em>object.c</em><br>
-add after <em>newFunction</em>()</div>
+添加到 <em>newFunction</em>() 之后</div>
 <pre><span class="t">ObjInstance</span>* <span class="i">newInstance</span>(<span class="t">ObjClass</span>* <span class="i">klass</span>) {
   <span class="t">ObjInstance</span>* <span class="i">instance</span> = <span class="a">ALLOCATE_OBJ</span>(<span class="t">ObjInstance</span>, <span class="a">OBJ_INSTANCE</span>);
   <span class="i">instance</span>-&gt;<span class="i">klass</span> = <span class="i">klass</span>;
@@ -463,16 +370,15 @@ add after <em>newFunction</em>()</div>
   <span class="k">return</span> <span class="i">instance</span>;
 }
 </pre></div>
-<div class="source-file-narrow"><em>object.c</em>, add after <em>newFunction</em>()</div>
+<div class="source-file-narrow"><em>object.c</em>，添加到 <em>newFunction</em>() 之后</div>
 
-<p>We store a reference to the instance&rsquo;s class. Then we initialize the field
-table to an empty hash table. A new baby object is born!</p>
-<p>At the sadder end of the instance&rsquo;s lifespan, it gets freed.</p>
+<p>存下对实例所属的类的引用。再把字段表初始化为一张空哈希表。一个小小的对象就这样诞生了！</p>
+<p>到了实例一生中比较伤感的另一头，就该释放它了。</p>
 <div class="codehilite"><pre class="insert-before">      FREE(ObjFunction, object);
       break;
     }
 </pre><div class="source-file"><em>memory.c</em><br>
-in <em>freeObject</em>()</div>
+在 <em>freeObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_INSTANCE</span>: {
       <span class="t">ObjInstance</span>* <span class="i">instance</span> = (<span class="t">ObjInstance</span>*)<span class="i">object</span>;
       <span class="i">freeTable</span>(&amp;<span class="i">instance</span>-&gt;<span class="i">fields</span>);
@@ -481,19 +387,15 @@ in <em>freeObject</em>()</div>
     }
 </pre><pre class="insert-after">    case OBJ_NATIVE:
 </pre></div>
-<div class="source-file-narrow"><em>memory.c</em>, in <em>freeObject</em>()</div>
+<div class="source-file-narrow"><em>memory.c</em>，在 <em>freeObject</em>() 中</div>
 
-<p>The instance owns its field table so when freeing the instance, we also free the
-table. We don&rsquo;t explicitly free the entries <em>in</em> the table, because there may
-be other references to those objects. The garbage collector will take care of
-those for us. Here we free only the entry array of the table itself.</p>
-<p>Speaking of the garbage collector, it needs support for tracing through
-instances.</p>
+<p>字段表归实例所有，所以释放实例时还要把表一起释放掉。不过，表<em>里面</em>的各项所引用的对象，我们不会逐一显式释放，毕竟还可能有别的地方引用它们。这些对象交给垃圾回收器照看。这里释放的只是表里用来存放条目的数组。</p>
+<p>说到垃圾回收器，它还得能追踪实例里的引用。</p>
 <div class="codehilite"><pre class="insert-before">      markArray(&amp;function-&gt;chunk.constants);
       break;
     }
 </pre><div class="source-file"><em>memory.c</em><br>
-in <em>blackenObject</em>()</div>
+在 <em>blackenObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_INSTANCE</span>: {
       <span class="t">ObjInstance</span>* <span class="i">instance</span> = (<span class="t">ObjInstance</span>*)<span class="i">object</span>;
       <span class="i">markObject</span>((<span class="t">Obj</span>*)<span class="i">instance</span>-&gt;<span class="i">klass</span>);
@@ -502,43 +404,30 @@ in <em>blackenObject</em>()</div>
     }
 </pre><pre class="insert-after">    case OBJ_UPVALUE:
 </pre></div>
-<div class="source-file-narrow"><em>memory.c</em>, in <em>blackenObject</em>()</div>
+<div class="source-file-narrow"><em>memory.c</em>，在 <em>blackenObject</em>() 中</div>
 
-<p>If the instance is alive, we need to keep its class around. Also, we need to
-keep every object referenced by the instance&rsquo;s fields. Most live objects that
-are not roots are reachable because some instance refers to the object in a
-field. Fortunately, we already have a nice <code>markTable()</code> function to make
-tracing them easy.</p>
-<p>Less critical but still important is printing.</p>
+<p>只要实例还活着，它所属的类就得留着。实例字段引用的每个对象，也都得保留下来。很多本身并不是根的活对象，之所以可达，就是因为某个实例的字段引用了它。好在我们已经有了顺手的 <code>markTable()</code> 函数，追踪这些引用很容易。</p>
+<p>还有一件事虽没那么关键，却也不能少。得让用户能打印实例。</p>
 <div class="codehilite"><pre class="insert-before">      break;
 </pre><div class="source-file"><em>object.c</em><br>
-in <em>printObject</em>()</div>
+在 <em>printObject</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OBJ_INSTANCE</span>:
       <span class="i">printf</span>(<span class="s">&quot;%s instance&quot;</span>,
              <span class="a">AS_INSTANCE</span>(<span class="i">value</span>)-&gt;<span class="i">klass</span>-&gt;<span class="i">name</span>-&gt;<span class="i">chars</span>);
       <span class="k">break</span>;
 </pre><pre class="insert-after">    case OBJ_NATIVE:
 </pre></div>
-<div class="source-file-narrow"><em>object.c</em>, in <em>printObject</em>()</div>
+<div class="source-file-narrow"><em>object.c</em>，在 <em>printObject</em>() 中</div>
 
-<p><span name="print">An</span> instance prints its name followed by &ldquo;instance&rdquo;.
-(The &ldquo;instance&rdquo; part is mainly so that classes and instances don&rsquo;t print the
-same.)</p>
+<p>打印<span name="print">实例</span>时，先打印它的类名，再跟上“instance”。（加上“instance”主要是为了让类和实例打印出来不至于一模一样。）</p>
 <aside name="print">
-<p>Most object-oriented languages let a class define some sort of <code>toString()</code>
-method that lets the class specify how its instances are converted to a string
-and printed. If Lox was less of a toy language, I would want to support that
-too.</p>
+<p>大多数面向对象语言都允许类定义一个类似 <code>toString()</code> 的方法，指定它的实例要怎样转换成字符串、打印出来。要是 Lox 再往实用语言的方向走几步，我也想加上这个功能。</p>
 </aside>
-<p>The real fun happens over in the interpreter. Lox has no special <code>new</code> keyword.
-The way to create an instance of a class is to invoke the class itself as if it
-were a function. The runtime already supports function calls, and it checks the
-type of object being called to make sure the user doesn&rsquo;t try to invoke a number
-or other invalid type.</p>
-<p>We extend that runtime checking with a new case.</p>
+<p>真正好玩的部分在解释器里。Lox 没有专门的 <code>new</code> 关键字。要创建一个类的实例，就把类本身当成函数来调用。运行时已经支持函数调用了，而且会检查被调用对象的类型，免得用户试图调用一个数字，或是其他不能调用的东西。</p>
+<p>我们把运行时的类型检查再扩充一个分支。</p>
 <div class="codehilite"><pre class="insert-before">    switch (OBJ_TYPE(callee)) {
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>callValue</em>()</div>
+在 <em>callValue</em>() 中</div>
 <pre class="insert">      <span class="k">case</span> <span class="a">OBJ_CLASS</span>: {
         <span class="t">ObjClass</span>* <span class="i">klass</span> = <span class="a">AS_CLASS</span>(<span class="i">callee</span>);
         <span class="i">vm</span>.<span class="i">stackTop</span>[-<span class="i">argCount</span> - <span class="n">1</span>] = <span class="a">OBJ_VAL</span>(<span class="i">newInstance</span>(<span class="i">klass</span>));
@@ -546,53 +435,37 @@ in <em>callValue</em>()</div>
       }
 </pre><pre class="insert-after">      case OBJ_CLOSURE:
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>callValue</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>callValue</em>() 中</div>
 
-<p>If the value being called<span class="em">&mdash;</span>the object that results when evaluating the
-expression to the left of the opening parenthesis<span class="em">&mdash;</span>is a class, then we treat
-it as a constructor call. We <span name="args">create</span> a new instance of
-the called class and store the result on the stack.</p>
+<p>先看左圆括号前的表达式求出了什么值。如果是个类，就把这次调用当作构造器调用。我们<span name="args">创建</span>一个该类的新实例，放进原本存放类对象的栈槽。</p>
 <aside name="args">
-<p>We ignore any arguments passed to the call for now. We&rsquo;ll revisit this code in
-the <a href="methods-and-initializers.html">next chapter</a> when we add support for initializers.</p>
+<p>目前先不处理调用时传来的实参。等<a href="methods-and-initializers.html">下一章</a>支持初始化器时，我们还会回到这段代码。（译注：这一版还没把实参从栈上移走。比如给空类 Brioche 传入 42，再打印调用结果，看到的会是栈顶的 42。本章试运行时请用空实参列表。）</p>
 </aside>
-<p>We&rsquo;re one step farther. Now we can define classes and create instances of them.</p>
+<p>又往前走了一步。现在既能定义类，也能创建它的实例了。</p>
 <div class="codehilite"><pre><span class="k">class</span> <span class="t">Brioche</span> {}
 <span class="k">print</span> <span class="t">Brioche</span>();
 </pre></div>
-<p>Note the parentheses after <code>Brioche</code> on the second line now. This prints
-&ldquo;Brioche instance&rdquo;.</p>
-<h2><a href="#get-and-set-expressions" id="get-and-set-expressions"><small>27&#8202;.&#8202;4</small>Get and Set Expressions</a></h2>
-<p>Our object representation for instances can already store state, so all that
-remains is exposing that functionality to the user. Fields are accessed and
-modified using get and set expressions. Not one to break with tradition, Lox
-uses the classic &ldquo;dot&rdquo; syntax:</p>
+<p>注意，这次第二行的 <code>Brioche</code> 后面跟了一对圆括号。这回打印出来的是“Brioche instance”，也就是 Brioche 类的一个实例。</p>
+<h2><a href="#get-and-set-expressions" id="get-and-set-expressions"><small>27&#8202;.&#8202;4</small>取值表达式与设值表达式</a></h2>
+<p>用来表示实例的对象已经能存储状态了，剩下的事就是把这个能力交给用户。要访问和修改字段，我们用取值表达式和设值表达式。Lox 也没打算打破传统，沿用的是经典的“点号”语法。</p>
 <div class="codehilite"><pre><span class="i">eclair</span>.<span class="i">filling</span> = <span class="s">&quot;pastry creme&quot;</span>;
 <span class="k">print</span> <span class="i">eclair</span>.<span class="i">filling</span>;
 </pre></div>
-<p>The period<span class="em">&mdash;</span>full stop for my English friends<span class="em">&mdash;</span>works <span
-name="sort">sort</span> of like an infix operator. There is an expression to the
-left that is evaluated first and produces an instance. After that is the <code>.</code>
-followed by a field name. Since there is a preceding operand, we hook this into
-the parse table as an infix expression.</p>
+<p>第一行给闪电泡芙（eclair）填上卡仕达酱，第二行再读出馅料（filling）。字段名前面这个小圆点，也就是英文里的句号，用起来<span name="sort">有点儿</span>像个中缀运算符。左边有个表达式，先给它求值，得到一个实例。接着是 <code>.</code>，后面跟着字段名。既然前面有操作数，就把它当作中缀表达式接到语法分析规则表里。</p>
 <aside name="sort">
-<p>I say &ldquo;sort of&rdquo; because the right-hand side after the <code>.</code> is not an expression,
-but a single identifier whose semantics are handled by the get or set expression
-itself. It&rsquo;s really closer to a postfix expression.</p>
+<p>之所以说“有点儿像”，是因为 <code>.</code> 右边只有一个标识符，并不是表达式。这个标识符的语义直接由取值或设值表达式来解释。细说起来，它跟后缀表达式更像。</p>
 </aside>
 <div class="codehilite"><pre class="insert-before">  [TOKEN_COMMA]         = {NULL,     NULL,   PREC_NONE},
 </pre><div class="source-file"><em>compiler.c</em><br>
-replace 1 line</div>
+替换 1 行</div>
 <pre class="insert">  [<span class="a">TOKEN_DOT</span>]           = {<span class="a">NULL</span>,     <span class="i">dot</span>,    <span class="a">PREC_CALL</span>},
 </pre><pre class="insert-after">  [TOKEN_MINUS]         = {unary,    binary, PREC_TERM},
 </pre></div>
-<div class="source-file-narrow"><em>compiler.c</em>, replace 1 line</div>
+<div class="source-file-narrow"><em>compiler.c</em>，替换 1 行</div>
 
-<p>As in other languages, the <code>.</code> operator binds tightly, with precedence as high
-as the parentheses in a function call. After the parser consumes the dot token,
-it dispatches to a new parse function.</p>
+<p>跟其他语言一样，<code>.</code> 运算符结合得很紧，优先级跟函数调用的圆括号一样高。语法分析器读掉点号词法单元之后，就转到一个新的分析函数。</p>
 <div class="codehilite"><div class="source-file"><em>compiler.c</em><br>
-add after <em>call</em>()</div>
+添加到 <em>call</em>() 之后</div>
 <pre><span class="k">static</span> <span class="t">void</span> <span class="i">dot</span>(<span class="t">bool</span> <span class="i">canAssign</span>) {
   <span class="i">consume</span>(<span class="a">TOKEN_IDENTIFIER</span>, <span class="s">&quot;Expect property name after &#39;.&#39;.&quot;</span>);
   <span class="t">uint8_t</span> <span class="i">name</span> = <span class="i">identifierConstant</span>(&amp;<span class="i">parser</span>.<span class="i">previous</span>);
@@ -605,103 +478,72 @@ add after <em>call</em>()</div>
   }
 }
 </pre></div>
-<div class="source-file-narrow"><em>compiler.c</em>, add after <em>call</em>()</div>
+<div class="source-file-narrow"><em>compiler.c</em>，添加到 <em>call</em>() 之后</div>
 
-<p>The parser expects to find a <span name="prop">property</span> name immediately
-after the dot. We load that token&rsquo;s lexeme into the constant table as a string
-so that the name is available at runtime.</p>
+<p>语法分析器要求点号之后紧跟一个<span name="prop">属性</span>名。我们把这个词法单元的词素作为字符串存进常量表，运行时就能取到这个名字了。</p>
 <aside name="prop">
-<p>The compiler uses &ldquo;property&rdquo; instead of &ldquo;field&rdquo; here because, remember, Lox also
-lets you use dot syntax to access a method without calling it. &ldquo;Property&rdquo; is the
-general term we use to refer to any named entity you can access on an instance.
-Fields are the subset of properties that are backed by the instance&rsquo;s state.</p>
+<p>编译器这里用的是“属性”而非“字段”。别忘了，在 Lox 里，还可以用点号语法取出一个方法，却不调用它。“属性”是个统称，实例上凡是有名字、能访问的东西都算。字段则是属性的一个子集，背后对应着实例里存储的状态。</p>
 </aside>
-<p>We have two new expression forms<span class="em">&mdash;</span>getters and setters<span class="em">&mdash;</span>that this one
-function handles. If we see an equals sign after the field name, it must be a
-set expression that is assigning to a field. But we don&rsquo;t <em>always</em> allow an
-equals sign after the field to be compiled. Consider:</p>
+<p>取值和设值这两种新表达式，全由这一个函数处理。看到字段名后面紧跟一个等号，第一反应自然是把它当成给字段赋值的设值表达式。可即便看到了等号，也<em>不是每次</em>都能把它一起编译掉。请看。</p>
 <div class="codehilite"><pre><span class="i">a</span> + <span class="i">b</span>.<span class="i">c</span> = <span class="n">3</span>
 </pre></div>
-<p>This is syntactically invalid according to Lox&rsquo;s grammar, which means our Lox
-implementation is obligated to detect and report the error. If <code>dot()</code> silently
-parsed the <code>= 3</code> part, we would incorrectly interpret the code as if the user
-had written:</p>
+<p>按照 Lox 的文法，这段代码有语法错误。既然如此，我们的 Lox 实现就有责任发现并报告它。要是 <code>dot()</code> 一声不吭地把 <code>= 3</code> 这部分也分析进去，就会把代码错误地理解成用户写的是下面这样。</p>
 <div class="codehilite"><pre><span class="i">a</span> + (<span class="i">b</span>.<span class="i">c</span> = <span class="n">3</span>)
 </pre></div>
-<p>The problem is that the <code>=</code> side of a set expression has much lower precedence
-than the <code>.</code> part. The parser may call <code>dot()</code> in a context that is too high
-precedence to permit a setter to appear. To avoid incorrectly allowing that, we
-parse and compile the equals part only when <code>canAssign</code> is true. If an equals
-token appears when <code>canAssign</code> is false, <code>dot()</code> leaves it alone and returns. In
-that case, the compiler will eventually unwind up to <code>parsePrecedence()</code>, which
-stops at the unexpected <code>=</code> still sitting as the next token and reports an
-error.</p>
-<p>If we find an <code>=</code> in a context where it <em>is</em> allowed, then we compile the
-expression that follows. After that, we emit a new <span
-name="set"><code>OP_SET_PROPERTY</code></span> instruction. That takes a single operand for
-the index of the property name in the constant table. If we didn&rsquo;t compile a set
-expression, we assume it&rsquo;s a getter and emit an <code>OP_GET_PROPERTY</code> instruction,
-which also takes an operand for the property name.</p>
+<p>问题在于，设值表达式里 <code>=</code> 那一部分的优先级，比 <code>.</code> 那一部分低得多。语法分析器调用 <code>dot()</code> 的时候，所处上下文要求的优先级可能太高，容不下设值表达式。为了不把这种写法误判为合法，只有 <code>canAssign</code> 为真时，才分析并编译等号开始的那一部分。要是 <code>canAssign</code> 为假时遇到了等号，<code>dot()</code> 就把它留在原处，直接返回。编译器最终会一层层返回到允许赋值的那次 <code>parsePrecedence()</code> 调用。它发现 <code>=</code> 还在原地，就会报告赋值目标不合法。</p>
+<p>如果遇到 <code>=</code>，而且当前上下文<em>允许</em>赋值，就编译它后面的表达式。然后生成一条新的 <span name="set"><code>OP_SET_PROPERTY</code></span> 指令。它只有一个操作数，表示属性名在常量表里的下标。如果没编译设值表达式，就当成取值表达式，生成一条 <code>OP_GET_PROPERTY</code> 指令。它同样带一个指明属性名的操作数。</p>
 <aside name="set">
-<p>You can&rsquo;t <em>set</em> a non-field property, so I suppose that instruction could have
-been <code>OP_SET_FIELD</code>, but I thought it looked nicer to be consistent with the get
-instruction.</p>
+<p>能被<em>赋值</em>的属性只能是字段，所以这条指令大概也可以叫 <code>OP_SET_FIELD</code>。不过我觉得，跟取值指令的名字保持一致，看上去更顺眼。</p>
 </aside>
-<p>Now is a good time to define these two new instructions.</p>
+<p>趁现在，把两条新指令定义好。</p>
 <div class="codehilite"><pre class="insert-before">  OP_SET_UPVALUE,
 </pre><div class="source-file"><em>chunk.h</em><br>
-in enum <em>OpCode</em></div>
+在枚举 <em>OpCode</em> 中</div>
 <pre class="insert">  <span class="a">OP_GET_PROPERTY</span>,
   <span class="a">OP_SET_PROPERTY</span>,
 </pre><pre class="insert-after">  OP_EQUAL,
 </pre></div>
-<div class="source-file-narrow"><em>chunk.h</em>, in enum <em>OpCode</em></div>
+<div class="source-file-narrow"><em>chunk.h</em>，在枚举 <em>OpCode</em> 中</div>
 
-<p>And add support for disassembling them:</p>
+<p>再让反汇编器也认识它们。</p>
 <div class="codehilite"><pre class="insert-before">      return byteInstruction(&quot;OP_SET_UPVALUE&quot;, chunk, offset);
 </pre><div class="source-file"><em>debug.c</em><br>
-in <em>disassembleInstruction</em>()</div>
+在 <em>disassembleInstruction</em>() 中</div>
 <pre class="insert">    <span class="k">case</span> <span class="a">OP_GET_PROPERTY</span>:
       <span class="k">return</span> <span class="i">constantInstruction</span>(<span class="s">&quot;OP_GET_PROPERTY&quot;</span>, <span class="i">chunk</span>, <span class="i">offset</span>);
     <span class="k">case</span> <span class="a">OP_SET_PROPERTY</span>:
       <span class="k">return</span> <span class="i">constantInstruction</span>(<span class="s">&quot;OP_SET_PROPERTY&quot;</span>, <span class="i">chunk</span>, <span class="i">offset</span>);
 </pre><pre class="insert-after">    case OP_EQUAL:
 </pre></div>
-<div class="source-file-narrow"><em>debug.c</em>, in <em>disassembleInstruction</em>()</div>
+<div class="source-file-narrow"><em>debug.c</em>，在 <em>disassembleInstruction</em>() 中</div>
 
-<h3><a href="#interpreting-getter-and-setter-expressions" id="interpreting-getter-and-setter-expressions"><small>27&#8202;.&#8202;4&#8202;.&#8202;1</small>Interpreting getter and setter expressions</a></h3>
-<p>Sliding over to the runtime, we&rsquo;ll start with get expressions since those are a
-little simpler.</p>
+<h3><a href="#interpreting-getter-and-setter-expressions" id="interpreting-getter-and-setter-expressions"><small>27&#8202;.&#8202;4&#8202;.&#8202;1</small>解释执行取值和设值表达式</a></h3>
+<p>转到运行时。取值表达式简单些，先从它开始。</p>
 <div class="codehilite"><pre class="insert-before">      }
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">      <span class="k">case</span> <span class="a">OP_GET_PROPERTY</span>: {
         <span class="t">ObjInstance</span>* <span class="i">instance</span> = <span class="a">AS_INSTANCE</span>(<span class="i">peek</span>(<span class="n">0</span>));
         <span class="t">ObjString</span>* <span class="i">name</span> = <span class="a">READ_STRING</span>();
 
         <span class="t">Value</span> <span class="i">value</span>;
         <span class="k">if</span> (<span class="i">tableGet</span>(&amp;<span class="i">instance</span>-&gt;<span class="i">fields</span>, <span class="i">name</span>, &amp;<span class="i">value</span>)) {
-          <span class="i">pop</span>(); <span class="c">// Instance.</span>
+          <span class="i">pop</span>(); <span class="c">// 弹出实例。</span>
           <span class="i">push</span>(<span class="i">value</span>);
           <span class="k">break</span>;
         }
       }
 </pre><pre class="insert-after">      case OP_EQUAL: {
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p>When the interpreter reaches this instruction, the expression to the left of the
-dot has already been executed and the resulting instance is on top of the stack.
-We read the field name from the constant pool and look it up in the instance&rsquo;s
-field table. If the hash table contains an entry with that name, we pop the
-instance and push the entry&rsquo;s value as the result.</p>
-<p>Of course, the field might not exist. In Lox, we&rsquo;ve defined that to be a runtime
-error. So we add a check for that and abort if it happens.</p>
+<p>解释器执行到这条指令时，点号左边的表达式已经求值完毕，得到的实例就在栈顶。从常量表里读出字段名，在实例的字段表里查找。如果找到了与这个名字匹配的条目，就把实例弹栈，再把条目里的值作为结果压栈。</p>
+<p>当然，字段有可能根本不存在。Lox 规定，这是个运行时错误。所以得加一道检查，碰上这种情况就终止执行。（译注：请把下面这段也写完再编译。否则，一旦查找失败，程序就会接着执行下一个 <code>case</code> 分支。）</p>
 <div class="codehilite"><pre class="insert-before">          push(value);
           break;
         }
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">
 
         <span class="i">runtimeError</span>(<span class="s">&quot;Undefined property &#39;%s&#39;.&quot;</span>, <span class="i">name</span>-&gt;<span class="i">chars</span>);
@@ -709,34 +551,21 @@ in <em>run</em>()</div>
 </pre><pre class="insert-after">      }
       case OP_EQUAL: {
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p><span name="field">There</span> is another failure mode to handle which you&rsquo;ve
-probably noticed. The above code assumes the expression to the left of the dot
-did evaluate to an ObjInstance. But there&rsquo;s nothing preventing a user from
-writing this:</p>
+<p><span name="field">还有</span>一种出错的情况需要处理，你多半也注意到了。上面的代码假定点号左边的表达式确实求出了一个 ObjInstance。可用户完全可以写出这样的代码。</p>
 <div class="codehilite"><pre><span class="k">var</span> <span class="i">obj</span> = <span class="s">&quot;not an instance&quot;</span>;
 <span class="k">print</span> <span class="i">obj</span>.<span class="i">field</span>;
 </pre></div>
-<p>The user&rsquo;s program is wrong, but the VM still has to handle it with some grace.
-Right now, it will misinterpret the bits of the ObjString as an ObjInstance and,
-I don&rsquo;t know, catch on fire or something definitely not graceful.</p>
-<p>In Lox, only instances are allowed to have fields. You can&rsquo;t stuff a field onto
-a string or number. So we need to check that the value is an instance before
-accessing any fields on it.</p>
+<p>用户的程序是写错了，虚拟机也还是得体面地应对。照现在的写法，它会把 ObjString 的那串比特错当成 ObjInstance，接下来嘛，谁知道呢，没准儿就着火了。反正肯定谈不上体面。</p>
+<p>在 Lox 里，只有实例才允许有字段。没法给一个字符串或数字硬塞个字段进去。所以，访问字段之前，得先检查这个值是不是实例。</p>
 <aside name="field">
-<p>Lox <em>could</em> support adding fields to values of other types. It&rsquo;s our language
-and we can do what we want. But it&rsquo;s likely a bad idea. It significantly
-complicates the implementation in ways that hurt performance<span class="em">&mdash;</span>for example,
-string interning gets a lot harder.</p>
-<p>Also, it raises gnarly semantic questions around the equality and identity of
-values. If I attach a field to the number <code>3</code>, does the result of <code>1 + 2</code> have
-that field as well? If so, how does the implementation track that? If not, are
-those two resulting &ldquo;threes&rdquo; still considered equal?</p>
+<p>Lox <em>当然可以</em>支持给其他类型的值添加字段。这是我们自己的语言，爱怎么定就怎么定。不过，这多半是个馊主意。实现会复杂得多，性能也会受牵连。比如，字符串驻留就麻烦多了。</p>
+<p>另外，值的相等性和同一性也会冒出些棘手的语义问题。假设我给数字 <code>3</code> 加了个字段，<code>1 + 2</code> 的结果也有这个字段吗？有的话，语言实现怎么记录这回事？没有的话，这两个“三”还算相等吗？</p>
 </aside>
 <div class="codehilite"><pre class="insert-before">      case OP_GET_PROPERTY: {
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">        <span class="k">if</span> (!<span class="a">IS_INSTANCE</span>(<span class="i">peek</span>(<span class="n">0</span>))) {
           <span class="i">runtimeError</span>(<span class="s">&quot;Only instances have properties.&quot;</span>);
           <span class="k">return</span> <span class="a">INTERPRET_RUNTIME_ERROR</span>;
@@ -744,16 +573,14 @@ in <em>run</em>()</div>
 
 </pre><pre class="insert-after">        ObjInstance* instance = AS_INSTANCE(peek(0));
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p>If the value on the stack isn&rsquo;t an instance, we report a runtime error and
-safely exit.</p>
-<p>Of course, get expressions are not very useful when no instances have any
-fields. For that we need setters.</p>
+<p>如果栈上的值不是实例，就报告运行时错误，安全退出。</p>
+<p>当然，要是所有实例都没有字段，取值表达式也没什么用。要有字段，还得靠设值表达式。</p>
 <div class="codehilite"><pre class="insert-before">        return INTERPRET_RUNTIME_ERROR;
       }
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">      <span class="k">case</span> <span class="a">OP_SET_PROPERTY</span>: {
         <span class="t">ObjInstance</span>* <span class="i">instance</span> = <span class="a">AS_INSTANCE</span>(<span class="i">peek</span>(<span class="n">1</span>));
         <span class="i">tableSet</span>(&amp;<span class="i">instance</span>-&gt;<span class="i">fields</span>, <span class="a">READ_STRING</span>(), <span class="i">peek</span>(<span class="n">0</span>));
@@ -764,32 +591,21 @@ in <em>run</em>()</div>
       }
 </pre><pre class="insert-after">      case OP_EQUAL: {
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p>This is a little more complex than <code>OP_GET_PROPERTY</code>. When this executes, the
-top of the stack has the instance whose field is being set and above that, the
-value to be stored. Like before, we read the instruction&rsquo;s operand and find the
-field name string. Using that, we store the value on top of the stack into the
-instance&rsquo;s field table.</p>
-<p>After that is a little <span name="stack">stack</span> juggling. We pop the
-stored value off, then pop the instance, and finally push the value back on. In
-other words, we remove the <em>second</em> element from the stack while leaving the top
-alone. A setter is itself an expression whose result is the assigned value, so
-we need to leave that value on the stack. Here&rsquo;s what I mean:</p>
+<p>这比 <code>OP_GET_PROPERTY</code> 稍微复杂一点儿。执行这条指令时，栈顶是要存入的值，它下面紧挨着的就是要设置字段的实例。跟先前一样，读出指令的操作数，找到字段名字符串。然后用这个名字，把栈顶的值存进实例的字段表里。</p>
+<p>接下来得把<span name="stack">栈</span>上的东西稍微倒腾一下。先弹出刚才存入字段的值，再弹出实例，最后把那个值压回去。换句话说，我们要从栈顶往下数，去掉<em>第二个</em>元素，留下最上面的那个。设值操作本身也是表达式，求值结果就是所赋的值，所以得把它留在栈上。举个例子。</p>
 <aside name="stack">
-<p>The stack operations go like this:</p><img src="image/classes-and-instances/stack.png" alt="Popping two values and then pushing the first value back on the stack."/>
+<p>栈上的操作过程如下。</p><img src="image/classes-and-instances/stack.png" alt="先弹出字符串 &quot;grape&quot;，再弹出实例 toast，最后把 &quot;grape&quot; 压回栈顶。"/>
 </aside>
 <div class="codehilite"><pre><span class="k">class</span> <span class="t">Toast</span> {}
 <span class="k">var</span> <span class="i">toast</span> = <span class="t">Toast</span>();
-<span class="k">print</span> <span class="i">toast</span>.<span class="i">jam</span> = <span class="s">&quot;grape&quot;</span>; <span class="c">// Prints &quot;grape&quot;.</span>
+<span class="k">print</span> <span class="i">toast</span>.<span class="i">jam</span> = <span class="s">&quot;grape&quot;</span>; <span class="c">// 打印 &quot;grape&quot;。</span>
 </pre></div>
-<p>Unlike when reading a field, we don&rsquo;t need to worry about the hash table not
-containing the field. A setter implicitly creates the field if needed. We do
-need to handle the user incorrectly trying to store a field on a value that
-isn&rsquo;t an instance.</p>
+<p>跟读取字段不同，写入时不用担心哈希表里找不到这个字段。需要的话，设值表达式会隐式地创建它。倒是还有一种情况得处理。要是用户想给一个值设置字段，可这个值压根儿就不是实例呢？</p>
 <div class="codehilite"><pre class="insert-before">      case OP_SET_PROPERTY: {
 </pre><div class="source-file"><em>vm.c</em><br>
-in <em>run</em>()</div>
+在 <em>run</em>() 中</div>
 <pre class="insert">        <span class="k">if</span> (!<span class="a">IS_INSTANCE</span>(<span class="i">peek</span>(<span class="n">1</span>))) {
           <span class="i">runtimeError</span>(<span class="s">&quot;Only instances have fields.&quot;</span>);
           <span class="k">return</span> <span class="a">INTERPRET_RUNTIME_ERROR</span>;
@@ -797,11 +613,9 @@ in <em>run</em>()</div>
 
 </pre><pre class="insert-after">        ObjInstance* instance = AS_INSTANCE(peek(1));
 </pre></div>
-<div class="source-file-narrow"><em>vm.c</em>, in <em>run</em>()</div>
+<div class="source-file-narrow"><em>vm.c</em>，在 <em>run</em>() 中</div>
 
-<p>Exactly like with get expressions, we check the value&rsquo;s type and report a
-runtime error if it&rsquo;s invalid. And, with that, the stateful side of Lox&rsquo;s
-support for object-oriented programming is in place. Give it a try:</p>
+<p>跟取值指令一样，一进入这条指令，我们就检查目标对象的类型，类型不对就报告运行时错误。（译注：执行设值指令时，等号右侧已经求值完毕。所以，即使目标不是实例，右侧的副作用也可能已经发生。第 12 章的 jlox 则会在求右侧的值之前报错。）至此，Lox 的面向对象编程里跟状态有关的部分就齐了。试试看吧。</p>
 <div class="codehilite"><pre><span class="k">class</span> <span class="t">Pair</span> {}
 
 <span class="k">var</span> <span class="i">pair</span> = <span class="t">Pair</span>();
@@ -809,50 +623,32 @@ support for object-oriented programming is in place. Give it a try:</p>
 <span class="i">pair</span>.<span class="i">second</span> = <span class="n">2</span>;
 <span class="k">print</span> <span class="i">pair</span>.<span class="i">first</span> + <span class="i">pair</span>.<span class="i">second</span>; <span class="c">// 3.</span>
 </pre></div>
-<p>This doesn&rsquo;t really feel very <em>object</em>-oriented. It&rsquo;s more like a strange,
-dynamically typed variant of C where objects are loose struct-like bags of data.
-Sort of a dynamic procedural language. But this is a big step in expressiveness.
-Our Lox implementation now lets users freely aggregate data into bigger units.
-In the next chapter, we will breathe life into those inert blobs.</p>
+<p>这感觉还真没多大“面向<em>对象</em>”的味道。倒更像某种奇特的动态类型版 C，对象就像一个个结构松散的结构体，里面装着一包数据。姑且算是门动态的过程式语言吧。不过，语言的表达能力已经迈出了一大步。现在，用户可以把数据自由地组合成更大的单元了。下一章，咱们就来给这些静静躺着的数据注入生命。</p>
 <div class="challenges">
-<h2><a href="#challenges" id="challenges">Challenges</a></h2>
+<h2><a href="#challenges" id="challenges">挑战</a></h2>
 <ol>
 <li>
-<p>Trying to access a non-existent field on an object immediately aborts the
-entire VM. The user has no way to recover from this runtime error, nor is
-there any way to see if a field exists <em>before</em> trying to access it. It&rsquo;s up
-to the user to ensure on their own that only valid fields are read.</p>
-<p>How do other dynamically typed languages handle missing fields? What do you
-think Lox should do? Implement your solution.</p>
+<p>尝试访问对象上不存在的字段，会立刻终止虚拟机的本次执行。用户既没法从这个运行时错误中恢复，也没法在尝试访问字段<em>之前</em>先看看它是否存在。只能靠用户自己保证，读取的字段都有效。</p>
+<p>其他动态类型语言怎样处理缺失的字段？你觉得 Lox 应该怎么做？实现你的方案。</p>
 </li>
 <li>
-<p>Fields are accessed at runtime by their <em>string</em> name. But that name must
-always appear directly in the source code as an <em>identifier token</em>. A user
-program cannot imperatively build a string value and then use that as the
-name of a field. Do you think they should be able to? Devise a language
-feature that enables that and implement it.</p>
+<p>运行时，字段是按名字这个<em>字符串</em>来访问的。可这个名字始终得以<em>标识符词法单元</em>的形式，直接写在源码里。用户程序没法在运行时拼出一个字符串，再拿它当字段名。你觉得应该允许这样做吗？设计一项支持这种用法的语言特性，并实现它。</p>
 </li>
 <li>
-<p>Conversely, Lox offers no way to <em>remove</em> a field from an instance. You can
-set a field&rsquo;s value to <code>nil</code>, but the entry in the hash table is still
-there. How do other languages handle this? Choose and implement a strategy
-for Lox.</p>
+<p>反过来，Lox 也没提供从实例上<em>删除</em>字段的办法。可以把字段的值设成 <code>nil</code>，可哈希表里的条目还在。其他语言怎样处理这件事？为 Lox 选一种方案并实现它。</p>
 </li>
 <li>
-<p>Because fields are accessed by name at runtime, working with instance state
-is slow. It&rsquo;s technically a constant-time operation<span class="em">&mdash;</span>thanks, hash tables<span class="em">&mdash;</span>but the constant factors are relatively large. This is a major component
-of why dynamic languages are slower than statically typed ones.</p>
-<p>How do sophisticated implementations of dynamically typed languages cope
-with and optimize this?</p>
+<p>运行时要按名字访问字段，所以操作实例状态的速度比较慢。多亏了哈希表，严格说来，平均时间复杂度是常数，可这个常数因子还挺大。这是动态语言通常比静态类型语言慢的一个重要原因。</p>
+<p>成熟的动态类型语言实现怎样应对这个问题，又做了哪些优化？</p>
 </li>
 </ol>
 </div>
 
 <footer>
 <a href="methods-and-initializers.html" class="next">
-  Next Chapter: &ldquo;Methods and Initializers&rdquo; &rarr;
+  下一章《方法与初始化器》 &rarr;
 </a>
-Handcrafted by Robert Nystrom&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
+罗伯特·尼斯特龙（Robert Nystrom）著&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
 </footer>
 </article>
 

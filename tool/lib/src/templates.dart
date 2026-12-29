@@ -38,15 +38,24 @@ class Templates {
 
     Map<String, dynamic>? prev;
     if (book.adjacentPage(page, -1) case var previousPage?) {
-      prev = {'file': previousPage.fileName, 'title': previousPage.title};
+      prev = {
+        'file': previousPage.fileName,
+        'title': previousPage.displayTitle,
+      };
     }
 
     Map<String, dynamic>? next;
     if (book.adjacentPage(page, 1) case var nextPage?) {
       next = {
         'file': nextPage.fileName,
-        'title': nextPage.title,
-        'type': nextPage.isChapter ? 'Chapter' : 'Part',
+        'title': nextPage.displayTitle,
+        'type': nextPage.part?.title == 'Backmatter'
+            ? '下一页'
+            : nextPage.isChapter
+            ? '下一章'
+            : nextPage.chapters.isNotEmpty
+            ? '下一部分'
+            : '下一页',
       };
     }
 
@@ -67,10 +76,16 @@ class Templates {
       'is_frontmatter': isFrontmatter,
       if (isKindle != null) ...<String, dynamic>{
         'is_epub': !isKindle,
+        'part_number': const {
+          'I': '一',
+          'II': '二',
+          'III': '三',
+        }[page.numberString],
         'is_kindle': isKindle,
       },
-      'title': page.title,
-      'part': part,
+      'is_appendix': part == 'Backmatter',
+      'title': page.displayTitle,
+      'part': page.part?.displayTitle,
       'body': body,
       'sections': [
         for (var heading in page.headings.values)
@@ -87,7 +102,7 @@ class Templates {
       'number': page.numberString,
       'prev': prev,
       'next': next,
-      'up': up,
+      'up': book.findChapter(up).displayTitle,
       'up_file': toFileName(up),
       // TODO: Only need this for contents page.
       'part_1': _makePartData(book, 0),
@@ -102,7 +117,7 @@ class Templates {
   Map<String, dynamic> _makePartData(Book book, int partIndex) {
     var partPage = book.parts[partIndex];
     return {
-      'title': partPage.title,
+      'title': partPage.displayTitle,
       'number': partPage.numberString,
       'file': partPage.fileName,
       'chapters': _makeChapterList(partPage),
@@ -113,7 +128,7 @@ class Templates {
     return [
       for (var chapter in part.chapters)
         {
-          'title': chapter.title,
+          'title': chapter.displayTitle,
           'number': chapter.numberString,
           'file': chapter.fileName,
           'design_note': chapter.designNote?.replaceAll("'", '&rsquo;'),

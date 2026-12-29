@@ -1,1 +1,1 @@
-This text is not used. All of the content is in the contents.html template.
+本文件的文字不会显示在目录页上。目录内容全部来自 contents.html 模板。

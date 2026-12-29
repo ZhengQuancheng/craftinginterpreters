@@ -1,217 +1,110 @@
-> You must have a map, no matter how rough. Otherwise you wander all over the
-> place. In *The Lord of the Rings* I never made anyone go farther than he could
-> on a given day.
+> 画得再粗略，地图总得有一张。不然就只能四处乱转。写《魔戒》时，一个人一天能走多远，我最多就让他走多远。
 >
-> <cite>J. R. R. Tolkien</cite>
+> <cite>J. R. R. 托尔金</cite>
 
-We don't want to wander all over the place, so before we set off, let's scan
-the territory charted by previous language implementers. It will help us
-understand where we are going and the alternate routes others have taken.
+我们也不想四处乱转。所以，出发之前，先把前人实现编程语言时绘出的地图摊开看一看。这样既能弄清我们要往哪儿走，也能看看别人还走过哪些路。
 
-First, let me establish a shorthand. Much of this book is about a language's
-*implementation*, which is distinct from the *language itself* in some sort of
-Platonic ideal form. Things like "stack", "bytecode", and "recursive descent",
-are nuts and bolts one particular implementation might use. From the user's
-perspective, as long as the resulting contraption faithfully follows the
-language's specification, it's all implementation detail.
+先约定一种简便的说法。这本书有很大篇幅讲的是语言的*实现*。按柏拉图的理念论来打个比方，这跟作为理想形式存在的*语言本身*是两回事。“栈”“字节码”“递归下降”之类的东西，都是某一种实现可能用到的零部件。在使用者看来，只要最后装出来的这台机器忠实地遵循语言规范，这些统统属于实现细节。
 
-We're going to spend a lot of time on those details, so if I have to write
-"language *implementation*" every single time I mention them, I'll wear my
-fingers off. Instead, I'll use "language" to refer to either a language or an
-implementation of it, or both, unless the distinction matters.
+我们得花很多时间和这些细节打交道。每次提到它们都要敲一遍“语言*实现*”，我的手指非磨秃了不可。所以，除非有必要特意区分，下文说的“语言”可能是指语言本身，也可能是指它的实现，或是两者兼指。
 
-## The Parts of a Language
+## 一门语言由哪些部分组成？ <!-- #the-parts-of-a-language -->
 
-Engineers have been building programming languages since the Dark Ages of
-computing. As soon as we could talk to computers, we discovered doing so was too
-hard, and we enlisted their help. I find it fascinating that even though today's
-machines are literally a million times faster and have orders of magnitude more
-storage, the way we build programming languages is virtually unchanged.
+早在计算机的蛮荒时代，工程师们就开始创造编程语言了。人类刚学会跟计算机说话，就发现这事太费劲，索性请计算机自己来帮忙。有一点我一直觉得很有意思。如今的机器，速度当真比那时快了上百万倍，存储容量也大了好几个数量级，可我们构建编程语言的方式几乎没变。
 
-Though the area explored by language designers is vast, the trails they've
-carved through it are <span name="dead">few</span>. Not every language takes the
-exact same path -- some take a shortcut or two -- but otherwise they are
-reassuringly similar, from Rear Admiral Grace Hopper's first COBOL compiler all
-the way to some hot, new, transpile-to-JavaScript language whose "documentation"
-consists entirely of a single, poorly edited README in a Git repository
-somewhere.
+语言设计者探索过的疆域辽阔无比，踩出来的路却<span name="dead">屈指可数</span>。各种语言走的路线并不完全相同，有些会抄一两条近道。可除此之外，它们相似得让人安心。从海军少将格蕾丝·霍珀当年参与研制的早期 COBOL 编译器，到眼下正当红的某门能转译成 JavaScript 的新语言，莫不如此。后者的全部“文档”，兴许就只有某个 Git 仓库里那份没好好校对过的 README。
 
 <aside name="dead">
 
-There are certainly dead ends, sad little cul-de-sacs of CS papers with zero
-citations and now-forgotten optimizations that only made sense when memory was
-measured in individual bytes.
+当然也有走不通的路。那些冷冷清清的死胡同里，躺着无人引用的计算机科学论文，还有些早已被遗忘的优化技巧。只有在内存还得一个字节一个字节算的年代，它们才派得上用场。
 
 </aside>
 
-I visualize the network of paths an implementation may choose as climbing a
-mountain. You start off at the bottom with the program as raw source text,
-literally just a string of characters. Each phase analyzes the program and
-transforms it to some higher-level representation where the semantics -- what
-the author wants the computer to do -- become more apparent.
+我喜欢把实现一门语言时可选的种种路线想象成翻越一座山。山脚下，程序还是原始的源文本，说白了就是一串字符。我们每爬一段，就分析一次程序，把它转换成抽象层次更高的表示。程序的语义，也就是作者想让计算机做什么，随之越来越清晰。
 
-Eventually we reach the peak. We have a bird's-eye view of the user's program
-and can see what their code *means*. We begin our descent down the other side of
-the mountain. We transform this highest-level representation down to
-successively lower-level forms to get closer and closer to something we know how
-to make the CPU actually execute.
+终于，我们登上了山顶。从这里俯瞰，用户的整个程序尽收眼底，代码的*含义*也一清二楚。接着，我们从山的另一侧往下走，把这种抽象层次最高的表示逐步转换成越来越底层的形式，一步步接近我们能让 CPU 实际执行的东西。
 
-<img src="image/a-map-of-the-territory/mountain.png" alt="The branching paths a language may take over the mountain." class="wide" />
+<img src="image/a-map-of-the-territory/mountain.png" alt="实现一门语言的几条路线。源代码经扫描和语法分析得到语法树，可以直接遍历执行，也可以继续分析、优化，再生成其他形式的代码。" class="wide" />
 
-Let's trace through each of those trails and points of interest. Our journey
-begins on the left with the bare text of the user's source code:
+<div class="figure-caption">从左侧山脚出发，依次经过扫描、语法分析和静态分析。途中可以转去遍历语法树。翻过山顶，沿途还能优化中间表示、转译成另一门高级语言，或生成字节码、机器码。</div>
 
-<img src="image/a-map-of-the-territory/string.png" alt="var average = (min + max) / 2;" />
+我们沿着这几条路线走一趟，看看沿途有哪些值得留意的地方。旅程从图的左侧开始，起点就是用户写下的这行源代码。
 
-### Scanning
+<img src="image/a-map-of-the-territory/string.png" alt="源代码：var average = (min + max) / 2;" />
 
-The first step is **scanning**, also known as **lexing**, or (if you're trying
-to impress someone) **lexical analysis**. They all mean pretty much the same
-thing. I like "lexing" because it sounds like something an evil supervillain
-would do, but I'll use "scanning" because it seems to be marginally more
-commonplace.
+### 扫描 <!-- #scanning -->
 
-A **scanner** (or **lexer**) takes in the linear stream of characters and chunks
-them together into a series of something more akin to <span
-name="word">"words"</span>. In programming languages, each of these words is
-called a **token**. Some tokens are single characters, like `(` and `,`. Others
-may be several characters long, like numbers (`123`), string literals (`"hi!"`),
-and identifiers (`min`).
+第一步叫**扫描**（scanning），也叫 **lexing**。想说得学究气一点，还可以说**词法分析**（lexical analysis）。这几个词的意思差不多。我喜欢 lexing 这个词，听上去像是某个超级大反派会干的勾当。不过，scanning 似乎更常用那么一点儿，所以书里就说“扫描”吧。
+
+**扫描器**（scanner，也叫**词法分析器**，lexer）读入一连串字符，把它们分成一组一组，有点像是给一句话分<span name="word">词</span>。在编程语言里，这样的每个“词”都叫作一个**词法单元**（token）。有的词法单元只有一个字符，比如 `(` 和 `,`。有的则由好几个字符组成，比如数字（`123`）、字符串字面量（`"hi!"`）和标识符（`min`）。
 
 <aside name="word">
 
-"Lexical" comes from the Greek root "lex", meaning "word".
+英语里的 lexical 源自希腊语词根 lex，意思就是“词”。
 
 </aside>
 
-Some characters in a source file don't actually mean anything. Whitespace is
-often insignificant, and comments, by definition, are ignored by the language.
-The scanner usually discards these, leaving a clean sequence of meaningful
-tokens.
+源文件里的某些字符其实并不表达任何意思。空白字符往往无关紧要，而注释按定义就该由语言忽略。扫描器通常会把这些统统丢掉，只留下一串干干净净、有意义的词法单元。
 
-<img src="image/a-map-of-the-territory/tokens.png" alt="[var] [average] [=] [(] [min] [+] [max] [)] [/] [2] [;]" />
+<img src="image/a-map-of-the-territory/tokens.png" alt="扫描得到的词法单元：[var] [average] [=] [(] [min] [+] [max] [)] [/] [2] [;]" />
 
-### Parsing
+### 语法分析 <!-- #parsing -->
 
-The next step is **parsing**. This is where our syntax gets a **grammar** -- the
-ability to compose larger expressions and statements out of smaller parts. Did
-you ever diagram sentences in English class? If so, you've done what a parser
-does, except that English has thousands and thousands of "keywords" and an
-overflowing cornucopia of ambiguity. Programming languages are much simpler.
+接下来是**语法分析**（parsing）。这一步要用到**文法**（grammar），也就是一套描述语法的规则，规定怎样把一个个小部件拼成更大的表达式和语句。你上语文课时，给句子划分过主谓宾、分析过句子结构吗？做过的话，你就已经干过语法分析器的活了。只不过，自然语言里的“关键字”成千上万，歧义更是多得数不清。编程语言可简单多了。
 
-A **parser** takes the flat sequence of tokens and builds a tree structure that
-mirrors the nested nature of the grammar. These trees have a couple of different
-names -- **parse tree** or **abstract syntax tree** -- depending on how
-close to the bare syntactic structure of the source language they are. In
-practice, language hackers usually call them **syntax trees**, **ASTs**, or
-often just **trees**.
+**语法分析器**（parser）接过平铺开来的词法单元序列，建起一棵树，用树形结构体现文法的层层嵌套。根据它保留的原始语法细节有多少，这棵树可以叫**分析树**（parse tree），也可以叫**抽象语法树**（abstract syntax tree）。实际交流时，做语言的人通常称之为**语法树**、**AST**，或者干脆就说**树**。
 
-<img src="image/a-map-of-the-territory/ast.png" alt="An abstract syntax tree." />
+<img src="image/a-map-of-the-territory/ast.png" alt="声明变量 average 的语法树。根节点是变量声明，初始值是除法表达式，左边是 min 与 max 的和，右边是数字 2。" />
 
-Parsing has a long, rich history in computer science that is closely tied to the
-artificial intelligence community. Many of the techniques used today to parse
-programming languages were originally conceived to parse *human* languages by AI
-researchers who were trying to get computers to talk to us.
+在计算机科学里，语法分析的历史源远流长，跟人工智能领域也颇有渊源。今天用来分析编程语言的许多技术，起初都是为分析*人类*语言而发明的。当时，人工智能研究者想让计算机学会跟我们对话。
 
-It turns out human languages were too messy for the rigid grammars those parsers
-could handle, but they were a perfect fit for the simpler artificial grammars of
-programming languages. Alas, we flawed humans still manage to use those simple
-grammars incorrectly, so the parser's job also includes letting us know when we
-do by reporting **syntax errors**.
+结果发现，人类语言太不规整，那些语法分析器只能处理规矩森严的文法，实在应付不来。倒是编程语言的文法，既是人工设计的，又简单得多，恰好合用。可叹的是，人无完人，文法这么简单，我们照样会用错。所以，语法分析器还有一项职责，就是在我们写错时报告**语法错误**。
 
-### Static analysis
+### 静态分析 <!-- #static-analysis -->
 
-The first two stages are pretty similar across all implementations. Now, the
-individual characteristics of each language start coming into play. At this
-point, we know the syntactic structure of the code -- things like which
-expressions are nested in which -- but we don't know much more than that.
+各种语言实现的前两个阶段都大同小异。再往后，各门语言的个性就开始显露出来了。到目前为止，我们知道了代码的语法结构，比如哪个表达式嵌套在哪个表达式里。除此之外，知道的还真不多。
 
-In an expression like `a + b`, we know we are adding `a` and `b`, but we don't
-know what those names refer to. Are they local variables? Global? Where are they
-defined?
+拿 `a + b` 来说，我们知道要把 `a` 和 `b` 加起来，却不知道这两个名字指的是什么。是局部变量吗？还是全局变量？又是在哪儿定义的？
 
-The first bit of analysis that most languages do is called **binding** or
-**resolution**. For each **identifier**, we find out where that name is defined
-and wire the two together. This is where **scope** comes into play -- the region
-of source code where a certain name can be used to refer to a certain
-declaration.
+大多数语言首先要做的分析叫作**绑定**（binding）或**名称解析**（resolution）。我们要为每一个**标识符**找到定义这个名字的地方，把两者关联起来。这里就要用到**作用域**的概念了。一个名字的作用域，就是在源代码中可以用这个名字指代某个特定声明的那片区域。
 
-If the language is <span name="type">statically typed</span>, this is when we
-type check. Once we know where `a` and `b` are declared, we can also figure out
-their types. Then if those types don't support being added to each other, we
-report a **type error**.
+如果这门语言采用<span name="type">静态类型</span>，现在就该做类型检查了。既然知道了 `a` 和 `b` 分别在哪里声明，也就能弄清它们各自的类型。要是这两种类型的值不能相加，就报告**类型错误**。
 
 <aside name="type">
 
-The language we'll build in this book is dynamically typed, so it will do its
-type checking later, at runtime.
+本书要实现的语言采用动态类型，类型检查会留到后面，在程序运行时进行。
 
 </aside>
 
-Take a deep breath. We have attained the summit of the mountain and a sweeping
-view of the user's program. All this semantic insight that is visible to us from
-analysis needs to be stored somewhere. There are a few places we can squirrel it
-away:
+深吸一口气吧。我们已经登上山顶，用户的程序一览无余。分析得来的这些语义信息，总得有个地方存放。可以考虑这么几种办法。
 
-* Often, it gets stored right back as **attributes** on the syntax tree
-  itself -- extra fields in the nodes that aren't initialized during parsing
-  but get filled in later.
+* 常见的做法是把信息直接写回语法树，作为节点的**属性**。为此，节点里会多出几个字段，语法分析时先空着，等到现在再填上。
 
-* Other times, we may store data in a lookup table off to the side. Typically,
-  the keys to this table are identifiers -- names of variables and declarations.
-  In that case, we call it a **symbol table** and the values it associates with
-  each key tell us what that identifier refers to.
+* 有时，我们会在旁边另设一张查找表来存这些数据。通常，这张表以标识符为键，也就是变量和各种声明的名字。这样的表叫作**符号表**。每个键对应的值，告诉我们这个标识符究竟指的是什么。
 
-* The most powerful bookkeeping tool is to transform the tree into an entirely
-  new data structure that more directly expresses the semantics of the code.
-  That's the next section.
+* 记录这些信息最有力的手段，是把整棵树转换成一种全新的数据结构，让代码的语义直接体现在结构里。下一节就来讲它。
 
-Everything up to this point is considered the **front end** of the
-implementation. You might guess everything after this is the **back end**, but
-no. Back in the days of yore when "front end" and "back end" were coined,
-compilers were much simpler. Later researchers invented new phases to stuff
-between the two halves. Rather than discard the old terms, William Wulf and
-company lumped those new phases into the charming but spatially paradoxical name
-**middle end**.
+到目前为止的所有阶段，合起来叫作语言实现的**前端**。你也许会猜，接下来的所有阶段自然就是**后端**了吧？没那么简单。当年“前端”和“后端”刚得名时，编译器确实要简单得多。后来，研究人员陆续发明了一些新阶段，塞在这两头之间。威廉·沃尔夫等人舍不得扔掉老名字，就把新阶段统称为**中端**（middle end）。这名字挺可爱，不过从空间上说，正中间怎么也算一“端”呢？
 
-### Intermediate representations
+### 中间表示 <!-- #intermediate-representations -->
 
-You can think of the compiler as a pipeline where each stage's job is to
-organize the data representing the user's code in a way that makes the next
-stage simpler to implement. The front end of the pipeline is specific to the
-source language the program is written in. The back end is concerned with the
-final architecture where the program will run.
+你可以把编译器想象成一条流水线。每一站都把用户代码转换成一种更便于下一站处理的形式。流水线的前端针对的是编写程序所用的源语言，后端关心的则是程序最终要在哪种体系结构上运行。
 
-In the middle, the code may be stored in some <span name="ir">**intermediate
-representation**</span> (**IR**) that isn't tightly tied to either the source or
-destination forms (hence "intermediate"). Instead, the IR acts as an interface
-between these two languages.
+在两者之间，代码可以存成某种<span name="ir">**中间表示**</span>（intermediate representation，简称 **IR**）。它跟源语言和目标语言的具体形式都没有太紧密的联系，“中间”一词正是由此而来。IR 充当了这两种语言之间的接口。
 
 <aside name="ir">
 
-There are a few well-established styles of IRs out there. Hit your search engine
-of choice and look for "control flow graph", "static single-assignment",
-"continuation-passing style", and "three-address code".
+目前已有几种很成熟的中间表示形式。打开你常用的搜索引擎，搜搜“控制流图”“静态单赋值形式”“续延传递风格”和“三地址码”。
 
 </aside>
 
-This lets you support multiple source languages and target platforms with less
-effort. Say you want to implement Pascal, C, and Fortran compilers, and you want
-to target x86, ARM, and, I dunno, SPARC. Normally, that means you're signing up
-to write *nine* full compilers: Pascal&rarr;x86, C&rarr;ARM, and every other
-combination.
+这样一来，要支持多种源语言和目标平台，就能省下不少功夫。假设你想为 Pascal、C 和 Fortran 写编译器，目标平台有 x86、ARM，再随便挑一个，比如 SPARC 吧。按常规做法，你就揽下了整整*九个*编译器的活儿，得写出 Pascal → x86、C → ARM 等所有组合。
 
-A <span name="gcc">shared</span> intermediate representation reduces that
-dramatically. You write *one* front end for each source language that produces
-the IR. Then *one* back end for each target architecture. Now you can mix and
-match those to get every combination.
+有了<span name="gcc">共用的</span>中间表示，工作量就大大减少了。每种源语言只写*一个*前端，负责生成这种 IR。每种目标体系结构也只写*一个*后端。现在，把前后端任意搭配，所有组合就都齐了。
 
 <aside name="gcc">
 
-If you've ever wondered how [GCC][] supports so many crazy languages and
-architectures, like Modula-3 on Motorola 68k, now you know. Language front ends
-target one of a handful of IRs, mainly [GIMPLE][] and [RTL][]. Target back ends
-like the one for 68k then take those IRs and produce native code.
+你要是一直好奇，[GCC][gcc] 怎么连在摩托罗拉 68k 上跑 Modula-3 这种稀奇古怪的组合都支持，现在就知道了。各种语言的前端各自生成几种 IR 中的一种，主要是 [GIMPLE][gimple] 和 [RTL][rtl]。面向 68k 等目标平台的后端再接过这些 IR，生成本机代码。
 
 [gcc]: https://en.wikipedia.org/wiki/GNU_Compiler_Collection
 [gimple]: https://gcc.gnu.org/onlinedocs/gccint/GIMPLE.html
@@ -219,80 +112,47 @@ like the one for 68k then take those IRs and produce native code.
 
 </aside>
 
-There's another big reason we might want to transform the code into a form that
-makes the semantics more apparent...
+把代码转换成语义更清晰的形式，还有一个很重要的理由……
 
-### Optimization
+### 优化 <!-- #optimization -->
 
-Once we understand what the user's program means, we are free to swap it out
-with a different program that has the *same semantics* but implements them more
-efficiently -- we can **optimize** it.
+弄明白用户的程序是什么意思，我们就可以放手把它换成另一个程序。只要*语义相同*，换个效率更高的实现又何妨？这就是**优化**。
 
-A simple example is **constant folding**: if some expression always evaluates to
-the exact same value, we can do the evaluation at compile time and replace the
-code for the expression with its result. If the user typed in this:
+最简单的例子之一就是**常量折叠**。如果某个表达式不管怎么算，结果始终是同一个值，那我们就可以在编译时把它算出来，用结果替换掉原来的表达式。假设用户写了这么一行代码。
 
 ```java
 pennyArea = 3.14159 * (0.75 / 2) * (0.75 / 2);
 ```
 
-we could do all of that arithmetic in the compiler and change the code to:
+编译器大可以把这些算术全做完，将代码改写成这样。
 
 ```java
 pennyArea = 0.4417860938;
 ```
 
-Optimization is a huge part of the programming language business. Many language
-hackers spend their entire careers here, squeezing every drop of performance
-they can out of their compilers to get their benchmarks a fraction of a percent
-faster. It can become a sort of obsession.
+在编程语言这个行当里，优化占了很大一块。很多人整个职业生涯都耗在这里，想方设法让编译器把最后一点性能也榨出来，哪怕只是让基准测试快上零点几个百分点。干久了，着实容易走火入魔。
 
-We're mostly going to <span name="rathole">hop over that rathole</span> in this
-book. Many successful languages have surprisingly few compile-time
-optimizations. For example, Lua and CPython generate relatively unoptimized
-code, and focus most of their performance effort on the runtime.
+这本书里，我们大体上会<span name="rathole">绕开这个无底洞</span>。不少成功的语言在编译时做的优化少得出奇。比如 Lua 和 CPython，生成的代码都没经过多少优化，提升性能的功夫主要下在了运行时。
 
 <aside name="rathole">
 
-If you can't resist poking your foot into that hole, some keywords to get you
-started are "constant propagation", "common subexpression elimination", "loop
-invariant code motion", "global value numbering", "strength reduction", "scalar
-replacement of aggregates", "dead code elimination", and "loop unrolling".
+要是你实在忍不住想伸只脚进去探探，这里有几个关键词供你入门。搜搜“常量传播”“公共子表达式消除”“循环不变代码外提”“全局值编号”“强度削弱”“聚合对象的标量替换”“死代码消除”和“循环展开”。
 
 </aside>
 
-### Code generation
+### 代码生成 <!-- #code-generation -->
 
-We have applied all of the optimizations we can think of to the user's program.
-The last step is converting it to a form the machine can actually run. In other
-words, **generating code** (or **code gen**), where "code" here usually refers to
-the kind of primitive assembly-like instructions a CPU runs and not the kind of
-"source code" a human might want to read.
+能想到的优化，我们都已经用在用户的程序上了。最后一步是把它转换成机器实际能运行的形式，换句话说，就是**代码生成**（code generation，常简写为 **code gen**）。这里的“代码”通常指 CPU 执行的那种类似汇编的底层指令，离人爱读的“源代码”已经很远了。
 
-Finally, we are in the **back end**, descending the other side of the mountain.
-From here on out, our representation of the code becomes more and more
-primitive, like evolution run in reverse, as we get closer to something our
-simple-minded machine can understand.
+我们终于来到了**后端**，开始沿着山的另一侧往下走。从这里起，就像把进化史倒过来放，代码的表示形式越来越原始，也越来越接近头脑简单的机器能理解的东西。
 
-We have a decision to make. Do we generate instructions for a real CPU or a
-virtual one? If we generate real machine code, we get an executable that the OS
-can load directly onto the chip. Native code is lightning fast, but generating
-it is a lot of work. Today's architectures have piles of instructions, complex
-pipelines, and enough <span name="aad">historical baggage</span> to fill a 747's
-luggage bay.
+现在得做个选择。我们要给真实的 CPU 生成指令，还是给虚拟的 CPU 生成指令？如果生成真正的机器码，就能得到一份可执行文件，操作系统可以直接加载它，交给芯片执行。本机代码跑起来快如闪电，可生成它着实费工夫。如今的处理器体系结构有成堆的指令、复杂的流水线，背负的<span name="aad">历史包袱</span>更是能塞满一架波音 747 的行李舱。
 
-Speaking the chip's language also means your compiler is tied to a specific
-architecture. If your compiler targets [x86][] machine code, it's not going to
-run on an [ARM][] device. All the way back in the '60s, during the
-Cambrian explosion of computer architectures, that lack of portability was a
-real obstacle.
+说芯片听得懂的语言，也就意味着你的编译器跟特定的体系结构绑在了一起。如果编译器生成的是 [x86][x86] 机器码，生成的程序就没法在 [ARM][arm] 设备上直接运行。早在 20 世纪 60 年代，计算机体系结构经历了一场“寒武纪大爆发”，这种缺乏可移植性的局面成了十足的绊脚石。
 
 <aside name="aad">
 
-For example, the [AAD][] ("ASCII Adjust AX Before Division") instruction lets
-you perform division, which sounds useful. Except that instruction takes, as
-operands, two binary-coded decimal digits packed into a single 16-bit register.
-When was the last time *you* needed BCD on a 16-bit machine?
+比如 [AAD][aad] 指令，全称是“ASCII Adjust AX Before Division”，用于在除法前调整 AX 寄存器。能帮你做除法，听起来挺有用吧？只是它的操作数恰好是放在同一个 16 位寄存器里的两个十进制数位，每个数位都用二进制编码。*你*上一次要在 16 位机器上用二进制编码的十进制数（BCD），是什么时候来着？
 
 [aad]: http://www.felixcloutier.com/x86/AAD.html
 
@@ -301,370 +161,194 @@ When was the last time *you* needed BCD on a 16-bit machine?
 [x86]: https://en.wikipedia.org/wiki/X86
 [arm]: https://en.wikipedia.org/wiki/ARM_architecture
 
-To get around that, hackers like Martin Richards and Niklaus Wirth, of BCPL and
-Pascal fame, respectively, made their compilers produce *virtual* machine code.
-Instead of instructions for some real chip, they produced code for a
-hypothetical, idealized machine. Wirth called this **p-code** for *portable*,
-but today, we generally call it **bytecode** because each instruction is often a
-single byte long.
+为了绕开这个障碍，因 BCPL 闻名的马丁·理查兹和因 Pascal 闻名的尼克劳斯·维尔特等人，开始让编译器生成*虚拟*机器码。这些指令是为一台假想的、理想化的机器设计的，不专属于现实中的某款芯片。维尔特称之为 **p-code**，p 取自 *portable*（可移植）。如今，我们一般叫它**字节码**（bytecode），因为其中一条指令往往只占一个字节。
 
-These synthetic instructions are designed to map a little more closely to the
-language's semantics, and not be so tied to the peculiarities of any one
-computer architecture and its accumulated historical cruft. You can think of it
-like a dense, binary encoding of the language's low-level operations.
+设计这些人造指令时，可以让它们更贴近语言本身的语义，少受具体硬件的怪脾气和历史包袱的牵制。用紧凑的二进制形式给这门语言的底层操作编码，得到的就是字节码。
 
-### Virtual machine
+### 虚拟机 <!-- #virtual-machine -->
 
-If your compiler produces bytecode, your work isn't over once that's done. Since
-there is no chip that speaks that bytecode, it's your job to translate. Again,
-you have two options. You can write a little mini-compiler for each target
-architecture that converts the bytecode to native code for that machine. You
-still have to do work for <span name="shared">each</span> chip you support, but
-this last stage is pretty simple and you get to reuse the rest of the compiler
-pipeline across all of the machines you support. You're basically using your
-bytecode as an intermediate representation.
+如果编译器生成的是字节码，事情到这儿还没完。既然没有哪块芯片能直接看懂这套字节码，翻译的活儿就得由你来干。又有两条路可选。你可以为每种目标体系结构写个小编译器，把字节码转换成那种机器的本机代码。虽然支持的<span name="shared">每一款</span>芯片都还得单独照顾，但最后这一步比较简单，前面那一整条编译流水线又能在所有平台上复用。说到底，这相当于拿字节码当中间表示。
 
 <aside name="shared" class="bottom">
 
-The basic principle here is that the farther down the pipeline you push the
-architecture-specific work, the more of the earlier phases you can share across
-architectures.
+这里有个基本原则。把跟特定体系结构有关的工作推到流水线越靠后的位置，前面各阶段能在不同体系结构之间共享的部分就越多。
 
-There is a tension, though. Many optimizations, like register allocation and
-instruction selection, work best when they know the strengths and capabilities
-of a specific chip. Figuring out which parts of your compiler can be shared and
-which should be target-specific is an art.
+不过，这里也有取舍。寄存器分配、指令选择等许多优化，只有摸清特定芯片的长处和本领，才能发挥最大效用。编译器里哪些部分可以共用，哪些应该为目标平台量身定做，其中大有学问。
 
 </aside>
 
-Or you can write a <span name="vm">**virtual machine**</span> (**VM**), a
-program that emulates a hypothetical chip supporting your virtual architecture
-at runtime. Running bytecode in a VM is slower than translating it to native
-code ahead of time because every instruction must be simulated at runtime each
-time it executes. In return, you get simplicity and portability. Implement your
-VM in, say, C, and you can run your language on any platform that has a C
-compiler. This is how the second interpreter we build in this book works.
+另一条路是写一台<span name="vm">**虚拟机**</span>（virtual machine，简称 **VM**）。这其实是个程序，在运行时模拟一块假想的芯片，由它来实现你设计的那套虚拟体系结构。在虚拟机上运行字节码，比预先把它翻译成本机代码慢，因为每条指令每执行一次，运行时就得模拟一次。换来的好处是实现简单、容易移植。假如你用 C 写虚拟机，凡是有 C 编译器的平台，就都能运行你的语言。我们在书里写的第二个解释器走的就是这条路。
 
 <aside name="vm">
 
-The term "virtual machine" also refers to a different kind of abstraction. A
-**system virtual machine** emulates an entire hardware platform and operating
-system in software. This is how you can play Windows games on your Linux
-machine, and how cloud providers give customers the user experience of
-controlling their own "server" without needing to physically allocate separate
-computers for each user.
+“虚拟机”还有另一层意思。**系统虚拟机**用软件模拟出一整套硬件平台，让另一套操作系统在上面运行。这样一来，你可以在 Linux 机器上玩 Windows 游戏。云服务商也可以让每位客户感觉自己独占了一台“服务器”，无须真的为每个人单独配一台计算机。
 
-The kind of VMs we'll talk about in this book are **language virtual machines**
-or **process virtual machines** if you want to be unambiguous.
+想把话说得毫无歧义，可以把本书讨论的这类虚拟机叫作**语言虚拟机**或**进程虚拟机**。
 
 </aside>
 
-### Runtime
+### 运行时系统 <!-- #runtime -->
 
-We have finally hammered the user's program into a form that we can execute. The
-last step is running it. If we compiled it to machine code, we simply tell the
-operating system to load the executable and off it goes. If we compiled it to
-bytecode, we need to start up the VM and load the program into that.
+几经锤炼，用户的程序终于成了可以执行的形式。最后一步就是运行它。如果编译出的是机器码，只需让操作系统加载可执行文件，程序就跑起来了。如果编译出的是字节码，就得启动虚拟机，把程序加载进去。
 
-In both cases, for all but the basest of low-level languages, we usually need
-some services that our language provides while the program is running. For
-example, if the language automatically manages memory, we need a garbage
-collector going in order to reclaim unused bits. If our language supports
-"instance of" tests so you can see what kind of object you have, then we need
-some representation to keep track of the type of each object during execution.
+无论哪种情况，除非语言极为底层，程序运行期间通常都需要语言提供一些服务。比如，语言要是能自动管理内存，就得有个垃圾回收器在工作，把不用的内存收回来。语言要是支持判断“这个对象是不是某个类型的实例”，我们就得想个办法，在执行期间一直记着每个对象的类型。
 
-All of this stuff is going at runtime, so it's called, appropriately, the
-**runtime**. In a fully compiled language, the code implementing the runtime
-gets inserted directly into the resulting executable. In, say, [Go][], each
-compiled application has its own copy of Go's runtime directly embedded in it.
-If the language is run inside an interpreter or VM, then the runtime lives
-there. This is how most implementations of languages like Java, Python, and
-JavaScript work.
+这些东西都在程序运行时发挥作用，合起来就叫作**运行时系统**（runtime），简称“运行时”。对于完全编译成本机代码的语言，实现运行时系统的代码可以直接放进最终的可执行文件里。比如 [Go][go]，编译出来的每个应用程序里都嵌着一份 Go 运行时。如果语言是在解释器或虚拟机里运行的，运行时系统也就安家在里面。Java、Python、JavaScript 等语言的大多数实现都是这么做的。
 
 [go]: https://golang.org/
 
-## Shortcuts and Alternate Routes
+## 近道和其他路线 <!-- #shortcuts-and-alternate-routes -->
 
-That's the long path covering every possible phase you might implement. Many
-languages do walk the entire route, but there are a few shortcuts and alternate
-paths.
+刚才我们走的是条长路，沿途经过了实现一门语言可能涉及的各个阶段。很多语言确实会走完全程，不过也有近道可抄，还有别的路可走。
 
-### Single-pass compilers
+### 单遍编译器 <!-- #single-pass-compilers -->
 
-Some simple compilers interleave parsing, analysis, and code generation so that
-they produce output code directly in the parser, without ever allocating any
-syntax trees or other IRs. These <span name="sdt">**single-pass
-compilers**</span> restrict the design of the language. You have no intermediate
-data structures to store global information about the program, and you don't
-revisit any previously parsed part of the code. That means as soon as you see
-some expression, you need to know enough to correctly compile it.
+一些简单的编译器把语法分析、语义分析和代码生成穿插在一起，直接在语法分析器里输出目标代码，连语法树或其他中间表示都不必创建。这种<span name="sdt">**单遍编译器**</span>会给语言设计带来一些限制。既没有中间数据结构来保存程序的全局信息，也不会回过头来重看已经分析过的代码。也就是说，一见到某个表达式，你手里就得有足够的信息，能把它正确地编译出来。
 
 <aside name="sdt">
 
-[**Syntax-directed translation**][pass] is a structured technique for building
-these all-at-once compilers. You associate an *action* with each piece of the
-grammar, usually one that generates output code. Then, whenever the parser
-matches that chunk of syntax, it executes the action, building up the target
-code one rule at a time.
+[**语法制导翻译**][pass]为构建这种一气呵成的编译器提供了一套有条理的办法。给文法的每个部分关联一个*动作*，通常用来生成目标代码。每当语法分析器匹配到这段语法，就执行相应的动作。这样一条规则接一条规则地匹配，目标代码也就逐渐成形了。
 
 [pass]: https://en.wikipedia.org/wiki/Syntax-directed_translation
 
 </aside>
 
-Pascal and C were designed around this limitation. At the time, memory was so
-precious that a compiler might not even be able to hold an entire *source file*
-in memory, much less the whole program. This is why Pascal's grammar requires
-type declarations to appear first in a block. It's why in C you can't call a
-function above the code that defines it unless you have an explicit forward
-declaration that tells the compiler what it needs to know to generate code for a
-call to the later function.
+Pascal 和 C 在设计时都考虑到了这种限制。那时候内存寸土寸金，编译器可能连一个完整的*源文件*都装不下，更别说整个程序了。所以，Pascal 的文法要求类型声明出现在块的开头。也正因为如此，在 C 里，如果要在定义函数之前调用它，你得先显式地写一条前向声明。这样，编译器才能拿到为这次调用生成代码所需的信息，哪怕函数的定义还在后面。
 
-### Tree-walk interpreters
+### 树遍历解释器 <!-- #tree-walk-interpreters -->
 
-Some programming languages begin executing code right after parsing it to an AST
-(with maybe a bit of static analysis applied). To run the program, the
-interpreter traverses the syntax tree one branch and leaf at a time, evaluating
-each node as it goes.
+有些语言的解释器拿到语法分析生成的 AST，顶多再做一点静态分析，就直接开始执行了。解释器沿着语法树的枝枝叶叶一路遍历，走到哪个节点就对哪个节点求值，程序也就跑起来了。
 
-This implementation style is common for student projects and little languages,
-but is not widely used for <span name="ruby">general-purpose</span> languages
-since it tends to be slow. Some people use "interpreter" to mean only these
-kinds of implementations, but others define that word more generally, so I'll
-use the inarguably explicit **tree-walk interpreter** to refer to these. Our
-first interpreter rolls this way.
+这种实现方式常见于学生作业和小语言。由于速度往往不快，在<span name="ruby">通用语言</span>里用得就少了。有些人说的“解释器”专指这类实现，也有人把这个词用得更宽泛。为免争议，本书就用含义明确的**树遍历解释器**（tree-walk interpreter）来称呼它。我们的第一个解释器就是这么工作的。
 
 <aside name="ruby">
 
-A notable exception is early versions of Ruby, which were tree walkers. At 1.9,
-the canonical implementation of Ruby switched from the original MRI (Matz's Ruby
-Interpreter) to Koichi Sasada's YARV (Yet Another Ruby VM). YARV is a
-bytecode virtual machine.
+早期版本的 Ruby 是个有名的例外，它们用的就是树遍历解释器。到了 1.9 版，Ruby 的标准实现从最初的 MRI（Matz's Ruby Interpreter，松本行弘的 Ruby 解释器）换成了笹田耕一的 YARV（Yet Another Ruby VM，又一个 Ruby 虚拟机）。YARV 是一台字节码虚拟机。
 
 </aside>
 
-### Transpilers
+### 转译器 <!-- #transpilers -->
 
-<span name="gary">Writing</span> a complete back end for a language can be a lot
-of work. If you have some existing generic IR to target, you could bolt your
-front end onto that. Otherwise, it seems like you're stuck. But what if you
-treated some other *source language* as if it were an intermediate
-representation?
+为一门语言<span name="gary">编写</span>完整的后端，工作量可能相当大。如果有现成的通用中间表示可以作为目标，那就把自己的前端接上去。否则，似乎就没辙了。可要是拿另一门*源语言*当中间表示呢？
 
-You write a front end for your language. Then, in the back end, instead of doing
-all the work to *lower* the semantics to some primitive target language, you
-produce a string of valid source code for some other language that's about as
-high level as yours. Then, you use the existing compilation tools for *that*
-language as your escape route off the mountain and down to something you can
-execute.
+你照常为自己的语言写一个前端。到了后端，就不用费尽心思把代码的抽象层次*一降再降*，直到能用某种原始的目标语言写出来。你找一门跟自己的语言抽象层次差不多的高级语言，生成一串符合它语法的源代码。然后，借用*那门语言*现成的编译工具，顺着这条便道下山，抵达可执行代码这一站。
 
-They used to call this a **source-to-source compiler** or a **transcompiler**.
-After the rise of languages that compile to JavaScript in order to run in the
-browser, they've affected the hipster sobriquet **transpiler**.
+这种工具以往叫**源到源编译器**（source-to-source compiler），也叫**转换编译器**（transcompiler）。后来，为了在浏览器里运行而编译成 JavaScript 的语言纷纷兴起，它也赶时髦换了个叫法，叫**转译器**（transpiler）。
 
 <aside name="gary">
 
-The first transcompiler, XLT86, translated 8080 assembly into 8086 assembly.
-That might seem straightforward, but keep in mind the 8080 was an 8-bit chip and
-the 8086 a 16-bit chip that could use each register as a pair of 8-bit ones.
-XLT86 did data flow analysis to track register usage in the source program and
-then efficiently map it to the register set of the 8086.
+早期的转换编译器 XLT86 把 8080 汇编语言翻译成 8086 汇编语言。乍一听好像不难，可别忘了，8080 是 8 位芯片，8086 却是 16 位的，还能把通用数据寄存器拆成两个 8 位寄存器来用。XLT86 通过数据流分析跟踪源程序对寄存器的使用，再把它们高效地映射到 8086 的寄存器组上。
 
-It was written by Gary Kildall, a tragic hero of computer science if there
-ever was one. One of the first people to recognize the promise of
-microcomputers, he created PL/M and CP/M, the first high-level language and OS
-for them.
+它的作者是加里·基尔代尔。要说计算机科学史上有哪位悲情英雄，非他莫属。他是最早看出微型计算机大有可为的人之一，为微机创造了第一门高级语言 PL/M 和第一个操作系统 CP/M。
 
-He was a sea captain, business owner, licensed pilot, and motorcyclist. A TV
-host with the Kris Kristofferson-esque look sported by dashing bearded dudes in
-the '80s. He took on Bill Gates and, like many, lost, before meeting his end in
-a biker bar under mysterious circumstances. He died too young, but sure as hell
-lived before he did.
+他当过船长，开过公司，拿过飞行执照，还骑摩托车。他也是个电视节目主持人，留着 80 年代潇洒男士时兴的大胡子，颇有几分克里斯·克里斯托弗森的风采。他曾跟比尔·盖茨交过手，和许多人一样，输了。后来，他在一家摩托车手酒吧里出了事，不久就离开了人世，个中缘由至今成谜。他走得太早，却也真真切切地痛快活过一场。
 
 </aside>
 
-While the first transcompiler translated one assembly language to another,
-today, most transpilers work on higher-level languages. After the viral spread
-of UNIX to machines various and sundry, there began a long tradition of
-compilers that produced C as their output language. C compilers were available
-everywhere UNIX was and produced efficient code, so targeting C was a good way
-to get your language running on a lot of architectures.
+最早的转换编译器把一种汇编语言翻译成另一种，而如今的转译器大多面向更高层次的语言。自从 UNIX 迅速传遍形形色色的机器，编译器界就有了输出 C 代码的悠久传统。凡是有 UNIX 的地方都有 C 编译器，生成的代码效率也高。所以，把 C 选作目标语言，是让自己的语言在众多体系结构上跑起来的好办法。
 
-Web browsers are the "machines" of today, and their "machine code" is
-JavaScript, so these days it seems [almost every language out there][js] has a
-compiler that targets JS since that's the <span name="js">main</span> way to get
-your code running in a browser.
+今天的“机器”是浏览器，它的“机器码”就是 JavaScript。如今，[几乎每一门语言][js]都有个能生成 JS 的编译器，因为这是让代码在浏览器里运行的<span name="js">主要</span>途径。
 
 [js]: https://github.com/jashkenas/coffeescript/wiki/list-of-languages-that-compile-to-js
 
 <aside name="js">
 
-JS used to be the *only* way to execute code in a browser. Thanks to
-[WebAssembly][], compilers now have a second, lower-level language they can
-target that runs on the web.
+从前，JS 是在浏览器里执行代码的*唯一*途径。多亏了 [WebAssembly][webassembly]，如今编译器有了第二种能在网页上运行的目标语言，而且它更接近底层。
 
 [webassembly]: https://github.com/webassembly/
 
 </aside>
 
-The front end -- scanner and parser -- of a transpiler looks like other
-compilers. Then, if the source language is only a simple syntactic skin over the
-target language, it may skip analysis entirely and go straight to outputting the
-analogous syntax in the destination language.
+转译器的前端也有扫描器和语法分析器，跟其他编译器没什么两样。如果源语言只是在目标语言外面换了层语法外衣，转译器甚至可以把后续分析整个跳过，直接输出目标语言里对应的语法结构。
 
-If the two languages are more semantically different, you'll see more of the
-typical phases of a full compiler including analysis and possibly even
-optimization. Then, when it comes to code generation, instead of outputting some
-binary language like machine code, you produce a string of grammatically correct
-source (well, destination) code in the target language.
+如果两门语言在语义上相距较远，你就会见到完整编译器里更多的典型阶段，包括语义分析，甚至可能还有优化。等到了代码生成阶段，输出的是一串符合目标语言文法的源代码（这会儿该叫目标代码了），而非机器码一类的二进制指令。
 
-Either way, you then run that resulting code through the output language's
-existing compilation pipeline, and you're good to go.
+不管走哪条路，最后把生成的代码送进目标语言现成的编译流水线，就大功告成了。
 
-### Just-in-time compilation
+### 即时编译 <!-- #just-in-time-compilation -->
 
-This last one is less a shortcut and more a dangerous alpine scramble best
-reserved for experts. The fastest way to execute code is by compiling it to
-machine code, but you might not know what architecture your end user's machine
-supports. What to do?
+最后这条路，与其说是近道，倒更像是在高山峭壁间攀爬，最好留给行家。想让代码跑得最快，就要把它编译成机器码。可你事先未必知道最终用户的机器采用什么体系结构。怎么办呢？
 
-You can do the same thing that the HotSpot Java Virtual Machine (JVM),
-Microsoft's Common Language Runtime (CLR), and most JavaScript interpreters do.
-On the end user's machine, when the program is loaded -- either from source in
-the case of JS, or platform-independent bytecode for the JVM and CLR -- you
-compile it to native code for the architecture their computer supports.
-Naturally enough, this is called **just-in-time compilation**. Most hackers just
-say "JIT", pronounced like it rhymes with "fit".
+你可以学学 HotSpot Java 虚拟机（JVM）、微软的公共语言运行时（CLR）和大多数 JavaScript 解释器。在最终用户的机器上加载程序时，JS 加载的是源代码，JVM 和 CLR 加载的是与平台无关的字节码。到了这时候，你再针对用户计算机的体系结构，把程序编译成本机代码。这种做法有个很贴切的名字，叫**即时编译**（just-in-time compilation）。程序员大多直接说 JIT，读作一个音节，跟英语里的 fit 押韵。
 
-The most sophisticated JITs insert profiling hooks into the generated code to
-see which regions are most performance critical and what kind of data is flowing
-through them. Then, over time, they will automatically recompile those <span
-name="hot">hot spots</span> with more advanced optimizations.
+最先进的即时编译器还会在生成的代码中插入性能分析钩子，观察哪些区域对性能影响最大，哪些类型的数据在其中流动。程序运行一段时间后，编译器会自动用更高级的优化手段重新编译这些<span name="hot">热点</span>。
 
 <aside name="hot">
 
-This is, of course, exactly where the HotSpot JVM gets its name.
+没错，HotSpot JVM 的名字就是这么来的。
 
 </aside>
 
-## Compilers and Interpreters
+## 编译器和解释器 <!-- #compilers-and-interpreters -->
 
-Now that I've stuffed your head with a dictionary's worth of programming
-language jargon, we can finally address a question that's plagued coders since
-time immemorial: What's the difference between a compiler and an interpreter?
+往你脑袋里塞了快一本词典的编程语言术语，我们终于可以来回答那个亘古以来一直困扰着程序员的问题了。编译器和解释器到底有什么区别？
 
-It turns out this is like asking the difference between a fruit and a vegetable.
-That seems like a binary either-or choice, but actually "fruit" is a *botanical*
-term and "vegetable" is *culinary*. One does not strictly imply the negation of
-the other. There are fruits that aren't vegetables (apples) and vegetables that
-aren't fruits (carrots), but also edible plants that are both fruits *and*
-vegetables, like tomatoes.
+这有点像问果实和蔬菜有什么区别。乍看之下，二者似乎非此即彼，可“果实”是*植物学*概念，“蔬菜”却是*烹饪*用语。归在一类里，并不意味着就得从另一类里除名。有些果实算不上蔬菜，比如苹果。有些蔬菜也不是果实，比如胡萝卜。还有些能吃的植物，既是果实*又是*蔬菜，比如西红柿。
 
 <span name="veg"></span>
 
-<img src="image/a-map-of-the-territory/plants.png" alt="A Venn diagram of edible plants" />
+<img src="image/a-map-of-the-territory/plants.png" alt="左圈表示果实，右圈表示蔬菜。苹果只在左圈里，胡萝卜只在右圈里，番茄和茄子在交集里。圈外站着一颗拄着麦秆的花生。" />
 
 <aside name="veg">
 
-Peanuts (which are not even nuts) and cereals like wheat are actually fruit, but
-I got this drawing wrong. What can I say, I'm a software engineer, not a
-botanist. I should probably erase the little peanut guy, but he's so cute that I
-can't bear to.
+花生的荚果（它可不是坚果）和小麦这样的谷粒其实都算果实，这幅图我画错了。还能说什么呢，我是软件工程师，植物学可不是我的专长。我大概应该把那个花生小家伙擦掉，可他实在太可爱了，我舍不得。
 
-Now *pine nuts*, on the other hand, are plant-based foods that are neither
-fruits nor vegetables. At least as far as I can tell.
+至于*松子*，倒真是既不属于果实也不属于蔬菜的植物性食物。至少据我所知是这样。
 
 </aside>
 
-So, back to languages:
+好，回到编程语言上来。
 
-* **Compiling** is an *implementation technique* that involves translating a
-  source language to some other -- usually lower-level -- form. When you
-  generate bytecode or machine code, you are compiling. When you transpile to
-  another high-level language, you are compiling too.
+* **编译**是一种*实现技术*，把源语言翻译成另一种形式，通常更接近底层。生成字节码或机器码是在编译，转译成另一门高级语言也是在编译。
 
-* When we say a language implementation "is a **compiler**", we mean it
-  translates source code to some other form but doesn't execute it. The user has
-  to take the resulting output and run it themselves.
+* 说某个语言实现“是一个**编译器**”，意思是它负责把源代码翻译成另一种形式，翻译完就停下。用户得拿着它输出的结果，自己去运行。
 
-* Conversely, when we say an implementation "is an **interpreter**", we mean it
-  takes in source code and executes it immediately. It runs programs "from
-  source".
+* 反过来，说某个实现“是一个**解释器**”，意思是它接收源代码，随即执行。用户可以直接“从源码”运行程序。
 
-Like apples and oranges, some implementations are clearly compilers and *not*
-interpreters. GCC and Clang take your C code and compile it to machine code. An
-end user runs that executable directly and may never even know which tool was
-used to compile it. So those are *compilers* for C.
+就像苹果和橙子明明白白属于果实，有些实现也明明白白是编译器，*不*是解释器。GCC 和 Clang 接收你写的 C 代码，把它编译成机器码。最终用户直接运行那个可执行文件，甚至可能始终不知道它是用什么工具编译的。所以，它们是 C 的*编译器*。
 
-In older versions of Matz's canonical implementation of Ruby, the user ran Ruby
-from source. The implementation parsed it and executed it directly by traversing
-the syntax tree. No other translation occurred, either internally or in any
-user-visible form. So this was definitely an *interpreter* for Ruby.
+在松本行弘早期的 Ruby 标准实现中，用户直接从源码运行 Ruby 程序。解释器对代码做完语法分析，就遍历语法树直接执行。无论是内部还是用户看得见的地方，都没有发生其他翻译过程。因此，这无疑是个 Ruby *解释器*。
 
-But what of CPython? When you run your Python program using it, the code is
-parsed and converted to an internal bytecode format, which is then executed
-inside the VM. From the user's perspective, this is clearly an interpreter --
-they run their program from source. But if you look under CPython's scaly skin,
-you'll see that there is definitely some compiling going on.
+那 CPython 呢？你用它运行 Python 程序时，代码会先经过语法分析，转换成一种内部的字节码格式，再由虚拟机执行。从用户的角度看，这显然是个解释器，毕竟他们直接从源码运行了程序。可要是掀开 CPython 这条大蟒蛇的鳞片，往里面瞧瞧，就会发现里面确确实实在做编译。
 
-The answer is that it is <span name="go">both</span>. CPython *is* an
-interpreter, and it *has* a compiler. In practice, most scripting languages work
-this way, as you can see:
+答案是它<span name="go">两者兼有</span>。CPython *是*一个解释器，同时又*有*一个编译器。实际上，大多数脚本语言都是这么工作的，看图就知道了。
 
 <aside name="go">
 
-The [Go tool][go] is even more of a horticultural curiosity. If you run `go
-build`, it compiles your Go source code to machine code and stops. If you type
-`go run`, it does that, then immediately executes the generated executable.
+拿刚才的果蔬打比方，[Go 工具][go]更是园艺界的一朵奇葩。执行 `go build`，它把 Go 源代码编译成机器码，到此为止。输入 `go run`，它做完同样的事，紧接着就会执行生成的可执行文件。
 
-So `go` *is* a compiler (you can use it as a tool to compile code without
-running it), *is* an interpreter (you can invoke it to immediately run a program
-from source), and also *has* a compiler (when you use it as an interpreter, it
-is still compiling internally).
+所以，`go` 既*是*编译器（可以只编译代码而不运行），又*是*解释器（可以从源码直接运行程序），还*有*一个编译器（当解释器用时，它内部照样要做编译）。
 
 [go tool]: https://golang.org/cmd/go/
 
 </aside>
 
-<img src="image/a-map-of-the-territory/venn.png" alt="A Venn diagram of compilers and interpreters" />
+<img src="image/a-map-of-the-territory/venn.png" alt="左圈是编译器，右圈是解释器。GCC 在左，jlox 在右，CPython 和 clox 都在交集里。" />
 
-That overlapping region in the center is where our second interpreter lives too,
-since it internally compiles to bytecode. So while this book is nominally about
-interpreters, we'll cover some compilation too.
+我们的第二个解释器也落在图中央那片重叠区域，因为它内部要把程序编译成字节码。所以，虽说这本书名义上讲的是解释器，我们也会讲到一些编译技术。
 
-## Our Journey
+## 我们的旅程 <!-- #our-journey -->
 
-That's a lot to take in all at once. Don't worry. This isn't the chapter where
-you're expected to *understand* all of these pieces and parts. I just want you
-to know that they are out there and roughly how they fit together.
+一下子要消化这么多东西，够呛吧？别担心。这一章还不用把每个零部件都*弄懂*。我只是想让你认个脸熟，大致知道它们是怎么拼在一起的。
 
-This map should serve you well as you explore the territory beyond the guided
-path we take in this book. I want to leave you yearning to strike out on your
-own and wander all over that mountain.
+等你走出这本书规划好的游览路线，去探索更广阔的天地时，这张地图应该能帮上大忙。我希望到那时，你已经按捺不住，想要独自出发，把整座山逛个遍。
 
-But, for now, it's time for our own journey to begin. Tighten your bootlaces,
-cinch up your pack, and come along. From <span name="here">here</span> on out,
-all you need to focus on is the path in front of you.
+不过眼下，还是先踏上我们自己的旅程吧。系紧鞋带，勒好背包，跟我来。从<span name="here">这里</span>开始，你只管专心看着脚下这条路。
 
 <aside name="here">
 
-Henceforth, I promise to tone down the whole mountain metaphor thing.
+我保证，往后会少拿爬山打比方。
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1. Pick an open source implementation of a language you like. Download the
-   source code and poke around in it. Try to find the code that implements the
-   scanner and parser. Are they handwritten, or generated using tools like
-   Lex and Yacc? (`.l` or `.y` files usually imply the latter.)
+1. 挑一门你喜欢的语言，找一个开源实现，下载源代码，进去翻一翻。试着找出实现扫描器和语法分析器的代码。它们是手写的，还是用 Lex 和 Yacc 一类的工具生成的？（如果看到了 `.l` 或 `.y` 文件，通常就属于后一种情况。）
 
-1. Just-in-time compilation tends to be the fastest way to implement dynamically
-   typed languages, but not all of them use it. What reasons are there to *not*
-   JIT?
+1. 要让动态类型语言跑得快，即时编译往往是首选，可并非所有实现都采用它。有哪些理由让人决定*不用*即时编译呢？
 
-1. Most Lisp implementations that compile to C also contain an interpreter that
-   lets them execute Lisp code on the fly as well. Why?
+1. 大多数把 Lisp 编译成 C 的实现还内置了解释器，能随时直接执行 Lisp 代码。这是为什么？
 
 </div>

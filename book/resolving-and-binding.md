@@ -1,31 +1,17 @@
-> Once in a while you find yourself in an odd situation. You get into it by
-> degrees and in the most natural way but, when you are right in the midst of
-> it, you are suddenly astonished and ask yourself how in the world it all came
-> about.
+> 人偶尔会发现自己身处一种奇特的境地。先前一步步走来，一切都再自然不过。可等到置身其中，又会突然大吃一惊，忍不住问自己，事情究竟是怎么走到这一步的？
 >
-> <cite>Thor Heyerdahl, <em>Kon-Tiki</em></cite>
+> <cite>托尔·海尔达尔，<em>《孤筏重洋》</em></cite>
 
-Oh, no! Our language implementation is taking on water! Way back when we [added
-variables and blocks][statements], we had scoping nice and tight. But when we
-[later added closures][functions], a hole opened in our formerly waterproof
-interpreter. Most real programs are unlikely to slip through this hole, but as
-language implementers, we take a sacred vow to care about correctness even in
-the deepest, dampest corners of the semantics.
+糟糕！咱们这条船进水了！当初[加上变量和块][statements]时，作用域管得严丝合缝。可[后来加上闭包][functions]，原本滴水不漏的解释器就破了一个洞。现实中的程序多半碰不上这个漏洞，可我们这些实现编程语言的人都发过神圣的誓言，哪怕是语言语义中最幽深、最潮湿的角落，也得保证实现得丝毫不差。
 
 [statements]: statements-and-state.html
 [functions]: functions.html
 
-We will spend this entire chapter exploring that leak, and then carefully
-patching it up. In the process, we will gain a more rigorous understanding of
-lexical scoping as used by Lox and other languages in the C tradition. We'll
-also get a chance to learn about *semantic analysis* -- a powerful technique for
-extracting meaning from the user's source code without having to run it.
+这一整章，我们就来追查这个漏水的地方，再把它仔细补好。借此机会，我们可以更严谨地理解 Lox 和其他 C 系语言的词法作用域规则。我们还会学到一项强大的技术，叫作*语义分析*。用它，无须运行用户的源代码，就能从中提取出含义。
 
-## Static Scope
+## 静态作用域 <!-- #static-scope -->
 
-A quick refresher: Lox, like most modern languages, uses *lexical* scoping. This
-means that you can figure out which declaration a variable name refers to just
-by reading the text of the program. For example:
+先简要回顾一下。跟大多数现代语言一样，Lox 采用*词法*作用域。也就是说，只看程序的文本，你就能判断一个变量名指的是哪一处声明。比如下面这段代码。
 
 ```lox
 var a = "outer";
@@ -35,38 +21,25 @@ var a = "outer";
 }
 ```
 
-Here, we know that the `a` being printed is the variable declared on the
-previous line, and not the global one. Running the program doesn't -- *can't* --
-affect this. The scope rules are part of the *static* semantics of the language,
-which is why they're also called *static scope*.
+我们一看就知道，这里打印的 `a` 是上一行声明的变量，跟那个全局变量无关。运行程序不会，也*不可能*改变这一点。作用域规则属于语言的*静态*语义，所以词法作用域也叫*静态作用域*。
 
-I haven't spelled out those scope rules, but now is the time for <span
-name="precise">precision</span>:
+到目前为止，我还没有把这些规则明确地写出来。现在该说得<span name="precise">严谨</span>些了。
 
 <aside name="precise">
 
-This is still nowhere near as precise as a real language specification. Those
-docs must be so explicit that even a Martian or an outright malicious programmer
-would be forced to implement the correct semantics provided they followed the
-letter of the spec.
+即便这样说，离真正的语言规范所要求的精确程度也还差得远。规范必须写得详尽明确，即便是个火星人，或是存心捣乱的程序员，只要逐字逐句地遵守规范，就只能实现出正确的语义。
 
-That exactitude is important when a language may be implemented by competing
-companies who want their product to be incompatible with the others to lock
-customers onto their platform. For this book, we can thankfully ignore those
-kinds of shady shenanigans.
+如果好几家相互竞争的公司都要实现一门语言，又都想靠让自己的产品跟别人家的互不兼容，把客户拴在自家的平台上，规范写得够不够精确就很要紧了。好在写这本书，我们可以不理会这些见不得光的花招。
 
 </aside>
 
-**A variable usage refers to the preceding declaration with the same name in the
-innermost scope that encloses the expression where the variable is used.**
+**要确定一处变量引用指向哪条声明，就从包含这个表达式的最内层作用域开始，逐层向外查找先于使用处的同名声明。找到就停。**
 
-There's a lot to unpack in that:
+这句话得掰开来讲。
 
-*   I say "variable usage" instead of "variable expression" to cover both
-    variable expressions and assignments. Likewise with "expression where the
-    variable is used".
+*   这里说的“变量引用”和“使用处”，既包括用变量表达式读取变量，也包括给变量赋值。
 
-*   "Preceding" means appearing before *in the program text*.
+*   “先于”指的是在*程序文本中*排在前面。
 
     ```lox
     var a = "outer";
@@ -76,19 +49,11 @@ There's a lot to unpack in that:
     }
     ```
 
-    Here, the `a` being printed is the outer one since it appears <span
-    name="hoisting">before</span> the `print` statement that uses it. In most
-    cases, in straight line code, the declaration preceding in *text* will also
-    precede the usage in *time*. But that's not always true. As we'll see,
-    functions may defer a chunk of code such that its *dynamic temporal*
-    execution no longer mirrors the *static textual* ordering.
+    这里打印的是外层的 `a`，因为它的声明出现在使用它的 `print` 语句<span name="hoisting">之前</span>。在顺序执行的代码里，声明写在使用处*前面*，通常也会在使用变量*之前执行*。不过，并非总是如此。我们很快就会看到，函数可以把一段代码的执行推迟到以后，让*运行时的先后顺序*偏离*源码中的书写顺序*。
 
     <aside name="hoisting">
 
-    In JavaScript, variables declared using `var` are implicitly "hoisted" to
-    the beginning of the block. Any use of that name in the block will refer to
-    that variable, even if the use appears before the declaration. When you
-    write this in JavaScript:
+    在 JavaScript 里，用 `var` 声明的变量会被隐式“提升”到所在函数或顶层作用域的开头。在这个作用域里，哪怕在声明之前就用到了这个名字，指的也是这个变量。比如，你用 JavaScript 这么写。
 
     ```js
     {
@@ -97,24 +62,21 @@ There's a lot to unpack in that:
     }
     ```
 
-    It behaves like:
+    效果相当于这样。
 
     ```js
     {
-      var a; // Hoist.
+      var a; // 把声明提升到这里。
       console.log(a);
       a = "value";
     }
     ```
 
-    That means that in some cases you can read a variable before its initializer
-    has run -- an annoying source of bugs. The alternate `let` syntax for
-    declaring variables was added later to address this problem.
+    这意味着，有时还没执行初始化表达式，你就能读到变量了。不知多少恼人的 bug 都出在这里。后来，JavaScript 增加了另一种声明变量的语法 `let`，就是为了解决这个问题。
 
     </aside>
 
-*   "Innermost" is there because of our good friend shadowing. There may be more
-    than one variable with the given name in enclosing scopes, as in:
+*   之所以要说“最内层”，是因为我们又遇到了老朋友——变量遮蔽。包围着使用处的各层作用域里，可能有好几个同名变量。
 
     ```lox
     var a = "outer";
@@ -124,12 +86,9 @@ There's a lot to unpack in that:
     }
     ```
 
-    Our rule disambiguates this case by saying the innermost scope wins.
+    有了这条规则，歧义就消除了。最内层的声明胜出。
 
-Since this rule makes no mention of any runtime behavior, it implies that a
-variable expression always refers to the same declaration through the entire
-execution of the program. Our interpreter so far *mostly* implements the rule
-correctly. But when we added closures, an error snuck in.
+这条规则只字未提运行时的行为。这意味着，在程序执行的整个过程中，同一个变量表达式应当始终指向同一处局部声明，或者始终到全局作用域去查找。到目前为止，我们的解释器在*绝大多数*情况下都正确实现了这条规则。不过，添加闭包时，有个错误趁虚而入。
 
 ```lox
 var a = "global";
@@ -144,98 +103,60 @@ var a = "global";
 }
 ```
 
-<span name="tricky">Before</span> you type this in and run it, decide what you
-think it *should* print.
+动手输入并运行这段代码<span name="tricky">之前</span>，先想一想，你觉得它*应该*打印什么？
 
 <aside name="tricky">
 
-I know, it's a totally pathological, contrived program. It's just *weird*. No
-reasonable person would ever write code like this. Alas, more of your life than
-you'd expect will be spent dealing with bizarro snippets of code like this if
-you stay in the programming language game for long.
+我知道，这个例子是特意凑出来的，简直*怪透了*。正常人谁会这么写代码？可惜，只要你跟编程语言打交道的时间够长，就会发现，光是对付这种稀奇古怪的代码，花掉的岁月就远超你的想象。
 
 </aside>
 
-OK... got it? If you're familiar with closures in other languages, you'll expect
-it to print "global" twice. The first call to `showA()` should definitely print
-"global" since we haven't even reached the declaration of the inner `a` yet. And
-by our rule that a variable expression always resolves to the same variable,
-that implies the second call to `showA()` should print the same thing.
+怎么样……有答案了吗？如果你熟悉其他语言里的闭包，大概会觉得它应该打印两次“global”。第一次调用 `showA()` 时，连内层 `a` 的声明都还没执行到，当然应该打印“global”。按我们的规则，同一个变量表达式总得解析到同一个变量上，那么第二次调用 `showA()` 也应该打印同样的内容。
 
-Alas, it prints:
+可惜，它打印的却是这样。
 
 ```text
 global
 block
 ```
 
-Let me stress that this program never reassigns any variable and contains only a
-single `print` statement. Yet, somehow, that `print` statement for a
-never-assigned variable prints two different values at different points in time.
-We definitely broke something somewhere.
+我要强调一下，整个程序里没有给任何变量重新赋过值，`print` 语句也只有一条。可不知怎么回事，就是这同一条 `print` 语句，打印一个从未被重新赋值的变量，前后居然打出了两个不同的值。肯定有什么地方让我们弄坏了。
 
-### Scopes and mutable environments
+### 作用域与可变环境 <!-- #scopes-and-mutable-environments -->
 
-In our interpreter, environments are the dynamic manifestation of static scopes.
-The two mostly stay in sync with each other -- we create a new environment when
-we enter a new scope, and discard it when we leave the scope. There is one other
-operation we perform on environments: binding a variable in one. This is where
-our bug lies.
+在我们的解释器里，环境是静态作用域在运行时的体现。两者大体上是同步的。进入一个新作用域，就创建一个新环境。离开作用域，就丢掉这个环境。我们还会对环境做另一件事，在里面绑定变量。问题就出在这里。
 
-Let's walk through that problematic example and see what the environments look
-like at each step. First, we declare `a` in the global scope.
+我们把刚才那个有问题的例子一步步走一遍，看看每一步的环境是什么样子。首先，在全局作用域里声明 `a`。
 
-<img src="image/resolving-and-binding/environment-1.png" alt="The global environment with 'a' defined in it." />
+<img src="image/resolving-and-binding/environment-1.png" alt="全局环境把 a 绑定到字符串 global。" />
 
-That gives us a single environment with a single variable in it. Then we enter
-the block and execute the declaration of `showA()`.
+撇开内置的 `clock` 不谈，目前只有一个环境，里面只有一个变量。接着，我们进入块，执行 `showA()` 的声明。
 
-<img src="image/resolving-and-binding/environment-2.png" alt="A block environment linking to the global one." />
+<img src="image/resolving-and-binding/environment-2.png" alt="块环境的父环境是全局环境。块内的 showA 指向函数对象，函数的 closure 又指回块环境。" />
 
-We get a new environment for the block. In that, we declare one name, `showA`,
-which is bound to the LoxFunction object we create to represent the function.
-That object has a `closure` field that captures the environment where the
-function was declared, so it has a reference back to the environment for the
-block.
+进入块时创建了一个新环境。我们在里面声明了一个名字 `showA`，把它绑定到刚刚为表示该函数而创建的 LoxFunction 对象上。这个对象有一个 `closure` 字段，捕获了声明函数时的环境。于是，函数对象又有了一个指回块环境的引用。
 
-Now we call `showA()`.
+现在调用 `showA()`。
 
-<img src="image/resolving-and-binding/environment-3.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the global environment." />
+<img src="image/resolving-and-binding/environment-3.png" alt="showA() 函数体的空环境与前两个环境连成一条链，最终在全局环境里找到 a。" />
 
-The interpreter dynamically creates a new environment for the function body of
-`showA()`. It's empty since that function doesn't declare any variables. The
-parent of that environment is the function's closure -- the outer block
-environment.
+解释器在运行时为 `showA()` 的函数体创建一个新环境。函数没有声明任何变量，所以环境是空的。它的父环境就是函数的闭包所捕获的环境，也就是外层的块环境。
 
-Inside the body of `showA()`, we print the value of `a`. The interpreter looks
-up this value by walking the chain of environments. It gets all the way
-to the global environment before finding it there and printing `"global"`.
-Great.
+在 `showA()` 的函数体里，我们要打印 `a` 的值。解释器沿着环境链查找，一直走到全局环境才找到它，打印出 `"global"`。很好。
 
-Next, we declare the second `a`, this time inside the block.
+接下来，声明第二个 `a`，这次是在块内。
 
-<img src="image/resolving-and-binding/environment-4.png" alt="The block environment has both 'a' and 'showA' now." />
+<img src="image/resolving-and-binding/environment-4.png" alt="现在块环境里既有函数 showA，也有值为 block 的局部变量 a。全局变量 a 的值仍是 global。" />
 
-It's in the same block -- the same scope -- as `showA()`, so it goes into the
-same environment, which is also the same environment `showA()`'s closure refers
-to. This is where it gets interesting. We call `showA()` again.
+它跟 `showA()` 声明在同一个块里。按目前的实现，两者自然进了同一个环境。而这个环境，恰好就是 `showA()` 的闭包所引用的那个环境。有意思的地方来了。我们再调用一次 `showA()`。
 
-<img src="image/resolving-and-binding/environment-5.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the block environment." />
+<img src="image/resolving-and-binding/environment-5.png" alt="showA() 函数体的空环境与前两个环境连成一条链，这次在块环境里就找到了 a。" />
 
-We create a new empty environment for the body of `showA()` again, wire it up to
-that closure, and run the body. When the interpreter walks the chain of
-environments to find `a`, it now discovers the *new* `a` in the block
-environment. Boo.
+我们再次为 `showA()` 的函数体创建一个空环境，把它连到闭包捕获的环境上，然后执行函数体。解释器沿着环境链查找 `a` 时，这回在块环境里就找到了那个*新*声明的 `a`。坏了。
 
-I chose to implement environments in a way that I hoped would agree with your
-informal intuition around scopes. We tend to consider all of the code within a
-block as being within the same scope, so our interpreter uses a single
-environment to represent that. Each environment is a mutable hash table. When a
-new local variable is declared, it gets added to the existing environment for
-that scope.
+当初选择这种环境实现方式时，我希望它能符合你对作用域的直觉。我们往往觉得，一个块里的所有代码都在同一个作用域里，所以解释器只用一个环境来表示整个块。每个环境都是一张可变的哈希表。新声明一个局部变量，就把它添进这个作用域已有的环境。
 
-That intuition, like many in life, isn't quite right. A block is not necessarily
-all the same scope. Consider:
+跟生活中的许多直觉一样，这个直觉也不完全对。一个块里的作用域未必从头到尾都一样。来看个例子。
 
 ```lox
 {
@@ -246,242 +167,139 @@ all the same scope. Consider:
 }
 ```
 
-At the first marked line, only `a` is in scope. At the second line, both `a` and
-`b` are. If you define a "scope" to be a set of declarations, then those are
-clearly not the same scope -- they don't contain the same declarations. It's
-like each `var` statement <span name="split">splits</span> the block into two
-separate scopes, the scope before the variable is declared and the one after,
-which includes the new variable.
+在标记为 1 的那一行，作用域里只有 `a`。到了标记为 2 的那一行，`a` 和 `b` 都在作用域里了。如果把“作用域”定义成一组可见的声明，这两处显然属于不同的作用域，因为包含的声明不同。每条 `var` 语句都像是把块<span name="split">切</span>成了两个作用域，一个在声明变量之前，另一个在声明变量之后，后者多了这个新变量。
 
 <aside name="split">
 
-Some languages make this split explicit. In Scheme and ML, when you declare a
-local variable using `let`, you also delineate the subsequent code where the new
-variable is in scope. There is no implicit "rest of the block".
+有些语言把这道分界线明明白白地画了出来。在 Scheme 和 ML 中，用 `let` 声明局部变量时，你还得划定后面哪一段代码能看到这个新变量。并没有什么默认的“从这里到块末尾”。
 
 </aside>
 
-But in our implementation, environments do act like the entire block is one
-scope, just a scope that changes over time. Closures do not like that. When a
-function is declared, it captures a reference to the current environment. The
-function *should* capture a frozen snapshot of the environment *as it existed at
-the moment the function was declared*. But instead, in the Java code, it has a
-reference to the actual mutable environment object. When a variable is later
-declared in the scope that environment corresponds to, the closure sees the new
-variable, even though the declaration does *not* precede the function.
+可在我们的实现里，环境确实把整个块当成了同一个作用域，只是这个作用域会随时间变化。闭包可受不了这个。函数一声明，就会捕获指向当前环境的引用。函数究竟能看到哪些局部变量，*本该*在声明它的那一刻就定下来。变量的值可以变，可见的名字却不该变。可在 Java 代码里，它拿到的却是指向可变环境对象本身的引用。以后在那个环境对应的作用域里再声明变量，闭包就能看到新变量，哪怕变量声明在源码里*明明排在函数后面*。
 
-### Persistent environments
+### 持久化环境 <!-- #persistent-environments -->
 
-There is a style of programming that uses what are called **persistent data
-structures**. Unlike the squishy data structures you're familiar with in
-imperative programming, a persistent data structure can never be directly
-modified. Instead, any "modification" to an existing structure produces a <span
-name="copy">brand</span> new object that contains all of the original data and
-the new modification. The original is left unchanged.
+有一种编程风格，常用到所谓的**持久化数据结构**（persistent data structure）。在命令式编程中，大家习惯了把数据结构揉来捏去。持久化数据结构则保留了每次修改之前的版本。每次对现有结构做“修改”，都会得到一个<span name="copy">全新</span>的对象，里面既有原来的数据，又体现了这次改动。原对象则原封不动。
 
 <aside name="copy">
 
-This sounds like it might waste tons of memory and time copying the structure
-for each operation. In practice, persistent data structures share most of their
-data between the different "copies".
+听着好像每次操作都要复制整个结构，得浪费多少内存和时间啊。实际上，持久化数据结构的不同“副本”之间会共享绝大部分数据。
 
 </aside>
 
-If we were to apply that technique to Environment, then every time you declared
-a variable it would return a *new* environment that contained all of the
-previously declared variables along with the one new name. Declaring a variable
-would do the implicit "split" where you have an environment before the variable
-is declared and one after:
+要是把这项技术用在 Environment 上，每声明一个变量，就会返回一个*新*环境，里面有之前声明的所有变量，再加上这次声明的新名字。这样，声明变量这个动作就会自动完成刚才说的“切分”，声明前是一个环境，声明后是另一个。
 
-<img src="image/resolving-and-binding/split.png" alt="Separate environments before and after the variable is declared." />
+<img src="image/resolving-and-binding/split.png" alt="块在 a 声明之前和之后分别对应一个环境。showA 捕获的是前者，所以它看不到后来声明的局部变量 a。" />
 
-A closure retains a reference to the Environment instance in play when the
-function was declared. Since any later declarations in that block would produce
-new Environment objects, the closure wouldn't see the new variables and our bug
-would be fixed.
+闭包保留着对函数声明时所用的 Environment 实例的引用。此后，块里的每条声明都会产生一个新的 Environment 对象，闭包也就看不到那些新变量了。问题解决。
 
-This is a legit way to solve the problem, and it's the classic way to implement
-environments in Scheme interpreters. We could do that for Lox, but it would mean
-going back and changing a pile of existing code.
+这个办法完全可行，也是 Scheme 解释器实现环境的经典做法。Lox 也可以这么干，只是得回过头去改一大堆已经写好的代码。
 
-I won't drag you through that. We'll keep the way we represent environments the
-same. Instead of making the data more statically structured, we'll bake the
-static resolution into the access *operation* itself.
+我就不拉着你折腾这一趟了。环境的表示方式照旧。要体现静态作用域，除了调整数据结构，还有个办法，就是把静态解析的结果直接用在访问变量的*操作*里。
 
-## Semantic Analysis
+## 语义分析 <!-- #semantic-analysis -->
 
-Our interpreter **resolves** a variable -- tracks down which declaration it
-refers to -- each and every time the variable expression is evaluated. If that
-variable is swaddled inside a loop that runs a thousand times, that variable
-gets re-resolved a thousand times.
+解释器每次对变量表达式求值，都要重新**解析**（resolve）这个变量，找出它指向哪一处声明。要是变量裹在一个执行一千次的循环里，它就得被解析一千遍。
 
-We know static scope means that a variable usage always resolves to the same
-declaration, which can be determined just by looking at the text. Given that,
-why are we doing it dynamically every time? Doing so doesn't just open the hole
-that leads to our annoying bug, it's also needlessly slow.
+既然是静态作用域，同一处局部变量引用总会解析到同一条声明，光读源码就能确定。那我们为什么每次都要在运行时重新找一遍呢？这样做既留下了刚才那个恼人的漏洞，又白白拖慢了程序。
 
-A better solution is to resolve each variable use *once*. Write a chunk of code
-that inspects the user's program, finds every variable mentioned, and figures
-out which declaration each refers to. This process is an example of a **semantic
-analysis**. Where a parser tells only if a program is grammatically correct (a
-*syntactic* analysis), semantic analysis goes farther and starts to figure out
-what pieces of the program actually mean. In this case, our analysis will
-resolve variable bindings. We'll know not just that an expression *is* a
-variable, but *which* variable it is.
+更好的办法是，变量的每个使用处都*只解析一次*。写一段代码检查用户的程序，找出所有用到变量的地方，确定每一处各自指向哪条声明。这个过程就是**语义分析**（semantic analysis）的一个例子。语法分析器只判断程序在*语法*上是否正确。语义分析则更进一步，开始弄清程序中各个部分到底是什么意思。这里，我们要分析的是变量的绑定关系。我们既能知道某个表达式*是*变量表达式，还能知道它指的是*哪一个*变量。
 
-There are a lot of ways we could store the binding between a variable and its
-declaration. When we get to the C interpreter for Lox, we'll have a *much* more
-efficient way of storing and accessing local variables. But for jlox, I want to
-minimize the collateral damage we inflict on our existing codebase. I'd hate to
-throw out a bunch of mostly fine code.
+变量的使用处和声明之间的绑定关系，有很多种存储方式。等我们用 C 写 Lox 解释器时，就会见到一种存储和访问局部变量都要高效*得多*的办法。不过，在 jlox 里，我希望尽量少动现有代码。好端端的代码一下扔掉一大堆，我可舍不得。
 
-Instead, we'll store the resolution in a way that makes the most out of our
-existing Environment class. Recall how the accesses of `a` are interpreted in
-the problematic example.
+所以，我们要找一种能充分利用现有 Environment 类的办法来保存解析结果。回想一下，刚才那个有问题的例子里，解释器是怎么访问 `a` 的。
 
-<img src="image/resolving-and-binding/environment-3.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the global environment." />
+<img src="image/resolving-and-binding/environment-3.png" alt="showA() 函数体的空环境与前两个环境连成一条链，最终在全局环境里找到 a。" />
 
-In the first (correct) evaluation, we look at three environments in the chain
-before finding the global declaration of `a`. Then, when the inner `a` is later
-declared in a block scope, it shadows the global one.
+第一次求值时，结果是正确的。我们沿着链查看了三个环境，才找到 `a` 的全局声明。随后，块作用域里又声明了一个内层的 `a`，遮蔽了全局变量。
 
-<img src="image/resolving-and-binding/environment-5.png" alt="An empty environment for showA()'s body linking to the previous two. 'a' is resolved in the block environment." />
+<img src="image/resolving-and-binding/environment-5.png" alt="showA() 函数体的空环境与前两个环境连成一条链，这次在块环境里就找到了 a。" />
 
-The next lookup walks the chain, finds `a` in the *second* environment and
-stops there. Each environment corresponds to a single lexical scope where
-variables are declared. If we could ensure a variable lookup always walked the
-*same* number of links in the environment chain, that would ensure that it
-found the same variable in the same scope every time.
+再查找时，沿着链走到*第二个*环境就找到了 `a`，于是停了下来。每个环境都对应一个可以声明变量的词法作用域。如果能保证对同一处变量引用的查找，每次都沿环境链走*相同*的步数，就能保证每次都在同一个作用域里找到同一个变量。
 
-To "resolve" a variable usage, we only need to calculate how many "hops" away
-the declared variable will be in the environment chain. The interesting question
-is *when* to do this calculation -- or, put differently, where in our
-interpreter's implementation do we stuff the code for it?
+所以，要“解析”一处变量引用，只需算出沿环境链走几步能到达声明变量的那一层。有意思的问题是，*什么时候*算？或者换个问法，这段代码该放进解释器的什么地方？
 
-Since we're calculating a static property based on the structure of the source
-code, the obvious answer is in the parser. That is the traditional home, and is
-where we'll put it later in clox. It would work here too, but I want an excuse to
-show you another technique. We'll write our resolver as a separate pass.
+我们要根据源代码结构计算出一个静态属性，最容易想到的地方当然是语法分析器。按传统做法，这项工作确实归它管，稍后写 clox 时我们也会这么做。这里当然也行，不过我想找个由头给你展示另一种技术。我们另写一个名称解析器，让它单独做一遍分析。
 
-### A variable resolution pass
+### 单独做一遍变量解析 <!-- #a-variable-resolution-pass -->
 
-After the parser produces the syntax tree, but before the interpreter starts
-executing it, we'll do a single walk over the tree to resolve all of the
-variables it contains. Additional passes between parsing and execution are
-common. If Lox had static types, we could slide a type checker in there.
-Optimizations are often implemented in separate passes like this too. Basically,
-any work that doesn't rely on state that's only available at runtime can be done
-in this way.
+语法分析器生成语法树之后，解释器开始执行之前，我们先把树遍历一遍，解析其中的所有变量。在语法分析和执行之间插入额外的处理步骤，是很常见的做法。如果 Lox 有静态类型，就可以在这里插进一个类型检查器。各种优化也常常像这样，单独做一遍。基本上，只要一项工作不依赖于运行时才能获得的状态，就可以这么做。
 
-Our variable resolution pass works like a sort of mini-interpreter. It walks the
-tree, visiting each node, but a static analysis is different from a dynamic
-execution:
+这一遍变量解析有点儿像个袖珍解释器。它也沿着树走，逐一访问每个节点。不过，静态分析跟动态执行有几处区别。
 
-*   **There are no side effects.** When the static analysis visits a print
-    statement, it doesn't actually print anything. Calls to native functions or
-    other operations that reach out to the outside world are stubbed out and
-    have no effect.
+*   **没有副作用。** 静态分析访问一条打印语句时，实际上什么也不会打印。遇到原生函数调用之类会跟外界打交道的操作，也只分析代码，不会真的去调用。
 
-*   **There is no control flow.** Loops are visited only <span
-    name="fix">once</span>. Both branches are visited in `if` statements. Logic
-    operators are not short-circuited.
+*   **不按控制流走。** 循环只访问<span name="fix">一次</span>。遇到 `if` 语句，两个分支都访问。碰上逻辑运算符，也不会因为短路而跳过右操作数。
 
 <aside name="fix">
 
-Variable resolution touches each node once, so its performance is *O(n)* where
-*n* is the number of syntax tree nodes. More sophisticated analyses may have
-greater complexity, but most are carefully designed to be linear or not far from
-it. It's an embarrassing faux pas if your compiler gets exponentially slower as
-the user's program grows.
+变量解析只访问每个节点一次。若把每次名字查找视作常数时间，整个过程的时间复杂度就是 *O(n)*，其中 *n* 是语法树的节点数。更复杂的分析可能开销更大，不过大多也会经过精心设计，把复杂度控制在线性或接近线性的水平。用户的程序一长，编译器耗时就呈指数增长，那可太丢人了。
 
 </aside>
 
-## A Resolver Class
+## 名称解析器类 <!-- #a-resolver-class -->
 
-Like everything in Java, our variable resolution pass is embodied in a class.
+跟 Java 里的万事万物一样，这一遍变量解析也要落到一个类上。
 
 ^code resolver
 
-Since the resolver needs to visit every node in the syntax tree, it implements
-the visitor abstraction we already have in place. Only a few kinds of nodes are
-interesting when it comes to resolving variables:
+名称解析器要访问语法树中的每个节点，所以它实现了我们已有的访问者接口。就解析变量这件事而言，真正需要特别关注的节点只有几种。
 
-*   A block statement introduces a new scope for the statements it contains.
+*   块语句为里面的语句引入一个新作用域。
 
-*   A function declaration introduces a new scope for its body and binds its
-    parameters in that scope.
+*   函数声明为函数体引入一个新作用域，并在其中绑定形参。
 
-*   A variable declaration adds a new variable to the current scope.
+*   变量声明把一个新变量加进当前作用域。
 
-*   Variable and assignment expressions need to have their variables resolved.
+*   变量表达式和赋值表达式中用到的变量需要解析。
 
-The rest of the nodes don't do anything special, but we still need to implement
-visit methods for them that traverse into their subtrees. Even though a `+`
-expression doesn't *itself* have any variables to resolve, either of its
-operands might.
+其余节点本身没什么特别的事要做，不过还得给它们实现访问方法，以便深入各自的子树。一个 `+` 表达式*本身*虽然没有要解析的变量，两边的操作数里却都可能有。
 
-### Resolving blocks
+### 解析块 <!-- #resolving-blocks -->
 
-We start with blocks since they create the local scopes where all the magic
-happens.
+先从块开始。好戏都发生在局部作用域里，而块正是创建局部作用域的地方。
 
 ^code visit-block-stmt
 
-This begins a new scope, traverses into the statements inside the block, and
-then discards the scope. The fun stuff lives in those helper methods. We start
-with the simple one.
+先开启一个新作用域，遍历块里的语句，然后丢掉这个作用域。好玩的部分藏在那几个辅助方法里。先看个简单的。
 
 ^code resolve-statements
 
-This walks a list of statements and resolves each one. It in turn calls:
+它遍历一个语句列表，逐条解析。每一步调用的又是下面这个方法。
 
 ^code resolve-stmt
 
-While we're at it, let's add another overload that we'll need later for
-resolving an expression.
+趁着还在这里，再加个重载，稍后解析表达式时要用。
 
 ^code resolve-expr
 
-These methods are similar to the `evaluate()` and `execute()` methods in
-Interpreter -- they turn around and apply the Visitor pattern to the given
-syntax tree node.
+这两个方法跟 Interpreter 里的 `evaluate()` 和 `execute()` 很像。接过语法树节点，转身就用访问者模式去处理它。
 
-The real interesting behavior is around scopes. A new block scope is created
-like so:
+真正有意思的是作用域的处理。创建一个新的块作用域，代码如下。
 
 ^code begin-scope
 
-Lexical scopes nest in both the interpreter and the resolver. They behave like a
-stack. The interpreter implements that stack using a linked list -- the chain of
-Environment objects. In the resolver, we use an actual Java Stack.
+无论在解释器还是名称解析器里，词法作用域都是一层套一层，进出的顺序就像一个栈。解释器用链表来实现这个栈，也就是 Environment 对象串起的环境链。到了名称解析器这边，我们直接用 Java 的 Stack。
 
 ^code scopes-field (1 before, 2 after)
 
-This field keeps track of the stack of scopes currently, uh, in scope. Each
-element in the stack is a Map representing a single block scope. Keys, as in
-Environment, are variable names. The values are Booleans, for a reason I'll
-explain soon.
+这个字段维护着一个栈，记下当前，呃，还在起作用的那些作用域。栈里的每个元素都是一张 Map，代表一个块作用域。跟 Environment 一样，键是变量名。值是布尔值，原因马上就讲。
 
-The scope stack is only used for local block scopes. Variables declared at the
-top level in the global scope are not tracked by the resolver since they are
-more dynamic in Lox. When resolving a variable, if we can't find it in the stack
-of local scopes, we assume it must be global.
+作用域栈只用来记录局部的块作用域。Lox 对全局变量的处理更为动态，所以名称解析器不跟踪在顶层全局作用域里声明的变量。解析变量时，只要在局部作用域栈里找不到，我们就假定它是全局变量。
 
-Since scopes are stored in an explicit stack, exiting one is straightforward.
+既然明确地用栈存放作用域，退出一个作用域就很简单了。
 
 ^code end-scope
 
-Now we can push and pop a stack of empty scopes. Let's put some things in them.
+现在，我们已经能把空作用域压栈、弹栈了。往里面放点儿东西吧。
 
-### Resolving variable declarations
+### 解析变量声明 <!-- #resolving-variable-declarations -->
 
-Resolving a variable declaration adds a new entry to the current innermost
-scope's map. That seems simple, but there's a little dance we need to do.
+解析变量声明时，要在当前最内层作用域的映射表里加一个条目。看似简单，中间却得绕一小步。
 
 ^code visit-var-stmt
 
-We split binding into two steps, declaring then defining, in order to handle
-funny edge cases like this:
+我们把绑定分成两个步骤，先声明，再定义。为的是处理下面这种有点儿古怪的边界情况。
 
 ```lox
 var a = "outer";
@@ -490,363 +308,232 @@ var a = "outer";
 }
 ```
 
-What happens when the initializer for a local variable refers to a variable with
-the same name as the variable being declared? We have a few options:
+在局部变量的初始化表达式里，用到的恰好就是正在声明的那个名字，该怎么办？有几种选择。
 
-1.  **Run the initializer, then put the new variable in scope.** Here, the new
-    local `a` would be initialized with "outer", the value of the *global* one.
-    In other words, the previous declaration would desugar to:
+1.  **先执行初始化表达式，再让新变量进入作用域。** 这样，新的局部变量 `a` 就会用“outer”来初始化，那是*全局*变量的值。换句话说，上面的声明脱糖后相当于这样。
 
     ```lox
-    var temp = a; // Run the initializer.
-    var a;        // Declare the variable.
-    a = temp;     // Initialize it.
+    var temp = a; // 计算初始值。
+    var a;        // 声明变量。
+    a = temp;     // 初始化变量。
     ```
 
-2.  **Put the new variable in scope, then run the initializer.** This means you
-    could observe a variable before it's initialized, so we would need to figure
-    out what value it would have then. Probably `nil`. That means the new local
-    `a` would be re-initialized to its own implicitly initialized value, `nil`.
-    Now the desugaring would look like:
+2.  **先让新变量进入作用域，再执行初始化表达式。** 这样一来，变量还没初始化就能被读到，我们得想好这时它该是什么值。大概会选 `nil`。这意味着，新的局部变量 `a` 会拿自己隐式初始化时得到的值 `nil`，再给自己初始化一次。这回脱糖后的代码如下。
 
     ```lox
-    var a; // Define the variable.
-    a = a; // Run the initializer.
+    var a; // 定义变量。
+    a = a; // 计算初始值。
     ```
 
-3.  **Make it an error to reference a variable in its initializer.** Have the
-    interpreter fail either at compile time or runtime if an initializer
-    mentions the variable being initialized.
+3.  **在局部变量自己的初始化表达式里读取它，算作错误。** 只要初始化表达式试图读取正在初始化的局部变量，就让解释器在编译时或运行时报错。
 
-Do either of those first two options look like something a user actually
-*wants*? Shadowing is rare and often an error, so initializing a shadowing
-variable based on the value of the shadowed one seems unlikely to be deliberate.
+头两种选择里，有哪一种像是用户*真想*要的行为吗？变量遮蔽本来就少见，许多时候还是写错了。故意拿外层同名变量的值去初始化新变量，恐怕就更少见了。
 
-The second option is even less useful. The new variable will *always* have the
-value `nil`. There is never any point in mentioning it by name. You could use an
-explicit `nil` instead.
+第二种选择更没用。在这个例子里，新变量的值*总是* `nil`。何必特意写出它的名字？直接写 `nil` 不就得了。
 
-Since the first two options are likely to mask user errors, we'll take the
-third. Further, we'll make it a compile error instead of a runtime one. That
-way, the user is alerted to the problem before any code is run.
+前两种做法都可能掩盖用户的错误，所以我们选第三种。而且，我们要把它定为编译错误。这样，在任何代码运行之前，用户就能得到提醒。
 
-In order to do that, as we visit expressions, we need to know if we're inside
-the initializer for some variable. We do that by splitting binding into two
-steps. The first is **declaring** it.
+为此，访问表达式时，我们得知道自己是不是正在解析某个变量的初始化表达式。把绑定分成两步就能做到这一点。第一步是**声明**（declare）变量。
 
 ^code declare
 
-Declaration adds the variable to the innermost scope so that it shadows any
-outer one and so that we know the variable exists. We mark it as "not ready yet"
-by binding its name to `false` in the scope map. The value associated with a key
-in the scope map represents whether or not we have finished resolving that
-variable's initializer.
+声明把变量加进最内层的作用域里。这样，它就遮蔽了外层的同名变量，我们也知道了它的存在。我们在作用域的映射表里把变量名映射到 `false`，标记它“还没准备好”。表中每个键对应的值，表示相应变量的初始化表达式是否已解析完毕。
 
-After declaring the variable, we resolve its initializer expression in that same
-scope where the new variable now exists but is unavailable. Once the initializer
-expression is done, the variable is ready for prime time. We do that by
-**defining** it.
+声明变量之后，我们就在同一个作用域里解析它的初始化表达式。这时新变量已经存在，但还不能用。等初始化表达式解析完毕，变量就可以正式登场了。这一步叫作**定义**（define）变量。
 
 ^code define
 
-We set the variable's value in the scope map to `true` to mark it as fully
-initialized and available for use. It's alive! 
+我们把变量在作用域映射表里对应的值设为 `true`，表示初始化过程已经分析完毕，变量可以使用了。它活啦！
 
-### Resolving variable expressions
+### 解析变量表达式 <!-- #resolving-variable-expressions -->
 
-Variable declarations -- and function declarations, which we'll get to -- write
-to the scope maps. Those maps are read when we resolve variable expressions.
+变量声明，以及一会儿要讲的函数声明，会向作用域映射表里写入信息。解析变量表达式时，就轮到读取这些信息了。
 
 ^code visit-variable-expr
 
-First, we check to see if the variable is being accessed inside its own
-initializer. This is where the values in the scope map come into play. If the
-variable exists in the current scope but its value is `false`, that means we
-have declared it but not yet defined it. We report that error.
+首先，检查有没有在变量自己的初始化表达式里读取它。作用域映射表里的值这就派上了用场。如果当前作用域里有这个变量，对应的值却是 `false`，就说明我们已经声明了它，还没定义它。遇到这种情况，就报错。
 
-After that check, we actually resolve the variable itself using this helper:
+检查完毕，才真正开始解析变量本身。我们用的是这个辅助方法。
 
 ^code resolve-local
 
-This looks, for good reason, a lot like the code in Environment for evaluating a
-variable. We start at the innermost scope and work outwards, looking in each map
-for a matching name. If we find the variable, we resolve it, passing in the
-number of scopes between the current innermost scope and the scope where the
-variable was found. So, if the variable was found in the current scope, we
-pass in 0. If it's in the immediately enclosing scope, 1. You get the idea.
+看着很像 Environment 里对变量求值的代码吧？这是有道理的。我们从最内层作用域开始，一层层向外，在每张表里找匹配的名字。找到变量，就把解析结果告诉解释器，传入的是从当前最内层作用域到找到变量的那一层所需跨过的层数。如果变量就在当前作用域，传 0。如果在紧挨着的外层作用域，传 1。以此类推。
 
-If we walk through all of the block scopes and never find the variable, we leave
-it unresolved and assume it's global. We'll get to the implementation of that
-`resolve()` method a little later. For now, let's keep on cranking through the
-other syntax nodes.
+要是走遍所有块作用域也没找到变量，就不为它记录局部解析结果，假定它是全局变量。这个 `resolve()` 方法的实现稍后再讲。眼下，咱们一鼓作气，接着处理其他语法节点。
 
-### Resolving assignment expressions
+### 解析赋值表达式 <!-- #resolving-assignment-expressions -->
 
-The other expression that references a variable is assignment. Resolving one
-looks like this:
+另一种会引用变量的表达式是赋值表达式。解析代码如下。
 
 ^code visit-assign-expr
 
-First, we resolve the expression for the assigned value in case it also contains
-references to other variables. Then we use our existing `resolveLocal()` method
-to resolve the variable that's being assigned to.
+先解析等号右边表示待赋值的表达式，因为里面可能也引用了其他变量。接着，用刚写好的 `resolveLocal()` 方法解析赋值目标，也就是等号左边的变量。
 
-### Resolving function declarations
+### 解析函数声明 <!-- #resolving-function-declarations -->
 
-Finally, functions. Functions both bind names and introduce a scope. The name of
-the function itself is bound in the surrounding scope where the function is
-declared. When we step into the function's body, we also bind its parameters
-into that inner function scope.
+最后来看函数。函数既绑定名字，又引入作用域。函数名本身绑定在声明函数的那个外围作用域里。等走进函数体，还要把形参绑定到内层的函数作用域里。
 
 ^code visit-function-stmt
 
-Similar to `visitVariableStmt()`, we declare and define the name of the function
-in the current scope. Unlike variables, though, we define the name eagerly,
-before resolving the function's body. This lets a function recursively refer to
-itself inside its own body.
+跟 `visitVarStmt()` 一样，我们在当前作用域里声明并定义函数名。不过，处理函数时，我们会马上定义这个名字，然后才去解析函数体。这样，函数就可以在自己的函数体里递归地引用自己了。
 
-Then we resolve the function's body using this:
+接着，用下面的方法解析函数体。
 
 ^code resolve-function
 
-It's a separate method since we will also use it for resolving Lox methods when
-we add classes later. It creates a new scope for the body and then binds
-variables for each of the function's parameters.
+之所以单独写一个方法，是因为以后添加类时，还要用它解析 Lox 的方法。它为函数体创建一个新作用域，再把每个形参都作为变量绑定在其中。
 
-Once that's ready, it resolves the function body in that scope. This is
-different from how the interpreter handles function declarations. At *runtime*,
-declaring a function doesn't do anything with the function's body. The body
-doesn't get touched until later when the function is called. In a *static*
-analysis, we immediately traverse into the body right then and there.
+准备就绪后，就在这个作用域里解析函数体。这跟解释器处理函数声明的方式不同。在*运行时*，声明函数时并不处理函数体，要等到以后调用函数时才会碰它。做*静态*分析时，我们当场就进入函数体遍历。
 
-### Resolving the other syntax tree nodes
+### 解析其余语法树节点 <!-- #resolving-the-other-syntax-tree-nodes -->
 
-That covers the interesting corners of the grammars. We handle every place where
-a variable is declared, read, or written, and every place where a scope is
-created or destroyed. Even though they aren't affected by variable resolution,
-we also need visit methods for all of the other syntax tree nodes in order to
-recurse into their subtrees. <span name="boring">Sorry</span> this bit is
-boring, but bear with me. We'll go kind of "top down" and start with statements.
+至此，文法里有意思的部分都讲完了。凡是声明、读取或写入变量的地方，以及创建或销毁作用域的地方，我们都处理过了。其余语法树节点虽然不受变量解析的影响，也得有访问方法，才能递归地进入它们的子树。接下来这段有点儿<span name="boring">枯燥</span>，请再忍耐一下。我们大致按自顶向下的顺序来，先看语句。
 
 <aside name="boring">
 
-I did say the book would have every single line of code for these interpreters.
-I didn't say they'd all be exciting.
+我是说过，这本书会把两个解释器的代码一行不落地列出来。可我没说过每一行都精彩。
 
 </aside>
 
-An expression statement contains a single expression to traverse.
+表达式语句里只有一个表达式需要遍历。
 
 ^code visit-expression-stmt
 
-An if statement has an expression for its condition and one or two statements
-for the branches.
+条件语句里有一个用作条件的表达式，还有一到两条充当分支的语句。
 
 ^code visit-if-stmt
 
-Here, we see how resolution is different from interpretation. When we resolve an
-`if` statement, there is no control flow. We resolve the condition and *both*
-branches. Where a dynamic execution steps only into the branch that *is* run, a
-static analysis is conservative -- it analyzes any branch that *could* be run.
-Since either one could be reached at runtime, we resolve both.
+这里就能看出解析与解释执行的区别了。解析 `if` 语句时，不跟着控制流走。我们既解析条件，也解析*两个*分支。动态执行只会进入*实际要运行*的那个分支，静态分析则采取保守的做法，把*可能执行*的分支全都分析一遍。哪怕条件是个常量，两个分支也都要解析。
 
-Like expression statements, a `print` statement contains a single subexpression.
+跟表达式语句一样，`print` 语句只含一个子表达式。
 
 ^code visit-print-stmt
 
-Same deal for return.
+返回语句也是类似的处理，只是有时会省略返回值。
 
 ^code visit-return-stmt
 
-As in `if` statements, with a `while` statement, we resolve its condition and
-resolve the body exactly once.
+跟 `if` 语句一样，对于 `while` 语句，条件和循环体也都只解析一次。
 
 ^code visit-while-stmt
 
-That covers all the statements. On to expressions...
+语句就这些。接下来是表达式……
 
-Our old friend the binary expression. We traverse into and resolve both
-operands.
+先请出老朋友二元表达式。我们走进两个操作数，分别解析。
 
 ^code visit-binary-expr
 
-Calls are similar -- we walk the argument list and resolve them all. The thing
-being called is also an expression (usually a variable expression), so that gets
-resolved too.
+调用表达式也差不多。遍历实参列表，把每个实参都解析一遍。被调用者本身也是表达式（通常是变量表达式），所以也要解析。
 
 ^code visit-call-expr
 
-Parentheses are easy.
+括号很简单。
 
 ^code visit-grouping-expr
 
-Literals are easiest of all.
+最简单的还是字面量。
 
 ^code visit-literal-expr
 
-A literal expression doesn't mention any variables and doesn't contain any
-subexpressions so there is no work to do.
+字面量表达式既不引用变量，也没有子表达式，所以什么都不用做。
 
-Since a static analysis does no control flow or short-circuiting, logical
-expressions are exactly the same as other binary operators.
+静态分析不跟随控制流，也不做短路求值。所以，逻辑表达式的处理方式跟其他二元运算完全一样。
 
 ^code visit-logical-expr
 
-And, finally, the last node. We resolve its one operand.
+终于到了最后一个节点。一元表达式只有一个操作数，解析它就行。
 
 ^code visit-unary-expr
 
-With all of these visit methods, the Java compiler should be satisfied that
-Resolver fully implements Stmt.Visitor and Expr.Visitor. Now is a good time to
-take a break, have a snack, maybe a little nap.
+有了这些访问方法，Java 编译器应该满意了。Resolver 已经完整实现了 Stmt.Visitor 和 Expr.Visitor。现在正好可以歇一歇，吃点儿东西，兴许还能打个盹儿。
 
-## Interpreting Resolved Variables
+## 解释执行已解析的变量 <!-- #interpreting-resolved-variables -->
 
-Let's see what our resolver is good for. Each time it visits a variable, it
-tells the interpreter how many scopes there are between the current scope and
-the scope where the variable is defined. At runtime, this corresponds exactly to
-the number of *environments* between the current one and the enclosing one where
-the interpreter can find the variable's value. The resolver hands that number to
-the interpreter by calling this:
+看看名称解析器到底能帮上什么忙。每解析出一处局部变量引用，它就告诉解释器，从当前作用域到定义这个变量的作用域，要向外走多少层。到了运行时，这恰好就是解释器从当前环境出发，要向外走多少层*环境*才能找到变量的值。名称解析器通过调用下面的方法，把这个数字交给解释器。
 
 ^code resolve
 
-We want to store the resolution information somewhere so we can use it when the
-variable or assignment expression is later executed, but where? One obvious
-place is right in the syntax tree node itself. That's a fine approach, and
-that's where many compilers store the results of analyses like this.
+得找个地方把解析结果存起来，将来执行变量表达式或赋值表达式时才用得上。存在哪里呢？最容易想到的就是语法树节点本身。这样做很好，许多编译器都把类似的分析结果存在节点上。
 
-We could do that, but it would require mucking around with our syntax tree
-generator. Instead, we'll take another common approach and store it off to the
-<span name="side">side</span> in a map that associates each syntax tree node
-with its resolved data.
+我们也可以这么做，只是得去改语法树生成器。这里选另一种常用的办法，在<span name="side">旁边</span>单独放一张映射表，把每个语法树节点跟它的解析结果关联起来。
 
 <aside name="side">
 
-I *think* I've heard this map called a "side table" since it's a tabular data
-structure that stores data separately from the objects it relates to. But
-whenever I try to Google for that term, I get pages about furniture.
+我*好像*听过有人管这种表叫“辅助表”（side table），因为数据单独存在表里，跟它描述的对象分开放。可我每次上网搜这个词，搜出来的全是家具店卖的沙发边几。
 
 </aside>
 
-Interactive tools like IDEs often incrementally reparse and re-resolve parts of
-the user's program. It may be hard to find all of the bits of state that need
-recalculating when they're hiding in the foliage of the syntax tree. A benefit
-of storing this data outside of the nodes is that it makes it easy to *discard*
-it -- simply clear the map.
+IDE 之类的交互式工具常会增量地对用户程序的某些部分重新做语法分析和名称解析。要是那些需要重新计算的状态藏在语法树的枝叶间，想把它们一一找全可不容易。把数据存放在节点之外有个好处，想*丢掉*这些数据时，清空映射表就行。
 
 ^code locals-field (1 before, 2 after)
 
-You might think we'd need some sort of nested tree structure to avoid getting
-confused when there are multiple expressions that reference the same variable,
-but each expression node is its own Java object with its own unique identity. A
-single monolithic map doesn't have any trouble keeping them separated.
+好几个表达式可能引用同一个变量。你也许会想，为了不把它们弄混，得用某种嵌套的树结构才行。其实，每个表达式节点都是一个独立的 Java 对象，各有各的身份。哪怕全放在同一张映射表里，也能分得清清楚楚。
 
-As usual, using a collection requires us to import a couple of names.
+照例，使用集合得导入几个名字。
 
 ^code import-hash-map (1 before, 1 after)
 
-And:
+还有这个。
 
 ^code import-map (1 before, 2 after)
 
-### Accessing a resolved variable
+### 访问已解析的变量 <!-- #accessing-a-resolved-variable -->
 
-Our interpreter now has access to each variable's resolved location. Finally, we
-get to make use of that. We replace the visit method for variable expressions
-with this:
+现在，解释器知道各处变量引用解析出来的位置了。终于可以用上这些信息了。把变量表达式的访问方法换成下面这样。
 
 ^code call-look-up-variable (1 before, 1 after)
 
-That delegates to:
+它把工作交给这个方法。
 
 ^code look-up-variable
 
-There are a couple of things going on here. First, we look up the resolved
-distance in the map. Remember that we resolved only *local* variables. Globals
-are treated specially and don't end up in the map (hence the name `locals`). So,
-if we don't find a distance in the map, it must be global. In that case, we
-look it up, dynamically, directly in the global environment. That throws a
-runtime error if the variable isn't defined.
+这里做了几件事。首先，从映射表里查出解析时算好的距离。别忘了，我们只解析了*局部*变量。全局变量另作处理，不进这张表（所以表才叫 `locals`）。因此，如果表里查不到距离，它就一定是全局变量。这时，直接到全局环境里动态查找。如果变量没有定义，就会抛出运行时错误。
 
-If we *do* get a distance, we have a local variable, and we get to take
-advantage of the results of our static analysis. Instead of calling `get()`, we
-call this new method on Environment:
+如果*查到了*距离，说明这是个局部变量，静态分析的结果就派上用场了。我们把对 `get()` 的调用换成 Environment 的这个新方法。
 
 ^code get-at
 
-The old `get()` method dynamically walks the chain of enclosing environments,
-scouring each one to see if the variable might be hiding in there somewhere. But
-now we know exactly which environment in the chain will have the variable. We
-reach it using this helper method:
+原先的 `get()` 方法要在运行时沿着外围环境组成的链一路往上找，每到一层都得搜一遍，看看变量是不是藏在这里。现在，我们确切知道变量会在哪个环境里。用下面的辅助方法就能走到那里。
 
 ^code ancestor
 
-This walks a fixed number of hops up the parent chain and returns the
-environment there. Once we have that, `getAt()` simply returns the value of the
-variable in that environment's map. It doesn't even have to check to see if the
-variable is there -- we know it will be because the resolver already found it
-before.
+它沿着父环境链往上走指定的步数，返回到达的那个环境。拿到环境之后，`getAt()` 只管从这个环境的映射表里取出变量的值，返回就好。它甚至不用检查变量在不在。我们知道它一定在，因为名称解析器早就找到过它了。
 
 <aside name="coupled">
 
-The way the interpreter assumes the variable is in that map feels like flying
-blind. The interpreter code trusts that the resolver did its job and resolved
-the variable correctly. This implies a deep coupling between these two classes.
-In the resolver, each line of code that touches a scope must have its exact
-match in the interpreter for modifying an environment.
+解释器就这么认定变量一定在表里，多少有点儿蒙着眼睛开飞机的感觉。解释器代码相信名称解析器已经尽职尽责，正确地解析了变量。这意味着两个类之间存在很强的耦合。名称解析器里每一行操作作用域的代码，都必须在解释器里有完全对应的环境操作。
 
-I felt that coupling firsthand because as I wrote the code for the book, I
-ran into a couple of subtle bugs where the resolver and interpreter code were
-slightly out of sync. Tracking those down was difficult. One tool to make that
-easier is to have the interpreter explicitly assert -- using Java's assert
-statements or some other validation tool -- the contract it expects the resolver
-to have already upheld.
+给这本书写代码时，我亲身领教过这种耦合。有好几次，两边的代码只是稍有出入，就引发了很隐蔽的 bug。排查起来费了我不少功夫。一个能让事情轻松些的办法是，在解释器里用 Java 的 assert 语句或其他验证工具做显式检查，确认名称解析器确实履行了解释器所依赖的约定。
 
 </aside>
 
-### Assigning to a resolved variable
+### 给已解析的变量赋值 <!-- #assigning-to-a-resolved-variable -->
 
-We can also use a variable by assigning to it. The changes to visiting an
-assignment expression are similar.
+给变量赋值也是使用变量的一种方式。访问赋值表达式时，要做的改动跟刚才差不多。
 
 ^code resolved-assign (2 before, 1 after)
 
-Again, we look up the variable's scope distance. If not found, we assume it's
-global and handle it the same way as before. Otherwise, we call this new method:
+同样，先查变量所在作用域的距离。如果查不到，就当成全局变量，沿用原来的处理方式。否则，调用下面的新方法。
 
 ^code assign-at
 
-As `getAt()` is to `get()`, `assignAt()` is to `assign()`. It walks a fixed
-number of environments, and then stuffs the new value in that map.
+`assignAt()` 和 `assign()` 的关系，跟 `getAt()` 和 `get()` 的关系一样。沿环境链走固定的步数，然后把新值写进那个环境的映射表里。
 
-Those are the only changes to Interpreter. This is why I chose a representation
-for our resolved data that was minimally invasive. All of the rest of the nodes
-continue working as they did before. Even the code for modifying environments is
-unchanged.
+对 Interpreter 的改动就这么多。这就是我当初选择用这种方式保存解析数据的原因。它对现有代码影响很小。其他所有节点照常工作，连原来修改环境的代码都没动。
 
-### Running the resolver
+### 运行名称解析器 <!-- #running-the-resolver -->
 
-We do need to actually *run* the resolver, though. We insert the new pass after
-the parser does its magic.
+当然，我们还得真把名称解析器*跑起来*。等语法分析器施完魔法，就接上这遍新分析。
 
 ^code create-resolver (3 before, 1 after)
 
-We don't run the resolver if there are any parse errors. If the code has a
-syntax error, it's never going to run, so there's little value in resolving it.
-If the syntax is clean, we tell the resolver to do its thing. The resolver has a
-reference to the interpreter and pokes the resolution data directly into it as
-it walks over variables. When the interpreter runs next, it has everything it
-needs.
+只要出现过语法分析错误，就不运行名称解析器。语法有错的代码反正也不会执行，解析它没什么意义。如果语法没问题，就让名称解析器开工。它持有指向解释器的引用，遍历到变量时，直接把解析结果写进解释器。接下来，解释器运行时，所需的信息就全有了。
 
-At least, that's true if the resolver *succeeds*. But what about errors during
-resolution?
+当然，前提是名称解析*成功*了。万一解析过程中出错呢？
 
-## Resolution Errors
+## 名称解析错误 <!-- #resolution-errors -->
 
-Since we are doing a semantic analysis pass, we have an opportunity to make
-Lox's semantics more precise, and to help users catch bugs early before running
-their code. Take a look at this bad boy:
+既然专门做了一遍语义分析，我们正好借此机会把 Lox 的语义规定得更精确些，也帮用户在运行代码之前就揪出一些 bug。看看下面这个捣蛋鬼。
 
 ```lox
 fun bad() {
@@ -855,116 +542,77 @@ fun bad() {
 }
 ```
 
-We do allow declaring multiple variables with the same name in the *global*
-scope, but doing so in a local scope is probably a mistake. If they knew the
-variable already existed, they would have assigned to it instead of using `var`.
-And if they *didn't* know it existed, they probably didn't intend to overwrite
-the previous one.
+我们确实允许在*全局*作用域里多次声明同名变量，但在同一个局部作用域里这么干，很可能是写错了。要是用户知道变量已经存在，直接赋值就行，何必再写 `var`？要是他们*不知道*这个变量已经存在，多半也没打算覆盖原来的变量。
 
-We can detect this mistake statically while resolving.
+我们可以在名称解析过程中静态地查出这个错误。
 
 ^code duplicate-variable (1 before, 1 after)
 
-When we declare a variable in a local scope, we already know the names of every
-variable previously declared in that same scope. If we see a collision, we
-report an error.
+在局部作用域里声明一个变量时，这个作用域中先前声明过的所有变量名，我们都已经知道了。发现重名，就报错。
 
-### Invalid return errors
+### 非法的返回语句 <!-- #invalid-return-errors -->
 
-Here's another nasty little script:
+再来看一小段惹麻烦的代码。
 
 ```lox
 return "at top level";
 ```
 
-This executes a `return` statement, but it's not even inside a function at all.
-It's top-level code. I don't know what the user *thinks* is going to happen, but
-I don't think we want Lox to allow this.
+这里执行了一条 `return` 语句，可它压根儿就不在函数里面。这是顶层代码。我不知道用户*以为*这会发生什么，反正我觉得 Lox 不该允许这种写法。
 
-We can extend the resolver to detect this statically. Much like we track scopes
-as we walk the tree, we can track whether or not the code we are currently
-visiting is inside a function declaration.
+给名称解析器加点儿功能，就能静态地查出这种错误。遍历语法树时，既然能随时跟踪作用域，也就能随时记下当前访问的代码是不是位于某个函数声明之中。
 
 ^code function-type-field (1 before, 2 after)
 
-Instead of a bare Boolean, we use this funny enum:
+我们没用一个简单的布尔值，而是用了下面这个有点儿奇怪的枚举。
 
 ^code function-type
 
-It seems kind of dumb now, but we'll add a couple more cases to it later and
-then it will make more sense. When we resolve a function declaration, we pass
-that in.
+现在看着有点儿多此一举，等以后再添几种情况，你就明白了。解析函数声明时，把对应的枚举值传进去。
 
 ^code pass-function-type (2 before, 1 after)
 
-Over in `resolveFunction()`, we take that parameter and store it in the field
-before resolving the body.
+在 `resolveFunction()` 中，接收这个形参，在解析函数体之前把它存进字段里。
 
 ^code set-current-function (1 after)
 
-We stash the previous value of the field in a local variable first. Remember,
-Lox has local functions, so you can nest function declarations arbitrarily
-deeply. We need to track not just that we're in a function, but *how many* we're
-in.
+我们先用一个局部变量把字段原来的值保存起来。别忘了，Lox 有局部函数，函数声明想嵌套多少层都行。我们既得知道自己是不是在函数里，还得记住每退出一层，该恢复到*哪一种*函数上下文。
 
-We could use an explicit stack of FunctionType values for that, but instead
-we'll piggyback on the JVM. We store the previous value in a local on the Java
-stack. When we're done resolving the function body, we restore the field to that
-value.
+可以专门用一个栈来保存 FunctionType 值，不过，搭 JVM 的顺风车更省事。我们用 Java 栈上的局部变量保存先前的值，等函数体解析完毕，再把字段恢复成这个值。
 
 ^code restore-current-function (1 before, 1 after)
 
-Now that we can always tell whether or not we're inside a function declaration,
-we check that when resolving a `return` statement.
+现在，随时都能知道自己是不是在函数声明里了。解析 `return` 语句时，检查一下就行。
 
 ^code return-from-top (1 before, 1 after)
 
-Neat, right?
+挺巧妙吧？
 
-There's one more piece. Back in the main Lox class that stitches everything
-together, we are careful to not run the interpreter if any parse errors are
-encountered. That check runs *before* the resolver so that we don't try to
-resolve syntactically invalid code.
+还有一处。回到把所有部分串在一起的主类 Lox。我们先前很小心，只要语法分析出过错，就不让解释器运行。这项检查在名称解析*之前*进行，以免我们尝试去解析语法有误的代码。
 
-But we also need to skip the interpreter if there are resolution errors, so we
-add *another* check.
+不过，名称解析出错时也得跳过解释执行。所以，还要*再加一次*检查。
 
 ^code resolution-error (1 before, 2 after)
 
-You could imagine doing lots of other analysis in here. For example, if we added
-`break` statements to Lox, we would probably want to ensure they are only used
-inside loops.
+不难想象，在这里还可以做许多其他分析。比如，如果给 Lox 加上 `break` 语句，大概就要检查它是不是只用在循环里。
 
-We could go farther and report warnings for code that isn't necessarily *wrong*
-but probably isn't useful. For example, many IDEs will warn if you have
-unreachable code after a `return` statement, or a local variable whose value is
-never read. All of that would be pretty easy to add to our static visiting pass,
-or as <span name="separate">separate</span> passes.
+还可以再进一步，对那些未必*有错*、但多半没什么用的代码发出警告。譬如，许多 IDE 看到 `return` 语句后面有永远执行不到的代码，或发现某个局部变量的值从来没有被读取过，都会提醒你。要加上这些检查都不难，既可以放进现有的静态遍历里，也可以<span name="separate">单独</span>再做几遍分析。
 
 <aside name="separate">
 
-The choice of how many different analyses to lump into a single pass is
-difficult. Many small isolated passes, each with their own responsibility, are
-simpler to implement and maintain. However, there is a real runtime cost to
-traversing the syntax tree itself, so bundling multiple analyses into a single
-pass is usually faster.
+多少种分析合在一遍里做才合适？这还真不好拿捏。拆成许多相互独立的小步骤，每一遍各司其职，实现和维护都更简单。可遍历语法树本身也要花时间，多项分析合在一遍里做，通常会更快。
 
 </aside>
 
-But, for now, we'll stick with that limited amount of analysis. The important
-part is that we fixed that one weird annoying edge case bug, though it might be
-surprising that it took this much work to do it.
+不过，眼下就先做这么多分析。重要的是，我们终于修好了那个既古怪又恼人的边界情况。只是，谁能想到修这么一个小 bug 得费这么大劲儿呢？
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Why is it safe to eagerly define the variable bound to a function's name
-    when other variables must wait until after they are initialized before they
-    can be used?
+1.  其他变量都得等到初始化完成后才能用。为什么绑定函数名的变量却可以一声明就立刻定义，也不会出问题？
 
-1.  How do other languages you know handle local variables that refer to the
-    same name in their initializer, like:
+2.  在你熟悉的其他语言中，如果局部变量的初始化表达式引用了同名变量，会怎么处理？比如下面这样。
 
     ```lox
     var a = "outer";
@@ -973,19 +621,12 @@ surprising that it took this much work to do it.
     }
     ```
 
-    Is it a runtime error? Compile error? Allowed? Do they treat global
-    variables differently? Do you agree with their choices? Justify your answer.
+    运行时报错？编译时报错？还是允许这样写？它们对全局变量另有规定吗？你赞同这些选择吗？说说你的理由。
 
-1.  Extend the resolver to report an error if a local variable is never used.
+3.  扩展名称解析器，让它在发现从未用过的局部变量时报错。
 
-1.  Our resolver calculates *which* environment the variable is found in, but
-    it's still looked up by name in that map. A more efficient environment
-    representation would store local variables in an array and look them up by
-    index.
+4.  我们的名称解析器已经算出了变量在*哪一个*环境里，可到了那个环境，还是得在映射表里按名字查找。更高效的做法是用数组存放局部变量，按下标查找。
 
-    Extend the resolver to associate a unique index for each local variable
-    declared in a scope. When resolving a variable access, look up both the
-    scope the variable is in and its index and store that. In the interpreter,
-    use that to quickly access a variable by its index instead of using a map.
+    扩展名称解析器，给每个局部变量分配一个在其声明作用域内唯一的下标。解析变量访问时，把变量所在的作用域和它的下标都找出来，记录下来。在解释器里，用这些信息按下标快速访问变量，省去查映射表的步骤。
 
 </div>

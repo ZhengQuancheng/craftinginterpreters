@@ -1,148 +1,86 @@
-> Logic, like whiskey, loses its beneficial effect when taken in too large
-> quantities.
+> 逻辑就像威士忌，喝得太多，便无益了。
 >
-> <cite>Edward John Moreton Drax Plunkett, Lord Dunsany</cite>
+> <cite>爱德华·约翰·莫顿·德拉克斯·普伦基特（邓萨尼勋爵）</cite>
 
-Compared to [last chapter's][statements] grueling marathon, today is a
-lighthearted frolic through a daisy meadow. But while the work is easy, the
-reward is surprisingly large.
+跑完[上一章][statements]那场累得人筋疲力尽的马拉松，今天简直就像在开满雏菊的草地上撒欢儿。活儿轻松，收获却大得出奇。
 
 [statements]: statements-and-state.html
 
-Right now, our interpreter is little more than a calculator. A Lox program can
-only do a fixed amount of work before completing. To make it run twice as long
-you have to make the source code twice as lengthy. We're about to fix that. In
-this chapter, our interpreter takes a big step towards the programming
-language major leagues: *Turing-completeness*.
+眼下，我们的解释器比计算器也强不了多少。一个 Lox 程序从开始到结束，能做的工作量是固定的。想把同一段代码执行两遍，就得把它在源文件里写两遍。这一点马上就要改变。这一章，解释器会向编程语言的顶级联赛迈出一大步。那里的入场券叫作*图灵完备性*。
 
-## Turing Machines (Briefly)
+## 图灵机小史 <!-- #turing-machines-briefly -->
 
-In the early part of last century, mathematicians stumbled into a series of
-confusing <span name="paradox">paradoxes</span> that led them to doubt the
-stability of the foundation they had built their work upon. To address that
-[crisis][], they went back to square one. Starting from a handful of axioms,
-logic, and set theory, they hoped to rebuild mathematics on top of an
-impervious foundation.
+上个世纪初，数学家们一头撞进了一系列令人困惑的<span name="paradox">悖论</span>，开始怀疑自己赖以立足的根基是否稳固。为了化解这场[危机][crisis]，他们决定回到原点，从几条公理、逻辑和集合论出发，力图在坚不可摧的基础上重建数学大厦。
 
 [crisis]: https://en.wikipedia.org/wiki/Foundations_of_mathematics#Foundational_crisis
 
 <aside name="paradox">
 
-The most famous is [**Russell's paradox**][russell]. Initially, set theory
-allowed you to define any sort of set. If you could describe it in English, it
-was valid. Naturally, given mathematicians' predilection for self-reference,
-sets can contain other sets. So Russell, rascal that he was, came up with:
+其中最有名的当数[**罗素悖论**][russell]。早期的集合论允许你定义任意集合。只要能用话把它描述清楚，就算数。数学家向来偏爱自指，集合当然也可以包含其他集合。于是，爱出难题的罗素想出了这么一个集合。
 
-*R is the set of all sets that do not contain themselves.*
+*R 是由所有不以自身为元素的集合组成的集合。*
 
-Does R contain itself? If it doesn't, then according to the second half of the
-definition it should. But if it does, then it no longer meets the definition.
-Cue mind exploding.
+那么，R 是不是它自己的元素？如果不是，按定义它就该包含自己。可要是包含自己，又不符合定义了。好了，脑袋可以炸了。
 
 [russell]: https://en.wikipedia.org/wiki/Russell%27s_paradox
 
 </aside>
 
-They wanted to rigorously answer questions like, "Can all true statements be
-proven?", "Can we [compute][] all functions that we can define?", or even the
-more general question, "What do we mean when we claim a function is
-'computable'?"
+他们希望严格回答这样的问题。“能不能定出一套行之有效的证明规则，把所有为真的算术命题都证明出来？”“凡是能够定义出来的函数，我们都能[计算][compute]它吗？”还有一个更根本的问题。“说一个函数‘可计算’，我们究竟是什么意思？”
 
 [compute]: https://en.wikipedia.org/wiki/Computable_function
 
-They presumed the answer to the first two questions would be "yes". All that
-remained was to prove it. It turns out that the answer to both is "no", and
-astonishingly, the two questions are deeply intertwined. This is a fascinating
-corner of mathematics that touches fundamental questions about what brains are
-able to do and how the universe works. I can't do it justice here.
+他们原以为前两个问题的答案都是“能”，只差把它证明出来了。结果两个答案都是“不能”。更令人吃惊的是，这两个问题之间还存在着深刻的联系。数学的这个角落迷人极了，触及人脑究竟能做什么、宇宙如何运转等根本问题。短短几段话，我可讲不尽其中的妙处。
 
-What I do want to note is that in the process of proving that the answer to the
-first two questions is "no", Alan Turing and Alonzo Church devised a precise
-answer to the last question -- a definition of what kinds of functions are <span
-name="uncomputable">computable</span>. They each crafted a tiny system with a
-minimum set of machinery that is still powerful enough to compute any of a
-(very) large class of functions.
+这里我想说的是，在探索前两个问题的过程中，艾伦·图灵和阿隆佐·丘奇给出了最后一个问题的精确答案，定义了哪些函数是<span name="uncomputable">可计算的</span>。两人各自设计了一套极小的系统，只用最基本的几样机制，就足以计算一大类（非常大的一类）函数中的任意一个。
 
 <aside name="uncomputable">
 
-They proved the answer to the first question is "no" by showing that the
-function that returns the truth value of a given statement is *not* a computable
-one.
+其中的关键联系在于，不存在一个*可计算的*通用函数，能对给定的任意算术命题都正确判定真假。要是有一套可靠、有效而且完备的证明规则，就可以同时尝试证明一个命题及其否定。总有一边能找到证明，于是就能判定命题的真假了。
 
 </aside>
 
-These are now considered the "computable functions". Turing's system is called a
-<span name="turing">**Turing machine**</span>. Church's is the **lambda
-calculus**. Both are still widely used as the basis for models of computation
-and, in fact, many modern functional programming languages use the lambda
-calculus at their core.
+这些函数如今就被称为“可计算函数”。图灵的系统叫作<span name="turing">**图灵机**</span>（Turing machine），丘奇的系统叫作 **λ 演算**（lambda calculus）。直到今天，两者依旧广泛用作各种计算模型的基础。事实上，很多现代函数式编程语言的核心就是 λ 演算。
 
 <aside name="turing">
 
-Turing called his inventions "a-machines" for "automatic". He wasn't so
-self-aggrandizing as to put his *own* name on them. Later mathematicians did
-that for him. That's how you get famous while still retaining some modesty.
+图灵把自己的发明叫作“a 机”，a 取自 automatic（自动）。他还没自负到要拿*自己的*名字给它命名。后来，别的数学家替他做了这件事。瞧，这样就能既名扬天下，又不失谦逊。
 
 </aside>
 
-<img src="image/control-flow/turing-machine.png" alt="A Turing machine." />
+<img src="image/control-flow/turing-machine.png" alt="一台图灵机，读写头对准纸带上的一个 1，旁边列着状态转移表。" />
 
-Turing machines have better name recognition -- there's no Hollywood film about
-Alonzo Church yet -- but the two formalisms are [equivalent in power][thesis].
-In fact, any programming language with some minimal level of expressiveness is
-powerful enough to compute *any* computable function.
+图灵机的名气大些，毕竟好莱坞还没给阿隆佐·丘奇拍过传记片。不过，这两个形式系统的[计算能力完全等价][thesis]。事实上，任何编程语言，只要表达能力达到某个不算高的门槛，就能计算*任意*可计算函数。
 
 [thesis]: https://en.wikipedia.org/wiki/Church%E2%80%93Turing_thesis
 
-You can prove that by writing a simulator for a Turing machine in your language.
-Since Turing proved his machine can compute any computable function, by
-extension, that means your language can too. All you need to do is translate the
-function into a Turing machine, and then run that on your simulator.
+要证明这一点，你可以用自己的语言写一个图灵机模拟器。既然图灵机可以计算任何可计算函数，那么你的语言自然也行。只要把函数写成一台图灵机能执行的形式，再用你的模拟器运行这台图灵机即可。
 
-If your language is expressive enough to do that, it's considered
-**Turing-complete**. Turing machines are pretty dang simple, so it doesn't take
-much power to do this. You basically need arithmetic, a little control flow,
-and the ability to allocate and use (theoretically) arbitrary amounts of memory.
-We've got the first. By the end of this chapter, we'll have the <span
-name="memory">second</span>.
+如果一门语言的表达能力足以做到这一点，就说它是**图灵完备的**（Turing-complete）。图灵机实在简单，所以达到这个标准用不着多少本事。大体上，你需要算术运算、一点控制流，以及分配和使用任意多内存的能力（理论上任意多就行）。第一样我们已经有了。等这一章结束，就会有<span name="memory">第二样</span>。
 
 <aside name="memory">
 
-We *almost* have the third too. You can create and concatenate strings of
-arbitrary size, so you can *store* unbounded memory. But we don't have any way
-to access parts of a string.
+第三样我们也*差不多*有了。可以创建和拼接任意长度的字符串，所以理论上能*存下*任意多的数据。只可惜，我们还没办法单独访问字符串里的某一部分。
 
 </aside>
 
-## Conditional Execution
+## 条件执行 <!-- #conditional-execution -->
 
-Enough history, let's jazz up our language. We can divide control flow roughly
-into two kinds:
+历史故事先讲到这儿，来给我们的语言添点活力吧。控制流大致可以分成两类。
 
-*   **Conditional** or **branching control flow** is used to *not* execute
-    some piece of code. Imperatively, you can think of it as jumping *ahead*
-    over a region of code.
+*   **条件控制流**，也叫**分支控制流**，让我们可以*不*执行某段代码。从命令式编程的角度来看，可以把它想成向*前方*一跳，越过一片代码。
 
-*   **Looping control flow** executes a chunk of code more than once. It jumps
-    *back* so that you can do something again. Since you don't usually want
-    *infinite* loops, it typically has some conditional logic to know when to
-    stop looping as well.
+*   **循环控制流**让我们能把一段代码执行多次。往*回*一跳，刚才做过的事情就能再做一遍。通常你并不想让循环*无休无止*地跑下去，所以还得配上一点条件判断，知道什么时候该停。
 
-Branching is simpler, so we'll start there. C-derived languages have two main
-conditional execution features, the `if` statement and the perspicaciously named
-"conditional" <span name="ternary">operator</span> (`?:`). An `if` statement
-lets you conditionally execute statements and the conditional operator lets you
-conditionally execute expressions.
+分支比较简单，我们先从它开始。衍生自 C 的语言主要有两种条件执行机制，一种是 `if` 语句，另一种就是名字起得极有“见地”的条件<span name="ternary">运算符</span>（`?:`）。用 `if` 语句可以有条件地执行语句，用条件运算符则可以有条件地给表达式求值。
 
 <aside name="ternary">
 
-The conditional operator is also called the "ternary" operator because it's the
-only operator in C that takes three operands.
+条件运算符也叫“三元运算符”，因为在 C 里，只有它需要三个操作数。
 
 </aside>
 
-For simplicity's sake, Lox doesn't have a conditional operator, so let's get our
-`if` statement on. Our statement grammar gets a new production.
+为了简单起见，Lox 没有条件运算符。那就来动手写 `if` 语句吧。语句文法要添一个新的候选产生式。
 
 <span name="semicolon"></span>
 
@@ -158,149 +96,97 @@ ifStmt         → "if" "(" expression ")" statement
 
 <aside name="semicolon">
 
-The semicolons in the rules aren't quoted, which means they are part of the
-grammar metasyntax, not Lox's syntax. A block does not have a `;` at the end and
-an `if` statement doesn't either, unless the then or else statement happens to
-be one that ends in a semicolon.
+规则末尾的分号没加引号，说明它们属于书写文法的元语法，并非 Lox 语法的一部分。块的末尾不加 `;`，`if` 语句本身也不加。如果你在末尾看到了分号，那是最后一个分支里的语句自带的。
 
 </aside>
 
-An `if` statement has an expression for the condition, then a statement to execute
-if the condition is truthy. Optionally, it may also have an `else` keyword and a
-statement to execute if the condition is falsey. The <span name="if-ast">syntax
-tree node</span> has fields for each of those three pieces.
+一条 `if` 语句先用一个表达式表示条件，后面跟一条在条件为真时执行的语句。还可以再加上一个 `else` 关键字，后跟一条在条件为假时执行的语句。<span name="if-ast">语法树节点</span>里有三个字段，分别对应这三部分。
 
 ^code if-ast (1 before, 1 after)
 
 <aside name="if-ast">
 
-The generated code for the new node is in [Appendix II][appendix-if].
+新节点的生成代码见[附录二][appendix-if]。
 
 [appendix-if]: appendix-ii.html#if-statement
 
 </aside>
 
-Like other statements, the parser recognizes an `if` statement by the leading
-`if` keyword.
+跟识别其他语句一样，语法分析器凭开头的 `if` 关键字认出一条 `if` 语句。
 
 ^code match-if (1 before, 1 after)
 
-When it finds one, it calls this new method to parse the rest:
+找到这个关键字后，就调用下面这个新方法来分析余下的部分。
 
 ^code if-statement
 
 <aside name="parens">
 
-The parentheses around the condition are only half useful. You need some kind of
-delimiter *between* the condition and the then statement, otherwise the parser
-can't tell when it has reached the end of the condition expression. But the
-*opening* parenthesis after `if` doesn't do anything useful. Dennis Ritchie put
-it there so he could use `)` as the ending delimiter without having unbalanced
-parentheses.
+条件外面那对圆括号，其实只有一半派得上用场。条件和 then 分支*之间*确实需要一个分隔符，否则语法分析器不知道条件表达式到哪儿结束。但紧跟在 `if` 后面的*左*括号本身没什么用。丹尼斯·里奇把它放在那里，是为了能用 `)` 做结束标记，又不至于让括号落单。
 
-Other languages like Lua and some BASICs use a keyword like `then` as the ending
-delimiter and don't have anything before the condition. Go and Swift instead
-require the statement to be a braced block. That lets them use the `{` at the
-beginning of the statement to tell when the condition is done.
+Lua 和一些 BASIC 方言会在条件末尾加上 `then` 这样的关键字，条件前面什么都不放。Go 和 Swift 则要求分支语句必须是花括号围成的块。这样，看见语句开头的 `{` 就知道条件结束了。
 
 </aside>
 
-As usual, the parsing code hews closely to the grammar. It detects an else
-clause by looking for the preceding `else` keyword. If there isn't one, the
-`elseBranch` field in the syntax tree is `null`.
+跟往常一样，语法分析代码紧贴着文法来写。有没有 else 子句，看一看有没有打头的 `else` 关键字就知道了。要是没有，语法树里的 `elseBranch` 字段就是 `null`。
 
-That seemingly innocuous optional else has, in fact, opened up an ambiguity in
-our grammar. Consider:
+这个可有可无的 else 看起来人畜无害，却给文法引入了一处歧义。请看。
 
 ```lox
 if (first) if (second) whenTrue(); else whenFalse();
 ```
 
-Here's the riddle: Which `if` statement does that else clause belong to? This
-isn't just a theoretical question about how we notate our grammar. It actually
-affects how the code executes:
+谜面来了。这个 else 子句究竟属于哪一条 `if` 语句？这可不光是文法该怎么写的理论问题，它实实在在地影响着代码的执行。
 
-*   If we attach the else to the first `if` statement, then `whenFalse()` is
-    called if `first` is falsey, regardless of what value `second` has.
+*   要是把 else 归给第一条 `if` 语句，只要 `first` 为假，不管 `second` 是什么值，都会调用 `whenFalse()`。
 
-*   If we attach it to the second `if` statement, then `whenFalse()` is only
-    called if `first` is truthy and `second` is falsey.
+*   要是把它归给第二条 `if` 语句，就得等 `first` 为真、`second` 为假两个条件同时满足，才会调用 `whenFalse()`。
 
-Since else clauses are optional, and there is no explicit delimiter marking the
-end of the `if` statement, the grammar is ambiguous when you nest `if`s in this
-way. This classic pitfall of syntax is called the **[dangling else][]** problem.
+else 子句是可选的，又没有明确的分隔符标出 `if` 语句在哪里结束。像这样把 `if` 嵌套起来，文法就有了歧义。这个经典的语法陷阱叫作[**悬空 else**][dangling else]（dangling else）问题。
 
 [dangling else]: https://en.wikipedia.org/wiki/Dangling_else
 
 <span name="else"></span>
 
-<img class="above" src="image/control-flow/dangling-else.png" alt="Two ways the else can be interpreted." />
+<img class="above" src="image/control-flow/dangling-else.png" alt="同一个 else 可以有两种归属，分别与外层或内层的 if 配对。" />
 
 <aside name="else">
 
-Here, formatting highlights the two ways the else could be parsed. But note that
-since whitespace characters are ignored by the parser, this is only a guide to
-the human reader.
+图中的缩进突出了 else 的两种可能归属。不过，语法分析器会忽略空白字符，所以这些排版上的提示只有人看得懂。
 
 </aside>
 
-It *is* possible to define a context-free grammar that avoids the ambiguity
-directly, but it requires splitting most of the statement rules into pairs, one
-that allows an `if` with an `else` and one that doesn't. It's annoying.
+我们*确实*可以写出一套直接消除歧义的上下文无关文法。可那样就得把大多数语句规则都一拆为二，专门区分语句末尾还有没有等着跟 `else` 配对的 `if`。很麻烦。
 
-Instead, most languages and parsers avoid the problem in an ad hoc way. No
-matter what hack they use to get themselves out of the trouble, they always
-choose the same interpretation -- the `else` is bound to the nearest `if` that
-precedes it.
+所以，大多数语言和语法分析器都专门为这种情况定一条规矩。具体做法虽有不同，选的解释却都一样，把 `else` 绑定到前面离它最近、还没有配上 else 的 `if`。
 
-Our parser conveniently does that already. Since `ifStatement()` eagerly looks
-for an `else` before returning, the innermost call to a nested series will claim
-the else clause for itself before returning to the outer `if` statements.
+好巧不巧，我们的语法分析器已经是这么做的了。`ifStatement()` 在返回之前就会急着去找 `else`。因此，在一连串嵌套的调用中，最内层的调用早在返回到外层 `if` 语句之前，就已经把 else 子句揽到自己名下了。
 
-Syntax in hand, we are ready to interpret.
+语法有了，可以来解释执行了。
 
 ^code visit-if
 
-The interpreter implementation is a thin wrapper around the self-same Java code.
-It evaluates the condition. If truthy, it executes the then branch. Otherwise,
-if there is an else branch, it executes that.
+解释器的实现只是给 Java 里同样的语句薄薄地包了一层。先给条件求值，结果为真，就执行 then 分支。否则，如果有 else 分支，就执行它。
 
-If you compare this code to how the interpreter handles other syntax we've
-implemented, the part that makes control flow special is that Java `if`
-statement. Most other syntax trees always evaluate their subtrees. Here, we may
-not evaluate the then or else statement. If either of those has a side effect,
-the choice not to evaluate it becomes user visible.
+把这段代码跟解释器里已经写好的其他语法结构的处理代码对照一下，就能看出，控制流的特别之处全在那条 Java `if` 语句上。处理其他大多数语法树时，解释器总会遍历子树并求值。可在这里，then 或 else 分支有可能根本不执行。只要分支里有副作用，用户就能察觉到不执行它带来的区别。
 
-## Logical Operators
+## 逻辑运算符 <!-- #logical-operators -->
 
-Since we don't have the conditional operator, you might think we're done with
-branching, but no. Even without the ternary operator, there are two other
-operators that are technically control flow constructs -- the logical operators
-`and` and `or`.
+既然没有条件运算符，你也许以为分支就讲完了。还早呢。即便没了三元运算符，严格说来，还有两个运算符也属于控制流结构，就是逻辑运算符 `and` 和 `or`。
 
-These aren't like other binary operators because they **short-circuit**. If,
-after evaluating the left operand, we know what the result of the logical
-expression must be, we don't evaluate the right operand. For example:
+它们跟其他二元运算符有个不同之处，会**短路**。如果算完左操作数，就已经知道整个逻辑表达式的结果，那么右操作数就不必再算了。比如下面这一行。
 
 ```lox
 false and sideEffect();
 ```
 
-For an `and` expression to evaluate to something truthy, both operands must be
-truthy. We can see as soon as we evaluate the left `false` operand that that
-isn't going to be the case, so there's no need to evaluate `sideEffect()` and it
-gets skipped.
+要让 `and` 表达式的结果为真，两个操作数就都得为真。左边的 `false` 一求出值来，我们就知道这个条件不可能满足了。于是用不着再给 `sideEffect()` 求值，直接跳过它。
 
-This is why we didn't implement the logical operators with the other binary
-operators. Now we're ready. The two new operators are low in the precedence
-table. Similar to `||` and `&&` in C, they each have their <span
-name="logical">own</span> precedence with `or` lower than `and`. We slot them
-right between `assignment` and `equality`.
+这就是我们之前没把逻辑运算符跟其他二元运算符一起实现的原因。现在可以动手了。这两个新运算符在优先级表里的位置都很低。跟 C 里的 `||` 和 `&&` 类似，它们<span name="logical">各占一级</span>，`or` 的优先级比 `and` 低。把它们插在 `assignment` 和 `equality` 之间就对了。
 
 <aside name="logical">
 
-I've always wondered why they don't have the same precedence, like the various
-comparison or equality operators do.
+我一直想不通，为什么不跟比较运算符或判等运算符那样，让同类的运算符共用一级优先级呢？
 
 </aside>
 
@@ -312,86 +198,62 @@ logic_or       → logic_and ( "or" logic_and )* ;
 logic_and      → equality ( "and" equality )* ;
 ```
 
-Instead of falling back to `equality`, `assignment` now cascades to `logic_or`.
-The two new rules, `logic_or` and `logic_and`, are <span
-name="same">similar</span> to other binary operators. Then `logic_and` calls
-out to `equality` for its operands, and we chain back to the rest of the
-expression rules.
+以前，`assignment` 规则的兜底分支直接落到 `equality`，现在改为转入 `logic_or`。新增的 `logic_or` 和 `logic_and` 两条规则跟其他二元运算符的规则很<span name="same">相似</span>。再由 `logic_and` 引用 `equality` 来匹配操作数，就又跟其余的表达式规则接起来了。
 
 <aside name="same">
 
-The *syntax* doesn't care that they short-circuit. That's a semantic concern.
+*语法*才不管它们会不会短路。那是语义的事。
 
 </aside>
 
-We could reuse the existing Expr.Binary class for these two new expressions
-since they have the same fields. But then `visitBinaryExpr()` would have to
-check to see if the operator is one of the logical operators and use a different
-code path to handle the short circuiting. I think it's cleaner to define a <span
-name="logical-ast">new class</span> for these operators so that they get their
-own visit method.
+这两种新表达式所需的字段跟 Expr.Binary 一样，沿用现成的类也行。可那样一来，`visitBinaryExpr()` 就得先检查运算符是不是逻辑运算符，遇到它们还得走另一条代码路径，专门处理短路。我觉得，给它们定义一个<span name="logical-ast">新类</span>，让它们有自己的访问方法，会更清爽一些。
 
 ^code logical-ast (1 before, 1 after)
 
 <aside name="logical-ast">
 
-The generated code for the new node is in [Appendix II][appendix-logical].
+新节点的生成代码见[附录二][appendix-logical]。
 
 [appendix-logical]: appendix-ii.html#logical-expression
 
 </aside>
 
-To weave the new expressions into the parser, we first change the parsing code
-for assignment to call `or()`.
+要把新表达式接入语法分析器，先改动分析赋值的代码，让它调用 `or()`。
 
 ^code or-in-assignment (1 before, 2 after)
 
-The code to parse a series of `or` expressions mirrors other binary operators.
+分析一连串 `or` 表达式的代码，跟处理其他二元运算符时一样。
 
 ^code or
 
-Its operands are the next higher level of precedence, the new `and` expression.
+它的操作数交给处理 `and` 表达式的新规则来分析。这条规则的优先级比它高一级。
 
 ^code and
 
-That calls `equality()` for its operands, and with that, the expression parser
-is all tied back together again. We're ready to interpret.
+这个方法再调用 `equality()` 来分析自己的操作数。至此，表达式语法分析器的各部分就重新接好了。可以来解释执行了。
 
 ^code visit-logical
 
-If you compare this to the [earlier chapter's][evaluating] `visitBinaryExpr()`
-method, you can see the difference. Here, we evaluate the left operand first. We
-look at its value to see if we can short-circuit. If not, and only then, do we
-evaluate the right operand.
+跟[前面章节][evaluating]里的 `visitBinaryExpr()` 方法一比，区别就很清楚。这里我们先给左操作数求值，看看它的值能不能让整个表达式短路。只有不能短路时，才去给右操作数求值。
 
 [evaluating]: evaluating-expressions.html
 
-The other interesting piece here is deciding what actual value to return. Since
-Lox is dynamically typed, we allow operands of any type and use truthiness to
-determine what each operand represents. We apply similar reasoning to the
-result. Instead of promising to literally return `true` or `false`, a logic
-operator merely guarantees it will return a value with appropriate truthiness.
+还有个有意思的问题，到底该返回什么值？Lox 采用动态类型，允许任何类型的值作操作数。解释器只看每个操作数算真还是算假。对结果，我们也采用类似的思路。逻辑运算符不承诺一定返回 `true` 或 `false` 这两个布尔值，只保证结果该算真时就算真，该算假时就算假。
 
-Fortunately, we have values with proper truthiness right at hand -- the results
-of the operands themselves. So we use those. For example:
+巧的是，符合要求的值手边就有，那就是操作数自己求出来的值。拿来用就是了。举个例子。
 
 ```lox
-print "hi" or 2; // "hi".
-print nil or "yes"; // "yes".
+print "hi" or 2; // 打印 "hi"。
+print nil or "yes"; // 打印 "yes"。
 ```
 
-On the first line, `"hi"` is truthy, so the `or` short-circuits and returns
-that. On the second line, `nil` is falsey, so it evaluates and returns the
-second operand, `"yes"`.
+第一行里，`"hi"` 算真，所以 `or` 直接短路，返回这个字符串。第二行里，`nil` 算假，于是解释器会给第二个操作数求值，返回 `"yes"`。
 
-That covers all of the branching primitives in Lox. We're ready to jump ahead to
-loops. You see what I did there? *Jump. Ahead.* Get it? See, it's like a
-reference to... oh, forget it.
+Lox 的基本分支结构就都讲完了。现在我们可以往前跳，跳到循环那一节。看出我刚才干什么了吗？*往前，跳。* 懂了没？就是呼应前面那个……唉，算了。
 
-## While Loops
+## while 循环 <!-- #while-loops -->
 
-Lox features two looping control flow statements, `while` and `for`. The `while`
-loop is the simpler one, so we'll start there. Its grammar is the same as in C.
+Lox 有两种循环语句，`while` 和 `for`。`while` 循环比较简单，我们先从它开始。它的语法和 C 一样。
 
 ```ebnf
 statement      → exprStmt
@@ -403,55 +265,43 @@ statement      → exprStmt
 whileStmt      → "while" "(" expression ")" statement ;
 ```
 
-We add another clause to the statement rule that points to the new rule for
-while. It takes a `while` keyword, followed by a parenthesized condition
-expression, then a statement for the body. That new grammar rule gets a <span
-name="while-ast">syntax tree node</span>.
+给语句规则再添一个分支，指向刚加进来的 while 规则。它由关键字 `while` 开头，后面跟一个用圆括号括起来的条件表达式，再跟一条充当循环体的语句。这条新规则也有自己的<span name="while-ast">语法树节点</span>。
 
 ^code while-ast (1 before, 1 after)
 
 <aside name="while-ast">
 
-The generated code for the new node is in [Appendix II][appendix-while].
+新节点的生成代码见[附录二][appendix-while]。
 
 [appendix-while]: appendix-ii.html#while-statement
 
 </aside>
 
-The node stores the condition and body. Here you can see why it's nice to have
-separate base classes for expressions and statements. The field declarations
-make it clear that the condition is an expression and the body is a statement.
+节点里存着条件和循环体。在这里就能看出，给表达式和语句分设两个基类有什么好处了。光看字段声明就一目了然，条件是个表达式，循环体是条语句。
 
-Over in the parser, we follow the same process we used for `if` statements.
-First, we add another case in `statement()` to detect and match the leading
-keyword.
+到了语法分析器这边，我们照着处理 `if` 语句的步骤来。先在 `statement()` 里再加一个分支，检测并匹配开头的关键字。
 
 ^code match-while (1 before, 1 after)
 
-That delegates the real work to this method:
+真正的活儿交给下面这个方法。
 
 ^code while-statement
 
-The grammar is dead simple and this is a straight translation of it to Java.
-Speaking of translating straight to Java, here's how we execute the new syntax:
+文法简单得不能再简单了，这段代码就是把它直译成 Java。说到直译成 Java，再来看看这条新语句是怎么执行的。
 
 ^code visit-while
 
-Like the visit method for `if`, this visitor uses the corresponding Java
-feature. This method isn't complex, but it makes Lox much more powerful. We can
-finally write a program whose running time isn't strictly bound by the length of
-the source code.
+跟 `if` 的访问方法一样，这里也直接借用了 Java 中对应的语言特性。方法不复杂，却让 Lox 的本领大了许多。我们终于能写出这样的程序，它的运行时间不再受源代码长度的严格限制。
 
-## For Loops
+## for 循环 <!-- #for-loops -->
 
-We're down to the last control flow construct, <span name="for">Ye Olde</span>
-C-style `for` loop. I probably don't need to remind you, but it looks like this:
+只剩下最后一种控制流结构了，那就是<span name="for">老牌的</span> C 风格 `for` 循环。大概不用我提醒，它长这样。
 
 ```lox
 for (var i = 0; i < 10; i = i + 1) print i;
 ```
 
-In grammarese, that's:
+换成文法的说法，是这样。
 
 ```ebnf
 statement      → exprStmt
@@ -468,61 +318,33 @@ forStmt        → "for" "(" ( varDecl | exprStmt | ";" )
 
 <aside name="for">
 
-Most modern languages have a higher-level looping statement for iterating over
-arbitrary user-defined sequences. C# has `foreach`, Java has "enhanced for",
-even C++ has range-based `for` statements now. Those offer cleaner syntax than
-C's `for` statement by implicitly calling into an iteration protocol that the
-object being looped over supports.
+大多数现代语言都有更高层次的循环语句，可以遍历用户自定义的各种序列。C# 有 `foreach`，Java 有“增强型 for”，连 C++ 现在都有基于范围的 `for` 语句了。它们会在背后调用被遍历对象支持的迭代协议，所以写法比 C 的 `for` 语句更简洁。
 
-I love those. For Lox, though, we're limited by building up the interpreter a
-chapter at a time. We don't have objects and methods yet, so we have no way of
-defining an iteration protocol that the `for` loop could use. So we'll stick
-with the old school C `for` loop. Think of it as "vintage". The fixie of control
-flow statements.
+我很喜欢这些写法。可 Lox 的解释器得按章逐步搭起来，眼下还没有对象和方法，没办法为 `for` 循环定义一套可用的迭代协议。咱们就守着老派的 C 风格 `for` 循环吧。换个说法，这叫“复古”，好比控制流语句里的死飞自行车。
 
 </aside>
 
-Inside the parentheses, you have three clauses separated by semicolons:
+圆括号里有三个子句，彼此用分号隔开。
 
-1.  The first clause is the *initializer*. It is executed exactly once, before
-    anything else. It's usually an expression, but for convenience, we also
-    allow a variable declaration. In that case, the variable is scoped to the
-    rest of the `for` loop -- the other two clauses and the body.
+1.  第一个子句是*初始化子句*。它在其他一切步骤之前执行，而且只执行一次。通常这里写一个表达式，不过为了方便，也允许写一条变量声明。这样声明的变量，其作用域覆盖 `for` 循环余下的部分，也就是另外两个子句和循环体。
 
-2.  Next is the *condition*. As in a `while` loop, this expression controls when
-    to exit the loop. It's evaluated once at the beginning of each iteration,
-    including the first. If the result is truthy, it executes the loop body.
-    Otherwise, it bails.
+2.  接下来是*条件子句*。跟 `while` 循环一样，这个表达式控制何时退出循环。每轮迭代开始时都要给它求一次值，第一轮也不例外。结果为真，就执行循环体，否则就退出。
 
-3.  The last clause is the *increment*. It's an arbitrary expression that does
-    some work at the end of each loop iteration. The result of the expression is
-    discarded, so it must have a side effect to be useful. In practice, it
-    usually increments a variable.
+3.  最后一个是*增量子句*。这里可以写任意表达式，让它在每轮迭代结束时做点事。表达式的结果会被丢掉，所以得有副作用才有用。实际写代码时，这里通常用来递增某个变量。
 
-Any of these clauses can be omitted. Following the closing parenthesis is a
-statement for the body, which is typically a block.
+这三个子句任意一个都可以省略。右括号后面跟一条语句作为循环体，通常是个块。
 
-### Desugaring
+### 脱糖 <!-- #desugaring -->
 
-That's a lot of machinery, but note that none of it does anything you couldn't
-do with the statements we already have. If `for` loops didn't support
-initializer clauses, you could just put the initializer expression before the
-`for` statement. Without an increment clause, you could simply put the increment
-expression at the end of the body yourself.
+这一套机制看起来不少，不过仔细想想，其中没有哪件事是靠现有语句办不到的。就算 `for` 循环不提供初始化子句，也能把初始化代码写在 `for` 语句前面。没有增量子句，自己把增量表达式写在循环体的末尾也行。
 
-In other words, Lox doesn't *need* `for` loops, they just make some common code
-patterns more pleasant to write. These kinds of features are called <span
-name="sugar">**syntactic sugar**</span>. For example, the previous `for` loop
-could be rewritten like so:
+换句话说，Lox 并不*需要* `for` 循环，有了它，只是某些常见的代码写起来更顺手。这样的语言特性叫作<span name="sugar">**语法糖**</span>（syntactic sugar）。比如，刚才那个 `for` 循环完全可以改写成下面这样。
 
 <aside name="sugar">
 
-This delightful turn of phrase was coined by Peter J. Landin in 1964 to describe
-how some of the nice expression forms supported by languages like ALGOL were a
-sweetener sprinkled over the more fundamental -- but presumably less palatable
--- lambda calculus underneath.
+这个讨人喜欢的说法是彼得·J. 兰丁在 1964 年创造的。他用这个词来形容 ALGOL 等语言里某些好用的表达式写法。底下铺的是更基础、想来也没那么可口的 λ 演算，那些写法就像是撒在上面的糖。
 
-<img class="above" src="image/control-flow/sugar.png" alt="Slightly more than a spoonful of sugar." />
+<img class="above" src="image/control-flow/sugar.png" alt="这一勺糖，分量好像足了那么一点儿。" />
 
 </aside>
 
@@ -536,115 +358,77 @@ sweetener sprinkled over the more fundamental -- but presumably less palatable
 }
 ```
 
-This script has the exact same semantics as the previous one, though it's not as
-easy on the eyes. Syntactic sugar features like Lox's `for` loop make a language
-more pleasant and productive to work in. But, especially in sophisticated
-language implementations, every language feature that requires back-end support
-and optimization is expensive.
+这段脚本跟前一段的语义完全相同，只是看着没那么顺眼。像 Lox 的 `for` 循环这样的语法糖，能让人用起这门语言来更舒心，干活儿也更有效率。不过，凡是要让后端专门支持和优化的语言特性，实现起来都很昂贵。语言实现越复杂，越是如此。
 
-We can have our cake and eat it too by <span
-name="caramel">**desugaring**</span>. That funny word describes a process where
-the front end takes code using syntax sugar and translates it to a more
-primitive form that the back end already knows how to execute.
+想鱼和熊掌兼得，有一招叫作<span name="caramel">**脱糖**</span>（desugaring）。这个词听着有点滑稽，道理却很简单。前端把用到语法糖的代码翻译成更基本的形式，后端本来就知道怎么执行这些代码。
 
 <aside name="caramel">
 
-Oh, how I wish the accepted term for this was "caramelization". Why introduce a
-metaphor if you aren't going to stick with it?
+唉，我多希望大家公认的术语是“熬成焦糖”啊。都打了糖这个比方了，怎么不一路甜到底呢？
 
 </aside>
 
-We're going to desugar `for` loops to the `while` loops and other statements the
-interpreter already handles. In our simple interpreter, desugaring really
-doesn't save us much work, but it does give me an excuse to introduce you to the
-technique. So, unlike the previous statements, we *won't* add a new syntax tree
-node. Instead, we go straight to parsing. First, add an import we'll need soon.
+我们要给 `for` 循环脱糖，把它翻译成 `while` 循环和其他解释器已经能处理的语句。对于眼下这个简单的解释器，脱糖其实省不了多少事，不过倒给了我一个介绍这项技术的好借口。这一次，跟前面加语句时不同，我们*不会*添加新的语法树节点，直接进入语法分析。先导入一个马上要用到的类。
 
 ^code import-arrays (1 before, 1 after)
 
-Like every statement, we start parsing a `for` loop by matching its keyword.
+跟其他语句一样，分析 `for` 循环的第一步是匹配关键字。
 
 ^code match-for (1 before, 1 after)
 
-Here is where it gets interesting. The desugaring is going to happen here, so
-we'll build this method a piece at a time, starting with the opening parenthesis
-before the clauses.
+有意思的部分来了。脱糖就在这里进行，所以我们要把这个方法拆开来写，先从各个子句前面的左括号开始。
 
 ^code for-statement
 
-The first clause following that is the initializer.
+紧跟着的第一个子句是初始化子句。
 
 ^code for-initializer (2 before, 1 after)
 
-If the token following the `(` is a semicolon then the initializer has been
-omitted. Otherwise, we check for a `var` keyword to see if it's a <span
-name="variable">variable</span> declaration. If neither of those matched, it
-must be an expression. We parse that and wrap it in an expression statement so
-that the initializer is always of type Stmt.
+如果 `(` 后面紧跟着分号，说明初始化子句省略了。否则，就看看有没有 `var` 关键字，判断这是不是一条<span name="variable">变量</span>声明。两者都没匹配上，那就一定是表达式。把它分析出来，包进一条表达式语句里。这样一来，初始化子句只要存在，类型就是 Stmt。
 
 <aside name="variable">
 
-In a previous chapter, I said we can split expression and statement syntax trees
-into two separate class hierarchies because there's no single place in the
-grammar that allows both an expression and a statement. That wasn't *entirely*
-true, I guess.
+我在前面一章说过，表达式和语句可以分成两套独立的类层次结构，因为文法里没有哪个位置既允许写表达式又允许写语句。现在看来，这话说得也不*完全*对。
 
 </aside>
 
-Next up is the condition.
+接下来是条件子句。
 
 ^code for-condition (2 before, 1 after)
 
-Again, we look for a semicolon to see if the clause has been omitted. The last
-clause is the increment.
+我们还是靠检查分号来判断这个子句有没有省略。最后一个是增量子句。
 
 ^code for-increment (1 before, 1 after)
 
-It's similar to the condition clause except this one is terminated by the
-closing parenthesis. All that remains is the <span name="body">body</span>.
+它跟条件子句差不多，只是结束的标志换成了右括号。现在，剩下的只有<span name="body">循环体</span>了。
 
 <aside name="body">
 
-Is it just me or does that sound morbid? "All that remained... was the *body*".
+只有我一个人觉得这话听着有点瘆人吗？英语里，循环体和尸体都叫 body。“最后剩下的……只有那具*躯体*。”
 
 </aside>
 
 ^code for-body (1 before, 1 after)
 
-We've parsed all of the various pieces of the `for` loop and the resulting AST
-nodes are sitting in a handful of Java local variables. This is where the
-desugaring comes in. We take those and use them to synthesize syntax tree nodes
-that express the semantics of the `for` loop, like the hand-desugared example I
-showed you earlier.
+`for` 循环的各个部分都分析完了，得到的 AST 节点分别存在几个 Java 局部变量里。该脱糖了。我们要拿这些节点组装出能表达 `for` 循环语义的语法树，就像前面演示的手工脱糖那样。
 
-The code is a little simpler if we work backward, so we start with the increment
-clause.
+倒着来，代码会更简单些。所以先从增量子句开始。
 
 ^code for-desugar-increment (2 before, 1 after)
 
-The increment, if there is one, executes after the body in each iteration of the
-loop. We do that by replacing the body with a little block that contains the
-original body followed by an expression statement that evaluates the increment.
+如果有增量子句，它就应该在每一轮循环体执行完之后执行。办法是用一个小块替换原来的循环体。块里先放原来的循环体，再跟一条表达式语句，负责给增量表达式求值。
 
 ^code for-desugar-condition (2 before, 1 after)
 
-Next, we take the condition and the body and build the loop using a primitive
-`while` loop. If the condition is omitted, we jam in `true` to make an infinite
-loop.
+接下来，拿条件和循环体构造一个基本的 `while` 循环。如果条件省略了，就填上 `true`，把它变成一个无限循环。
 
 ^code for-desugar-initializer (2 before, 1 after)
 
-Finally, if there is an initializer, it runs once before the entire loop. We do
-that by, again, replacing the whole statement with a block that runs the
-initializer and then executes the loop.
+最后，如果有初始化子句，就得在整个循环开始之前执行一次。我们故技重施，再用一个块把整条语句替换掉。块里先执行初始化子句，再执行循环。
 
-That's it. Our interpreter now supports C-style `for` loops and we didn't have
-to touch the Interpreter class at all. Since we desugared to nodes the
-interpreter already knows how to visit, there is no more work to do.
+完事了。现在解释器已经支持 C 风格的 `for` 循环，Interpreter 类却一行都没改。脱糖之后得到的节点，解释器早就知道该怎么访问，不用再做别的了。
 
-Finally, Lox is powerful enough to entertain us, at least for a few minutes.
-Here's a tiny program to print the first 21 elements in the Fibonacci
-sequence:
+Lox 终于有了足够的本事，能让我们消遣上一阵子了，至少玩上几分钟没问题。下面这个小程序能打印出斐波那契数列的前 21 项。
 
 ```lox
 var a = 0;
@@ -659,79 +443,36 @@ for (var b = 1; a < 10000; b = temp + b) {
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  A few chapters from now, when Lox supports first-class functions and dynamic
-    dispatch, we technically won't *need* branching statements built into the
-    language. Show how conditional execution can be implemented in terms of
-    those. Name a language that uses this technique for its control flow.
+1.  再过几章，Lox 就会支持一等函数和动态分派。到那时，从技术上说，我们就*用不着*把分支语句内置在语言里了。请演示如何利用这两项特性实现条件执行。举出一门用这种技术实现控制流的语言。
 
-2.  Likewise, looping can be implemented using those same tools, provided our
-    interpreter supports an important optimization. What is it, and why is it
-    necessary? Name a language that uses this technique for iteration.
+2.  同样，只要解释器支持一项重要的优化，也能用这些工具来实现循环。那是什么优化？为什么少不了它？举出一门用这种技术实现迭代的语言。
 
-3.  Unlike Lox, most other C-style languages also support `break` and `continue`
-    statements inside loops. Add support for `break` statements.
+3.  大多数其他 C 风格的语言都允许在循环里写 `break` 和 `continue` 语句，Lox 却没有。请为它加上 `break` 语句。
 
-    The syntax is a `break` keyword followed by a semicolon. It should be a
-    syntax error to have a `break` statement appear outside of any enclosing
-    loop. At runtime, a `break` statement causes execution to jump to the end of
-    the nearest enclosing loop and proceeds from there. Note that the `break`
-    may be nested inside other blocks and `if` statements that also need to be
-    exited.
+    语法是关键字 `break` 后跟一个分号。如果一条 `break` 语句没有被任何循环包围，就应该报语法错误。运行时，一旦执行到 `break` 语句，程序就跳出离它最近的那层循环，从循环之后继续执行。注意，`break` 可能还嵌套在其他块和 `if` 语句里，这些结构也得一起退出。
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Spoonfuls of Syntactic Sugar
+## 设计笔记：语法糖要加几勺？
 
-When you design your own language, you choose how much syntactic sugar to pour
-into the grammar. Do you make an unsweetened health food where each semantic
-operation maps to a single syntactic unit, or some decadent dessert where every
-bit of behavior can be expressed ten different ways? Successful languages
-inhabit all points along this continuum.
+设计自己的语言时，往文法里倒多少语法糖，由你做主。是做一份无糖的健康食品，让每一种语义操作只对应一种语法结构？还是端出一道甜到奢侈的甜点，同一种行为能有十种写法？从一个极端到另一个极端，各种甜度都有成功的语言。
 
-On the extreme acrid end are those with ruthlessly minimal syntax like Lisp,
-Forth, and Smalltalk. Lispers famously claim their language "has no syntax",
-while Smalltalkers proudly show that you can fit the entire grammar on an index
-card. This tribe has the philosophy that the *language* doesn't need syntactic
-sugar. Instead, the minimal syntax and semantics it provides are powerful enough
-to let library code be as expressive as if it were part of the language itself.
+最苦涩的那一头，是 Lisp、Forth 和 Smalltalk 这些把语法精简到极致的语言。写 Lisp 的人有句名言，说他们的语言“没有语法”。写 Smalltalk 的人则会自豪地展示，一张小小的索引卡就能写下整套文法。这一派的理念是，*语言本身*用不着语法糖。它提供的那一点语法和语义已经足够强大，能让库代码拥有仿佛内置在语言里一样的表现力。
 
-Near these are languages like C, Lua, and Go. They aim for simplicity and
-clarity over minimalism. Some, like Go, deliberately eschew both syntactic sugar
-and the kind of syntactic extensibility of the previous category. They want the
-syntax to get out of the way of the semantics, so they focus on keeping both the
-grammar and libraries simple. Code should be obvious more than beautiful.
+离它们不远的是 C、Lua 和 Go 等语言。它们求的是简单明了，不刻意追求极简。其中有些语言，比如 Go，既有意避开语法糖，也不提供上一类语言那样的语法扩展能力。它们希望语法别妨碍人理解语义，所以文法和库都力求简单。代码好看固然好，一看就懂更重要。
 
-Somewhere in the middle you have languages like Java, C#, and Python. Eventually
-you reach Ruby, C++, Perl, and D -- languages which have stuffed so much syntax
-into their grammar, they are running out of punctuation characters on the
-keyboard.
+处在中间地带的有 Java、C# 和 Python 等语言。一路走到另一头，就会遇到 Ruby、C++、Perl 和 D。它们往文法里塞进了那么多语法形式，键盘上的标点符号都快不够用了。
 
-To some degree, location on the spectrum correlates with age. It's relatively
-easy to add bits of syntactic sugar in later releases. New syntax is a crowd
-pleaser, and it's less likely to break existing programs than mucking with the
-semantics. Once added, you can never take it away, so languages tend to sweeten
-with time. One of the main benefits of creating a new language from scratch is
-it gives you an opportunity to scrape off those accumulated layers of frosting
-and start over.
+一门语言在这条甜度曲线上的位置，跟它的年纪多少有点关系。在后续版本里添点语法糖相对容易。新语法讨人喜欢，跟改动语义相比，也不大容易弄坏已有的程序。可一旦加上去，就很难再拿掉了。于是，语言往往越老越甜。从头创造一门新语言有个很大的好处，就是有机会把年深日久积下的一层层糖霜都刮掉，重新来过。
 
-Syntactic sugar has a bad rap among the PL intelligentsia. There's a real fetish
-for minimalism in that crowd. There is some justification for that. Poorly
-designed, unneeded syntax raises the cognitive load without adding enough
-expressiveness to carry its weight. Since there is always pressure to cram new
-features into the language, it takes discipline and a focus on simplicity to
-avoid bloat. Once you add some syntax, you're stuck with it, so it's smart to be
-parsimonious.
+在编程语言的学术圈子里，语法糖的名声不大好。那群人当中，简直有一种极简主义情结。这也并非毫无道理。设计拙劣又多余的语法，增加了学习和理解的负担，换来的表达能力却抵不上这个代价。总有人催着往语言里加新功能，要克制膨胀的冲动，就得守得住原则，一心追求简单。语法一旦加进去就得跟着你一辈子，出手吝啬点儿是明智的。
 
-At the same time, most successful languages do have fairly complex grammars, at
-least by the time they are widely used. Programmers spend a ton of time in their
-language of choice, and a few niceties here and there really can improve the
-comfort and efficiency of their work.
+与此同时，大多数成功的语言确实都有相当复杂的文法，至少等到广为流行时是如此。程序员要花大把时间跟自己选定的语言打交道。这里顺手一点，那里方便一点，确实能让人干起活来更舒心、更高效。
 
-Striking the right balance -- choosing the right level of sweetness for your
-language -- relies on your own sense of taste.
+怎样拿捏好这个分寸，给你的语言调出恰到好处的甜度，就看你自己的口味了。
 
 </div>

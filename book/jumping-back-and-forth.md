@@ -1,201 +1,116 @@
-> The order that our mind imagines is like a net, or like a ladder, built to
-> attain something. But afterward you must throw the ladder away, because you
-> discover that, even if it was useful, it was meaningless.
+> 我们在脑海中构想的秩序，就像一张网，又像一架梯子，是为了够到某样东西才造出来的。可事后你得把梯子扔掉，因为你会发现，它虽有用，却并无意义。
 >
-> <cite>Umberto Eco, <em>The Name of the Rose</em></cite>
+> <cite>翁贝托·埃科，<em>《玫瑰的名字》</em></cite>
 
-It's taken a while to get here, but we're finally ready to add control flow to
-our virtual machine. In the tree-walk interpreter we built for jlox, we
-implemented Lox's control flow in terms of Java's. To execute a Lox `if`
-statement, we used a Java `if` statement to run the chosen branch. That works,
-but isn't entirely satisfying. By what magic does the *JVM itself* or a native
-CPU implement `if` statements? Now that we have our own bytecode VM to hack on,
-we can answer that.
+走了这么远，终于能给虚拟机加上控制流了。给 jlox 写树遍历解释器时，我们借用 Java 的控制流来实现 Lox 的控制流。要执行一条 Lox 的 `if` 语句，就用一条 Java 的 `if` 语句来执行选中的分支。管用是管用，可总觉得意犹未尽。*JVM 自己*或是真正的 CPU，又是施了什么魔法来实现 `if` 语句的？现在有了自己的字节码虚拟机，可以放开手脚来找答案了。
 
-When we talk about "control flow", what are we referring to? By "flow" we mean
-the way execution moves through the text of the program. Almost like there is a
-little robot inside the computer wandering through our code, executing bits and
-pieces here and there. Flow is the path that robot takes, and by *controlling*
-the robot, we drive which pieces of code it executes.
+说“控制流”时，我们说的到底是什么？所谓“流”，指的是程序的执行过程在代码中行进的路线。想象计算机里有个小机器人，在我们写的代码里走来走去，这里执行一点儿，那里执行一点儿。它走过的路线就是“流”。我们*控制*这个机器人，就能决定它会执行哪些代码。
 
-In jlox, the robot's locus of attention -- the *current* bit of code -- was
-implicit based on which AST nodes were stored in various Java variables and what
-Java code we were in the middle of running. In clox, it is much more explicit.
-The VM's `ip` field stores the address of the current bytecode instruction. The
-value of that field is exactly "where we are" in the program.
+在 jlox 里，机器人盯着的地方，也就是*当前*正在执行的那一小段代码，并没有明确写在哪儿。要知道机器人走到了哪儿，得看各个 Java 变量指向哪些 AST 节点，还得看 Java 代码执行到了哪一步。到了 clox，情况就明朗多了。虚拟机的 `ip` 字段指向接下来要读的那个字节。每轮取指时，它指的就是即将执行的字节码指令。这个字段的值，明明白白地告诉我们程序“走到哪儿了”。
 
-Execution proceeds normally by incrementing the `ip`. But we can mutate that
-variable however we want to. In order to implement control flow, all that's
-necessary is to change the `ip` in more interesting ways. The simplest control
-flow construct is an `if` statement with no `else` clause:
+正常情况下，执行靠递增 `ip` 一步步向前推进。不过，想怎么改这个变量，主动权在我们手里。要实现控制流，只需换几种更有意思的方式来改动 `ip`。最简单的控制流结构，是一条不带 `else` 子句的 `if` 语句。
 
 ```lox
 if (condition) print("condition was truthy");
 ```
 
-The VM evaluates the bytecode for the condition expression. If the result is
-truthy, then it continues along and executes the `print` statement in the body.
-The interesting case is when the condition is falsey. When that happens,
-execution skips over the then branch and proceeds to the next statement.
+虚拟机执行条件表达式对应的字节码。如果结果为真，就顺着往下走，执行语句体里的 `print` 语句。有意思的是条件为假的情况。这时，执行过程会跳过整个 then 分支，从下一条语句继续。
 
-To skip over a chunk of code, we simply set the `ip` field to the address of the
-bytecode instruction following that code. To *conditionally* skip over some
-code, we need an instruction that looks at the value on top of the stack. If
-it's falsey, it adds a given offset to the `ip` to jump over a range of
-instructions. Otherwise, it does nothing and lets execution proceed to the next
-instruction as usual.
+要跳过一段代码，只需把 `ip` 字段设成这段代码之后那条字节码指令的地址。要*有条件地*跳过一段代码，就得有一条能查看栈顶值的指令。如果这个值为假，给 `ip` 加上指定的偏移量，跳过一串指令。否则，什么也不做，照常执行下一条指令。
 
-When we compile to bytecode, the explicit nested block structure of the code
-evaporates, leaving only a flat series of instructions behind. Lox is a
-[structured programming][] language, but clox bytecode isn't. The right -- or
-wrong, depending on how you look at it -- set of bytecode instructions could
-jump into the middle of a block, or from one scope into another.
+编译成字节码之后，源代码里一目了然的块嵌套结构就烟消云散了，剩下的只有平铺开来的一串指令。Lox 是一门[结构化编程][structured programming]语言，clox 字节码可不是。只要安排得当（或者说安排得不当，看你怎么看了），完全可以跳到一个块的半截儿，或是从一个作用域跳进另一个作用域。
 
-The VM will happily execute that, even if the result leaves the stack in an
-unknown, inconsistent state. So even though the bytecode is unstructured, we'll
-take care to ensure that our compiler only generates clean code that maintains
-the same structure and nesting that Lox itself does.
+虚拟机会照单全收，哪怕这么做会把栈搅得一团糟，连状态是否还自洽都说不准。因此，尽管字节码本身没有结构，我们还得小心把关，确保编译器生成的代码规规矩矩，保留 Lox 原有的结构和嵌套关系。
 
-This is exactly how real CPUs behave. Even though we might program them using
-higher-level languages that mandate structured control flow, the compiler lowers
-that down to raw jumps. At the bottom, it turns out goto is the only real
-control flow.
+真正的 CPU 也是这么干的。哪怕我们用的高级语言只允许结构化控制流，编译器最终还是得把这些结构化的语句翻译成赤裸裸的跳转。追到最底层，原来控制流就剩一个 goto。
 
 [structured programming]: https://en.wikipedia.org/wiki/Structured_programming
 
-Anyway, I didn't mean to get all philosophical. The important bit is that if we
-have that one conditional jump instruction, that's enough to implement Lox's
-`if` statement, as long as it doesn't have an `else` clause. So let's go ahead
-and get started with that.
+好了，我也没打算把话题扯到哲学上去。要紧的是，只要有那么一条条件跳转指令，就足够实现 Lox 的 `if` 语句了，前提是它不带 `else` 子句。那就从这里动手吧。
 
-## If Statements
+## if 语句 <!-- #if-statements -->
 
-This many chapters in, you know the drill. Any new feature starts in the front
-end and works its way through the pipeline. An `if` statement is, well, a
-statement, so that's where we hook it into the parser.
+都到这一章了，老规矩你也熟了。新特性总是从前端入手，顺着编译流程一路往下走。`if` 语句嘛，当然是条语句，所以要在语法分析器处理语句的地方接上它。
 
 ^code parse-if (2 before, 1 after)
 
-When we see an `if` keyword, we hand off compilation to this function:
+遇到 `if` 关键字，就把编译工作交给这个函数。
 
 ^code if-statement
 
 <aside name="paren">
 
-Have you ever noticed that the `(` after the `if` keyword doesn't actually do
-anything useful? The language would be just as unambiguous and easy to parse
-without it, like:
+有没有注意到，`if` 关键字后面的 `(` 其实没起什么作用？就算省掉它，语言照样没有歧义，分析起来也一样容易。就像这样。
 
 ```lox
 if condition) print("looks weird");
 ```
 
-The closing `)` is useful because it separates the condition expression from the
-body. Some languages use a `then` keyword instead. But the opening `(` doesn't
-do anything. It's just there because unmatched parentheses look bad to us
-humans.
+右括号 `)` 倒是有用，它把条件表达式和语句体分开了。有些语言在这个位置用的是关键字 `then`。可左括号 `(` 什么也没干。之所以带上它，纯粹是因为我们人类看着落单的括号别扭。
 
 </aside>
 
-First we compile the condition expression, bracketed by parentheses. At runtime,
-that will leave the condition value on top of the stack. We'll use that to
-determine whether to execute the then branch or skip it.
+先编译圆括号里的条件表达式。运行时，它会把条件的值留在栈顶。我们就凭这个值决定是执行 then 分支，还是跳过去。
 
-Then we emit a new `OP_JUMP_IF_FALSE` instruction. It has an operand for how
-much to offset the `ip` -- how many bytes of code to skip. If the condition is
-falsey, it adjusts the `ip` by that amount. Something like this:
+接下来，生成一条新指令 `OP_JUMP_IF_FALSE`。它带一个操作数，指明 `ip` 要偏移多少，也就是要跳过多少字节的代码。条件为假，就让 `ip` 往前挪这么远。大致如下图所示。
 
 <aside name="legend">
 
-The boxes with the torn edges here represent the blob of bytecode generated by
-compiling some sub-clause of a control flow construct. So the "condition
-expression" box is all of the instructions emitted when we compiled that
-expression.
+图中带撕边的方框代表一段字节码，由控制流结构里的某个部分编译而来。比如，标着“条件表达式”（condition expression）的方框，就包含了编译这个表达式时生成的全部指令。箭头指向的“continues…”表示从这里接着往下执行。
 
 </aside>
 
 <span name="legend"></span>
 
-<img src="image/jumping-back-and-forth/if-without-else.png" alt="Flowchart of the compiled bytecode of an if statement." />
+<img src="image/jumping-back-and-forth/if-without-else.png" alt="if 语句编译后的字节码流程。条件为假时跳过 then 分支。" />
 
-But we have a problem. When we're writing the `OP_JUMP_IF_FALSE` instruction's
-operand, how do we know how far to jump? We haven't compiled the then branch
-yet, so we don't know how much bytecode it contains.
+可这里有个问题。写入 `OP_JUMP_IF_FALSE` 的操作数时，怎么知道该跳多远？then 分支还没编译呢，哪知道它会生成多少字节码。
 
-To fix that, we use a classic trick called **backpatching**. We emit the jump
-instruction first with a placeholder offset operand. We keep track of where that
-half-finished instruction is. Next, we compile the then body. Once that's done,
-we know how far to jump. So we go back and replace that placeholder offset with
-the real one now that we can calculate it. Sort of like sewing a patch onto the
-existing fabric of the compiled code.
+遇上这个问题，可以用一招经典的技巧，叫作**回填**（backpatching）。先生成跳转指令，用一个临时的偏移量占住操作数的位置，同时记下这条半成品指令放在哪儿。接着编译 then 分支的主体。编译完毕，跳转距离也就知道了。现在能算出真正的偏移量了，再回过头，把占位的那个换掉。就好比代码已经织成了一块布，我们往上头缝一块补丁。
 
-<img src="image/jumping-back-and-forth/patch.png" alt="A patch containing a number being sewn onto a sheet of bytecode." />
+<img src="image/jumping-back-and-forth/patch.png" alt="给字节码里的 OP_JUMP_IF_FALSE 缝上一块写着偏移量 4270 的补丁。" />
 
-We encode this trick into two helper functions.
+我们把这招写成两个辅助函数。
 
 ^code emit-jump
 
-The first emits a bytecode instruction and writes a placeholder operand for the
-jump offset. We pass in the opcode as an argument because later we'll have two
-different instructions that use this helper. We use two bytes for the jump
-offset operand. A 16-bit <span name="offset">offset</span> lets us jump over up
-to 65,535 bytes of code, which should be plenty for our needs.
+第一个函数生成一条字节码指令，写入一个给跳转偏移量占位的操作数。操作码由实参传入，因为稍后会有两条不同的指令都用到这个辅助函数。跳转偏移量占两个字节。有了 16 位的<span name="offset">偏移量</span>，最多能跳过 65,535 字节的代码，应该绰绰有余。
 
 <aside name="offset">
 
-Some instruction sets have separate "long" jump instructions that take larger
-operands for when you need to jump a greater distance.
+有些指令集另设了“长跳转”指令，操作数更大，需要跳得更远时就用它。
 
 </aside>
 
-The function returns the offset of the emitted instruction in the chunk. After
-compiling the then branch, we take that offset and pass it to this:
+函数返回的是刚生成的指令中，操作数起始位置在字节码块里的偏移量。编译完 then 分支，就把这个位置传给下面的函数。
 
 ^code patch-jump
 
-This goes back into the bytecode and replaces the operand at the given location
-with the calculated jump offset. We call `patchJump()` right before we emit the
-next instruction that we want the jump to land on, so it uses the current
-bytecode count to determine how far to jump. In the case of an `if` statement,
-that means right after we compile the then branch and before we compile the next
-statement.
+这个函数回到已生成的字节码里，把指定位置的操作数替换成算出来的跳转偏移量。我们总是在即将生成跳转目标处的第一条指令之前调用 `patchJump()`，所以只要拿目前已生成的字节数减去操作数的起始偏移量，再减去操作数本身占的两个字节，就能算出该跳多远。对 `if` 语句来说，这个时机就是刚编译完 then 分支，还没开始编译下一条语句的时候。
 
-That's all we need at compile time. Let's define the new instruction.
+编译时要做的就这么多。现在来定义新指令。
 
 ^code jump-if-false-op (1 before, 1 after)
 
-Over in the VM, we get it working like so:
+到了虚拟机里，这样让它干起活来。
 
 ^code op-jump-if-false (2 before, 1 after)
 
-This is the first instruction we've added that takes a 16-bit operand. To read
-that from the chunk, we use a new macro.
+这是我们添加的第一条带 16 位操作数的指令。要从字节码块里读出这个操作数，写个新宏。
 
 ^code read-short (1 before, 1 after)
 
-It yanks the next two bytes from the chunk and builds a 16-bit unsigned integer
-out of them. As usual, we clean up our macro when we're done with it.
+它从字节码块里一把抓来接下来的两个字节，拼成一个 16 位无符号整数。照例，用完宏就清理掉。
 
 ^code undef-read-short (1 before, 1 after)
 
-After reading the offset, we check the condition value on top of the stack.
-<span name="if">If</span> it's falsey, we apply this jump offset to the `ip`.
-Otherwise, we leave the `ip` alone and execution will automatically proceed to
-the next instruction following the jump instruction.
+读出偏移量后，检查栈顶的条件值。<span name="if">如果</span>为假，就把跳转偏移量加到 `ip` 上。否则，不去动 `ip`，程序自然就会接着执行跳转指令后面的那条指令。
 
-In the case where the condition is falsey, we don't need to do any other work.
-We've offset the `ip`, so when the outer instruction dispatch loop turns again,
-it will pick up execution at that new instruction, past all of the code in the
-then branch.
+条件为假时也不用再做别的了。我们已经调整了 `ip`，外面的指令分派循环一进入下一轮，就会从新地址上的指令开始执行。整个 then 分支的代码都已经甩在身后了。
 
 <aside name="if">
 
-I said we wouldn't use C's `if` statement to implement Lox's control flow, but
-we do use one here to determine whether or not to offset the instruction
-pointer. But we aren't really using C for *control flow*. If we wanted to, we
-could do the same thing purely arithmetically. Let's assume we have a function
-`falsey()` that takes a Lox Value and returns 1 if it's falsey or 0 otherwise.
-Then we could implement the jump instruction like:
+我说过不用 C 的 `if` 语句来实现 Lox 的控制流，可这里分明用了一个，来决定要不要给指令指针加上偏移量。不过，我们并没把 Lox 的*控制流*交给 C。只要愿意，这一步完全可以用算术来做。假设有个函数 `falsey()`，它查看栈顶的 Lox 值，为假就返回 1，否则返回 0。那么跳转指令可以这样实现。
 
 ```c
 case OP_JUMP_IF_FALSE: {
@@ -205,429 +120,283 @@ case OP_JUMP_IF_FALSE: {
 }
 ```
 
-The `falsey()` function would probably use some control flow to handle the
-different value types, but that's an implementation detail of that function and
-doesn't affect how our VM does its own control flow.
+`falsey()` 函数内部大概也得用点儿控制流来区分不同的值类型。不过那是它自己的实现细节，不影响虚拟机怎样处理自己的控制流。
 
 </aside>
 
-Note that the jump instruction doesn't pop the condition value off the stack. So
-we aren't totally done here, since this leaves an extra value floating around on
-the stack. We'll clean that up soon. Ignoring that for the moment, we do have a
-working `if` statement in Lox now, with only one little instruction required to
-support it at runtime in the VM.
+注意，跳转指令并没有把条件值弹出栈。栈上还白白多着一个值，可见事情还没做完。这个尾巴我们马上就收拾。暂且撇开它，Lox 已经有了能用的 `if` 语句了，虚拟机在运行时只需一条小小的指令就能支持它。
 
-### Else clauses
+### else 子句 <!-- #else-clauses -->
 
-An `if` statement without support for `else` clauses is like Morticia Addams
-without Gomez. So, after we compile the then branch, we look for an `else`
-keyword. If we find one, we compile the else branch.
+`if` 语句要是少了 `else` 子句，就像《亚当斯一家》里莫蒂西亚身边少了丈夫戈麦斯。所以，编译完 then 分支之后，我们再找找有没有 `else` 关键字。有的话，就把 else 分支也编译了。
 
 ^code compile-else (1 before, 1 after)
 
-When the condition is falsey, we'll jump over the then branch. If there's an
-else branch, the `ip` will land right at the beginning of its code. But that's
-not enough, though. Here's the flow that leads to:
+条件为假时，我们会跳过 then 分支。要是有 else 分支，`ip` 正好就落在它的开头。可这样还不够。看看照这个办法编译出来的执行流程。
 
-<img src="image/jumping-back-and-forth/bad-else.png" alt="Flowchart of the compiled bytecode with the then branch incorrectly falling through to the else branch." />
+<img src="image/jumping-back-and-forth/bad-else.png" alt="条件为真时，执行完 then 分支，竟然又接着执行了 else 分支！" />
 
-If the condition is truthy, we execute the then branch like we want. But after
-that, execution rolls right on through into the else branch. Oops! When the
-condition is true, after we run the then branch, we need to jump over the else
-branch. That way, in either case, we only execute a single branch, like this:
+条件为真时，确实会如愿执行 then 分支。可执行完了，程序顺势又一头扎进了 else 分支。糟糕！条件为真时，跑完 then 分支还得跳过 else 分支才行。这样，无论哪种情况，都只会执行一个分支，就像下面这样。
 
-<img src="image/jumping-back-and-forth/if-else.png" alt="Flowchart of the compiled bytecode for an if with an else clause." />
+<img src="image/jumping-back-and-forth/if-else.png" alt="带 else 子句的 if 语句编译后的字节码流程。两个分支只会执行其一。" />
 
-To implement that, we need another jump from the end of the then branch.
+要实现这个效果，得在 then 分支末尾再加一次跳转。
 
 ^code jump-over-else (2 before, 1 after)
 
-We patch that offset after the end of the else body.
+到 else 分支的主体结束时，再回填这次跳转的偏移量。
 
 ^code patch-else (1 before, 1 after)
 
-After executing the then branch, this jumps to the next statement after the else
-branch. Unlike the other jump, this jump is unconditional. We always take it, so
-we need another instruction that expresses that.
+执行完 then 分支，这条指令就会跳到 else 分支之后的下一条语句。跟前一次跳转不同，这是一次无条件跳转。只要执行到这里，就一定会跳。所以还得加一条指令来表达这个意思。
 
 ^code jump-op (1 before, 1 after)
 
-We interpret it like so:
+解释执行的代码如下。
 
 ^code op-jump (2 before, 1 after)
 
-Nothing too surprising here -- the only difference is that it doesn't check a
-condition and always applies the offset.
+没什么出人意料的。唯一的区别在于，这里不检查条件，每次都加上偏移量。
 
-We have then and else branches working now, so we're close. The last bit is to
-clean up that condition value we left on the stack. Remember, each statement is
-required to have zero stack effect -- after the statement is finished executing,
-the stack should be as tall as it was before.
+then 和 else 两个分支都能用了，离完成不远了。最后一件事，是把遗留在栈上的条件值清理掉。别忘了，每条语句的栈效应都必须是零。语句执行完毕，栈要和执行前一样高。
 
-We could have the `OP_JUMP_IF_FALSE` instruction pop the condition itself, but
-soon we'll use that same instruction for the logical operators where we don't
-want the condition popped. Instead, we'll have the compiler emit a couple of
-explicit `OP_POP` instructions when compiling an `if` statement. We need to take
-care that every execution path through the generated code pops the condition.
+本来可以让 `OP_JUMP_IF_FALSE` 自己把条件值弹掉。可马上我们就要用同一条指令实现逻辑运算符，到时候还得留着这个值。所以，编译 `if` 语句时，我们让编译器另外生成两条显式的 `OP_POP` 指令。得仔细安排好，保证走哪条执行路径都会弹出条件值。
 
-When the condition is truthy, we pop it right before the code inside the then
-branch.
+条件为真，就在进入 then 分支的主体之前弹出它。
 
 ^code pop-then (1 before, 1 after)
 
-Otherwise, we pop it at the beginning of the else branch.
+否则，就在 else 分支的开头弹出它。
 
 ^code pop-end (1 before, 2 after)
 
-This little instruction here also means that every `if` statement has an
-implicit else branch even if the user didn't write an `else` clause. In the case
-where they left it off, all the branch does is discard the condition value.
+这条小小的指令还意味着，每条 `if` 语句都有个隐含的 else 分支，即便用户没写 `else` 子句也一样。省略了子句时，这个分支就只做一件事，丢弃条件值。
 
-The full correct flow looks like this:
+完整而正确的执行流程如下。
 
-<img src="image/jumping-back-and-forth/full-if-else.png" alt="Flowchart of the compiled bytecode including necessary pop instructions." />
+<img src="image/jumping-back-and-forth/full-if-else.png" alt="包含必要的弹栈指令在内的完整字节码流程。两个分支都先弹出条件值。" />
 
-If you trace through, you can see that it always executes a single branch and
-ensures the condition is popped first. All that remains is a little disassembler
-support.
+顺着走一遍就能看出来，程序总是只执行一个分支，而且一定会先弹出条件值。余下的，就只是给反汇编器添点儿支持了。
 
 ^code disassemble-jump (1 before, 1 after)
 
-These two instructions have a new format with a 16-bit operand, so we add a new
-utility function to disassemble them.
+这两条指令都采用带 16 位操作数的新格式，所以要写个新的工具函数来反汇编它们。
 
 ^code jump-instruction
 
-There we go, that's one complete control flow construct. If this were an '80s
-movie, the montage music would kick in and the rest of the control flow syntax
-would take care of itself. Alas, the <span name="80s">'80s</span> are long over,
-so we'll have to grind it out ourselves.
+好，一个完整的控制流结构大功告成。要是这会儿拍的是部八十年代的电影，配乐一起，几个蒙太奇镜头闪过，剩下那些控制流语法就都自己搞定了。可惜，<span name="80s">八十年代</span>早就过去了，咱们还得亲自一行行写。
 
 <aside name="80s">
 
-My enduring love of Depeche Mode notwithstanding.
+尽管我对 Depeche Mode 乐队的爱至今未减。
 
 </aside>
 
-## Logical Operators
+## 逻辑运算符 <!-- #logical-operators -->
 
-You probably remember this from jlox, but the logical operators `and` and `or`
-aren't just another pair of binary operators like `+` and `-`. Because they
-short-circuit and may not evaluate their right operand depending on the value of
-the left one, they work more like control flow expressions.
+你大概还记得 jlox 里的情形。逻辑运算符 `and` 和 `or` 跟 `+` 和 `-` 这类普通的二元运算符不大一样。它们会短路。要不要给右操作数求值，得看左操作数的值。所以它们更像是控制流表达式。
 
-They're basically a little variation on an `if` statement with an `else` clause.
-The easiest way to explain them is to just show you the compiler code and the
-control flow it produces in the resulting bytecode. Starting with `and`, we hook
-it into the expression parsing table here:
+它们基本上就是带 `else` 子句的 `if` 语句的两个小变体。要说清楚，最简单的办法莫过于直接看编译器的代码，再看看生成的字节码里控制流是怎么走的。先看 `and`，在表达式语法分析规则表里给它接上一条规则。
 
 ^code table-and (1 before, 1 after)
 
-That hands off to a new parser function.
+这条规则把工作交给一个新的分析函数。
 
 ^code and
 
-At the point this is called, the left-hand side expression has already been
-compiled. That means at runtime, its value will be on top of the stack. If that
-value is falsey, then we know the entire `and` must be false, so we skip the
-right operand and leave the left-hand side value as the result of the entire
-expression. Otherwise, we discard the left-hand value and evaluate the right
-operand which becomes the result of the whole `and` expression.
+调用这个函数时，左边的表达式已经编译好了。也就是说，运行到这里，它的值会在栈顶。如果这个值为假，就知道整个 `and` 表达式一定也为假。于是跳过右操作数，留下左边的值作为整个表达式的结果。否则，丢掉左边的值，给右操作数求值，求出的值就是整个 `and` 表达式的结果。
 
-Those four lines of code right there produce exactly that. The flow looks like
-this:
+上面短短四行代码做的正是这件事。执行流程如下。
 
-<img src="image/jumping-back-and-forth/and.png" alt="Flowchart of the compiled bytecode of an 'and' expression." />
+<img src="image/jumping-back-and-forth/and.png" alt="and 表达式的字节码流程。左边为假就保留左操作数的值，否则弹出它并计算右边的值。" />
 
-Now you can see why `OP_JUMP_IF_FALSE` <span name="instr">leaves</span> the
-value on top of the stack. When the left-hand side of the `and` is falsey, that
-value sticks around to become the result of the entire expression.
+现在看出 `OP_JUMP_IF_FALSE` 为什么要把值<span name="instr">留在</span>栈顶了吧。`and` 的左操作数为假时，这个值就会一直留在那儿，成为整个表达式的结果。
 
 <aside name="instr">
 
-We've got plenty of space left in our opcode range, so we could have separate
-instructions for conditional jumps that implicitly pop and those that don't, I
-suppose. But I'm trying to keep things minimal for the book. In your bytecode
-VM, it's worth exploring adding more specialized instructions and seeing how
-they affect performance.
+操作码还富余得很，要我说，完全可以设计两种条件跳转指令，一种顺手弹栈，另一种不弹。不过，为了写这本书，我还是想尽量从简。等你自己写字节码虚拟机时，倒是值得试试多加几条专用指令，看看对性能有什么影响。
 
 </aside>
 
-### Logical or operator
+### 逻辑或运算符 <!-- #logical-or-operator -->
 
-The `or` operator is a little more complex. First we add it to the parse table.
+`or` 运算符稍微复杂一点儿。先把它加到语法分析规则表里。
 
 ^code table-or (1 before, 1 after)
 
-When that parser consumes an infix `or` token, it calls this:
+语法分析器读到作为中缀运算符的 `or` 词法单元时，就会调用这个函数。
 
 ^code or
 
-In an `or` expression, if the left-hand side is *truthy*, then we skip over the
-right operand. Thus we need to jump when a value is truthy. We could add a
-separate instruction, but just to show how our compiler is free to map the
-language's semantics to whatever instruction sequence it wants, I implemented it
-in terms of the jump instructions we already have.
+在 `or` 表达式里，如果左边为*真*，就跳过右操作数。也就是说，这次得在值为真时跳转。我们可以另加一条指令。不过，为了让你看看，同样的语言语义可以编译出多么不同的指令序列，我只用现有的跳转指令来实现它。
 
-When the left-hand side is falsey, it does a tiny jump over the next statement.
-That statement is an unconditional jump over the code for the right operand.
-This little dance effectively does a jump when the value is truthy. The flow
-looks like this:
+左边为假时，往前跳一小步，刚好越过下一条指令。被越过的那条指令，恰恰是条无条件跳转，会跳过右操作数的代码。绕了这么个小弯子，效果就等于“为真时跳转”。流程如下。
 
-<img src="image/jumping-back-and-forth/or.png" alt="Flowchart of the compiled bytecode of a logical or expression." />
+<img src="image/jumping-back-and-forth/or.png" alt="逻辑或表达式的字节码流程。左边为真就跳过右边，为假则越过无条件跳转，继续给右边求值。" />
 
-If I'm honest with you, this isn't the best way to do this. There are more
-instructions to dispatch and more overhead. There's no good reason why `or`
-should be slower than `and`. But it is kind of fun to see that it's possible to
-implement both operators without adding any new instructions. Forgive me my
-indulgences.
+老实说，这可不是最好的实现办法。要分派的指令多了，开销也大了。`or` 实在没道理比 `and` 慢。不过，一条新指令都不用加就能实现这两个运算符，想想还挺有意思。就容我任性这一回吧。
 
-OK, those are the three *branching* constructs in Lox. By that, I mean, these
-are the control flow features that only jump *forward* over code. Other
-languages often have some kind of multi-way branching statement like `switch`
-and maybe a conditional expression like `?:`, but Lox keeps it simple.
+好，Lox 里的三种*分支*结构都讲完了。我说的分支，是指只会*向前*跳过代码的控制流特性。别的语言常常还有类似 `switch` 的多路分支语句，或许还有 `?:` 这样的条件表达式。Lox 就从简了。
 
-## While Statements
+## while 语句 <!-- #while-statements -->
 
-That takes us to the *looping* statements, which jump *backward* so that code
-can be executed more than once. Lox only has two loop constructs, `while` and
-`for`. A `while` loop is (much) simpler, so we start the party there.
+该轮到*循环*语句了。循环要*往回*跳，这样同一段代码才能反复执行。Lox 只有两种循环结构，`while` 和 `for`。`while` 循环简单些（简单得多），就让它先上场吧。
 
 ^code parse-while (1 before, 1 after)
 
-When we reach a `while` token, we call:
+遇到 `while` 词法单元，就调用这个函数。
 
 ^code while-statement
 
-Most of this mirrors `if` statements -- we compile the condition expression,
-surrounded by mandatory parentheses. That's followed by a jump instruction that
-skips over the subsequent body statement if the condition is falsey.
+大部分代码都跟 `if` 语句如出一辙。先编译条件表达式，外面那对圆括号是必不可少的。紧接着生成一条跳转指令，如果条件为假，就跳过后面的循环体语句。
 
-We patch the jump after compiling the body and take care to <span
-name="pop">pop</span> the condition value from the stack on either path. The
-only difference from an `if` statement is the loop. That looks like this:
+编译完循环体后，回填跳转偏移量。两条执行路径上都得记着把条件值从栈上<span name="pop">弹掉</span>。跟 `if` 语句相比，唯一的区别就是还得循环回来。代码如下。
 
 <aside name="pop">
 
-Really starting to second-guess my decision to use the same jump instructions
-for the logical operators.
+我还真有点儿后悔，干吗非要让逻辑运算符也用同样的跳转指令呢。
 
 </aside>
 
 ^code loop (1 before, 2 after)
 
-After the body, we call this function to emit a "loop" instruction. That
-instruction needs to know how far back to jump. When jumping forward, we had to
-emit the instruction in two stages since we didn't know how far we were going to
-jump until after we emitted the jump instruction. We don't have that problem
-now. We've already compiled the point in code that we want to jump back to --
-it's right before the condition expression.
+在循环体之后，调用这个函数生成一条“循环”指令。它得知道要往回跳多远。往前跳时，发出跳转指令之后才知道要跳多远，所以得分两步才能把指令写完。现在就没这个麻烦。要跳回去的地方已经编译到了，就在条件表达式之前。
 
-All we need to do is capture that location as we compile it.
+我们只需在编译到那里时记下它的位置。
 
 ^code loop-start (1 before, 1 after)
 
-After executing the body of a `while` loop, we jump all the way back to before
-the condition. That way, we re-evaluate the condition expression on each
-iteration. We store the chunk's current instruction count in `loopStart` to
-record the offset in the bytecode right before the condition expression we're
-about to compile. Then we pass that into this helper function:
+执行完 `while` 的循环体，要一路跳回到条件之前。这样，每轮迭代都会重新给条件表达式求值。把字节码块目前的字节数存入 `loopStart`，就记下了马上要编译的条件表达式在字节码里的起始偏移量。再把它传给下面这个辅助函数。
 
 ^code emit-loop
 
-It's a bit like `emitJump()` and `patchJump()` combined. It emits a new loop
-instruction, which unconditionally jumps *backwards* by a given offset. Like the
-jump instructions, after that we have a 16-bit operand. We calculate the offset
-from the instruction we're currently at to the `loopStart` point that we want to
-jump back to. The `+ 2` is to take into account the size of the `OP_LOOP`
-instruction's own operands which we also need to jump over.
+它有点儿像把 `emitJump()` 和 `patchJump()` 合在了一起。先生成一条新的循环指令，作用是按指定的偏移量无条件地*往回*跳。跟前面的跳转指令一样，操作码后面跟着一个 16 位操作数。我们算出从当前位置到目标位置 `loopStart` 的距离。之所以还要 `+ 2`，是因为 `OP_LOOP` 指令自己的操作数也占两个字节，往回跳时这两个字节也得算进去。
 
-From the VM's perspective, there really is no semantic difference between
-`OP_LOOP` and `OP_JUMP`. Both just add an offset to the `ip`. We could have used
-a single instruction for both and given it a signed offset operand. But I
-figured it was a little easier to sidestep the annoying bit twiddling required
-to manually pack a signed 16-bit integer into two bytes, and we've got the
-opcode space available, so why not use it?
+从虚拟机的角度看，`OP_LOOP` 和 `OP_JUMP` 的语义其实没什么两样，都是让 `ip` 移动指定的距离，只是方向相反。完全可以只用一条指令，给它配一个带符号的偏移量。不过，要手工把一个带符号的 16 位整数塞进两个字节，免不了一番烦人的位操作。我想，能省就省吧。反正操作码有富余，何乐而不为？
 
-The new instruction is here:
+新指令在这里。
 
 ^code loop-op (1 before, 1 after)
 
-And in the VM, we implement it thusly:
+在虚拟机里，这样实现它。
 
 ^code op-loop (1 before, 1 after)
 
-The only difference from `OP_JUMP` is a subtraction instead of an addition.
-Disassembly is similar too.
+跟 `OP_JUMP` 唯一的区别，就是把加法换成了减法。反汇编也大同小异。
 
 ^code disassemble-loop (1 before, 1 after)
 
-That's our `while` statement. It contains two jumps -- a conditional forward one
-to escape the loop when the condition is not met, and an unconditional loop
-backward after we have executed the body. The flow looks like this:
+这就是我们的 `while` 语句。里面有两次跳转。一次有条件地往前跳，条件不满足就退出循环。另一次在执行完循环体之后，无条件地往回跳。流程如下。
 
-<img src="image/jumping-back-and-forth/while.png" alt="Flowchart of the compiled bytecode of a while statement." />
+<img src="image/jumping-back-and-forth/while.png" alt="while 语句的字节码流程。条件为假就退出，执行完循环体就跳回去重新判断条件。" />
 
-## For Statements
+## for 语句 <!-- #for-statements -->
 
-The other looping statement in Lox is the venerable `for` loop, inherited from
-C. It's got a lot more going on with it compared to a `while` loop. It has three
-clauses, all of which are optional:
+Lox 里另一种循环语句，是从 C 继承来的老牌 `for` 循环。跟 `while` 循环相比，它的花样可多多了。光是子句就有三个，而且每一个都可以省略。
 
 <span name="detail"></span>
 
-*   The initializer can be a variable declaration or an expression. It runs once
-    at the beginning of the statement.
+*   初始化子句可以是变量声明，也可以是表达式。它在整条语句开始时执行一次。
 
-*   The condition clause is an expression. Like in a `while` loop, we exit the
-    loop when it evaluates to something falsey.
+*   条件子句是个表达式。跟 `while` 循环一样，求出的值为假时就退出循环。
 
-*   The increment expression runs once at the end of each loop iteration.
+*   递增表达式在每轮迭代的末尾执行一次。
 
 <aside name="detail">
 
-If you want a refresher, the corresponding chapter in part II goes through the
-semantics [in more detail][jlox].
+想复习一下的话，第二部分对应的那一章[更详细地讲过][jlox]它的语义。
 
 [jlox]: control-flow.html#for-loops
 
 </aside>
 
-In jlox, the parser desugared a `for` loop to a synthesized AST for a `while`
-loop with some extra stuff before it and at the end of the body. We'll do
-something similar, though we won't go through anything like an AST. Instead,
-our bytecode compiler will use the jump and loop instructions we already have.
+在 jlox 里，语法分析器会给 `for` 循环脱糖，合成一棵表示 `while` 循环的 AST，在循环开始前和循环体的末尾各添点儿东西。现在我们也打算做件类似的事，不过中间不会用到 AST 一类的东西。字节码编译器直接用已有的跳转指令和循环指令就行。
 
-We'll work our way through the implementation a piece at a time, starting with
-the `for` keyword.
+一步步来，先从 `for` 关键字入手。
 
 ^code parse-for (1 before, 1 after)
 
-It calls a helper function. If we only supported `for` loops with empty clauses
-like `for (;;)`, then we could implement it like this:
+这里调用了一个辅助函数。如果我们只打算支持三个子句全空的 `for` 循环，也就是 `for (;;)` 这种写法，那么这样实现就够了。
 
 ^code for-statement
 
-There's a bunch of mandatory punctuation at the top. Then we compile the body.
-Like we did for `while` loops, we record the bytecode offset at the top of the
-body and emit a loop to jump back to that point after it. We've got a working
-implementation of <span name="infinite">infinite</span> loops now.
+开头是一串不能省的标点符号。然后编译循环体。跟 `while` 循环一样，记下循环体开头的字节码偏移量，在循环体之后生成一条循环指令，跳回到那个位置。现在，我们已经能写出跑得起来的<span name="infinite">无限</span>循环了。
 
 <aside name="infinite">
 
-Alas, without `return` statements, there isn't any way to terminate it short of
-a runtime error.
+可惜，眼下还没有 `return` 语句，除非出了运行时错误，否则它就真停不下来了。
 
 </aside>
 
-### Initializer clause
+### 初始化子句 <!-- #initializer-clause -->
 
-Now we'll add the first clause, the initializer. It executes only once, before
-the body, so compiling is straightforward.
+现在添上第一个子句，也就是初始化子句。它只在进入循环体之前执行一次，编译起来很直接。
 
 ^code for-initializer (1 before, 2 after)
 
-The syntax is a little complex since we allow either a variable declaration or
-an expression. We use the presence of the `var` keyword to tell which we have.
-For the expression case, we call `expressionStatement()` instead of
-`expression()`. That looks for a semicolon, which we need here too, and also
-emits an `OP_POP` instruction to discard the value. We don't want the
-initializer to leave anything on the stack.
+语法稍微复杂点儿，因为这里既可以是变量声明，也可以是表达式。看有没有 `var` 关键字，就能区分两种情况。遇到表达式，调用 `expressionStatement()` 而非 `expression()`。前一个函数会检查后面有没有分号，这里正好也需要。它还会生成一条 `OP_POP` 指令，丢弃表达式的值。我们可不想让初始化表达式在栈上留下什么东西。
 
-If a `for` statement declares a variable, that variable should be scoped to the
-loop body. We ensure that by wrapping the whole statement in a scope.
+如果 `for` 语句声明了变量，那变量的作用域就应该局限于这个循环。把整条语句包在一个作用域里，就能保证这一点。
 
 ^code for-begin-scope (1 before, 1 after)
 
-Then we close it at the end.
+到了末尾，再关闭这个作用域。
 
 ^code for-end-scope (1 before, 1 after)
 
-### Condition clause
+### 条件子句 <!-- #condition-clause -->
 
-Next, is the condition expression that can be used to exit the loop.
+接着是条件表达式，我们可以用它来退出循环。
 
 ^code for-exit (1 before, 1 after)
 
-Since the clause is optional, we need to see if it's actually present. If the
-clause is omitted, the next token must be a semicolon, so we look for that to
-tell. If there isn't a semicolon, there must be a condition expression.
+这个子句可以省略，得先看看它到底在不在。如果省略了，下一个词法单元就一定是分号，所以看这里有没有分号就行。没有分号，就一定有个条件表达式。
 
-In that case, we compile it. Then, just like with while, we emit a conditional
-jump that exits the loop if the condition is falsey. Since the jump leaves the
-value on the stack, we pop it before executing the body. That ensures we discard
-the value when the condition is true.
+有条件表达式，就编译它。然后跟 while 循环一样，生成一次条件跳转，条件为假就退出循环。由于跳转指令会把值留在栈上，我们在执行循环体之前弹出它。这样，走“条件为真”这条路径时，栈上就不会多出一个值。
 
-After the loop body, we need to patch that jump.
+循环体结束后，得回来填好那条跳转指令。
 
 ^code exit-jump (1 before, 2 after)
 
-We do this only when there is a condition clause. If there isn't, there's no
-jump to patch and no condition value on the stack to pop.
+只有在存在条件子句时才这样做。否则，既没有需要回填的跳转指令，栈上也没有要弹掉的条件值。
 
-### Increment clause
+### 递增子句 <!-- #increment-clause -->
 
-I've saved the best for last, the increment clause. It's pretty convoluted. It
-appears textually before the body, but executes *after* it. If we parsed to an
-AST and generated code in a separate pass, we could simply traverse into and
-compile the `for` statement AST's body field before its increment clause.
+最有意思的留到了最后，那就是递增子句。它还真有点儿绕。写的时候，它出现在循环体之前，执行却在循环体*之后*。假如先把源码分析成 AST，再单独遍历一遍来生成代码，那就好办了。遍历到 `for` 语句的 AST 节点时，先编译循环体，再编译递增子句就行。
 
-Unfortunately, we can't compile the increment clause later, since our compiler
-only makes a single pass over the code. Instead, we'll *jump over* the
-increment, run the body, jump *back* up to the increment, run it, and then go to
-the next iteration.
+可惜，我们的编译器只扫描一遍代码，没法把递增子句留到以后再编译。只好先*跳过*递增子句，执行循环体，再*跳回来*执行递增子句，接着进入下一轮迭代。
 
-I know, a little weird, but hey, it beats manually managing ASTs in memory in C,
-right? Here's the code:
+我知道，这有点儿古怪。可怎么说也比在 C 里手工管理一堆 AST 节点的内存强吧？看代码。
 
 ^code for-increment (2 before, 2 after)
 
-Again, it's optional. Since this is the last clause, when omitted, the next
-token will be the closing parenthesis. When an increment is present, we need to
-compile it now, but it shouldn't execute yet. So, first, we emit an
-unconditional jump that hops over the increment clause's code to the body of the
-loop.
+这个子句同样可以省略。它排在最后，所以省略时，下一个词法单元就是右括号。如果有递增子句，现在就得编译它，可还没到执行它的时候。所以先生成一条无条件跳转指令，越过递增子句的代码，直奔循环体。
 
-Next, we compile the increment expression itself. This is usually an assignment.
-Whatever it is, we only execute it for its side effect, so we also emit a pop to
-discard its value.
+接下来，编译递增表达式本身。它通常是个赋值表达式。不管是什么表达式，我们执行它都只为了它的副作用，所以还要生成一条弹栈指令，把它的值丢掉。
 
-The last part is a little tricky. First, we emit a loop instruction. This is the
-main loop that takes us back to the top of the `for` loop -- right before the
-condition expression if there is one. That loop happens right after the
-increment, since the increment executes at the end of each loop iteration.
+最后这几步有点儿绕。先生成一条循环指令。这是整个循环的主回路，带我们回到 `for` 循环的开头。有条件表达式的话，就回到它的正前方。每轮迭代的最后才执行递增子句，所以这条回跳指令就紧跟在递增子句之后。
 
-Then we change `loopStart` to point to the offset where the increment expression
-begins. Later, when we emit the loop instruction after the body statement, this
-will cause it to jump up to the *increment* expression instead of the top of the
-loop like it does when there is no increment. This is how we weave the
-increment in to run after the body.
+然后修改 `loopStart`，让它指向递增表达式的起始位置。这样，稍后在循环体语句之后生成的那条循环指令，就会跳回到*递增*表达式。有了递增子句，就不能像没有它时那样直接跳回循环开头了。靠这番穿针引线，递增子句就在循环体之后执行了。
 
-It's convoluted, but it all works out. A complete loop with all the clauses
-compiles to a flow like this:
+绕是绕了点儿，可每一步都接上了。一个三个子句俱全的循环，编译出来的流程如下。
 
-<img src="image/jumping-back-and-forth/for.png" alt="Flowchart of the compiled bytecode of a for statement." />
+<img src="image/jumping-back-and-forth/for.png" alt="for 语句的字节码流程。初始化后检查条件，条件为真就执行循环体，再执行递增子句，随后回到条件处。" />
 
-As with implementing `for` loops in jlox, we didn't need to touch the runtime.
-It all gets compiled down to primitive control flow operations the VM already
-supports. In this chapter, we've taken a big <span name="leap">leap</span>
-forward -- clox is now Turing complete. We've also covered quite a bit of new
-syntax: three statements and two expression forms. Even so, it only took three
-new simple instructions. That's a pretty good effort-to-reward ratio for the
-architecture of our VM.
+<div class="figure-caption">图中四个方框从上到下依次是初始化子句、条件表达式、递增表达式和循环体。沿箭头走一遍就能看出，每轮都是先执行循环体，再执行递增表达式。</div>
+
+跟在 jlox 里实现 `for` 循环一样，我们压根儿没动运行时。所有这些结构，最后都编译成了虚拟机已经支持的基本控制流操作。学完这一章，我们可算往前<span name="leap">跳</span>了一大步，clox 现在已经图灵完备了。这一章还引入了不少新语法，一共三种语句、两种表达式。可算下来，只添了三条简单的新指令。看来咱们这套虚拟机架构还挺划算。
 
 <aside name="leap">
 
-I couldn't resist the pun. I regret nothing.
+实在没忍住，又玩了个双关。绝不后悔。
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  In addition to `if` statements, most C-family languages have a multi-way
-    `switch` statement. Add one to clox. The grammar is:
+1.  除了 `if` 语句，大多数 C 族语言还有多路分支语句 `switch`。也给 clox 加一个吧。文法如下。
 
     ```ebnf
     switchStmt     → "switch" "(" expression ")"
@@ -636,200 +405,99 @@ I couldn't resist the pun. I regret nothing.
     defaultCase    → "default" ":" statement* ;
     ```
 
-    To execute a `switch` statement, first evaluate the parenthesized switch
-    value expression. Then walk the cases. For each case, evaluate its value
-    expression. If the case value is equal to the switch value, execute the
-    statements under the case and then exit the `switch` statement. Otherwise,
-    try the next case. If no case matches and there is a `default` clause,
-    execute its statements.
+    执行 `switch` 语句时，先给圆括号里的表达式求值，得到待匹配的值。然后依次检查各个 case。对于每个 case，求出它的表达式的值。如果两个值相等，就执行这个 case 下的语句，然后退出 `switch` 语句。否则，继续试下一个 case。如果哪个 case 都没匹配上，又有 `default` 子句，就执行其中的语句。
 
-    To keep things simpler, we're omitting fallthrough and `break` statements.
-    Each case automatically jumps to the end of the switch statement after its
-    statements are done.
+    为简单起见，我们省去分支贯穿和 `break` 语句。每个 case 执行完自己的语句后，都自动跳到整个 switch 语句的末尾。
 
-1.  In jlox, we had a challenge to add support for `break` statements. This
-    time, let's do `continue`:
+2.  写 jlox 时，有道挑战题是添加 `break` 语句。这次，试试 `continue` 吧。
 
     ```ebnf
     continueStmt   → "continue" ";" ;
     ```
 
-    A `continue` statement jumps directly to the top of the nearest enclosing
-    loop, skipping the rest of the loop body. Inside a `for` loop, a `continue`
-    jumps to the increment clause, if there is one. It's a compile-time error to
-    have a `continue` statement not enclosed in a loop.
+    `continue` 语句会跳过循环体余下的部分，直接回到包围它的最内层循环的开头。在 `for` 循环里，如果有递增子句，`continue` 就跳到递增子句。要是 `continue` 语句不在任何循环里，就要报编译错误。
 
-    Make sure to think about scope. What should happen to local variables
-    declared inside the body of the loop or in blocks nested inside the loop
-    when a `continue` is executed?
+    别忘了考虑作用域。执行 `continue` 时，循环体里声明的局部变量怎么办？嵌套在循环里的其他块中声明的局部变量呢？
 
-1.  Control flow constructs have been mostly unchanged since Algol 68. Language
-    evolution since then has focused on making code more declarative and high
-    level, so imperative control flow hasn't gotten much attention.
+3.  从 Algol 68 以来，控制流结构基本没变过。此后，编程语言的演进着重于提高抽象层次，让代码更具声明性，命令式控制流就没再受到多少关注。
 
-    For fun, try to invent a useful novel control flow feature for Lox. It can
-    be a refinement of an existing form or something entirely new. In practice,
-    it's hard to come up with something useful enough at this low expressiveness
-    level to outweigh the cost of forcing a user to learn an unfamiliar notation
-    and behavior, but it's a good chance to practice your design skills.
+    来玩一把，试着为 Lox 发明一种新颖又实用的控制流特性。可以改进现有的形式，也可以从头发明一种。实际上，在这么基础的表达层次上，很难想出一项好用到值得让用户专门学习一套陌生写法和行为的特性。不过，这倒是个锻炼设计能力的好机会。
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Considering Goto Harmful
+## 设计笔记：再议“goto 有害论”
 
-Discovering that all of our beautiful structured control flow in Lox is actually
-compiled to raw unstructured jumps is like the moment in Scooby Doo when the
-monster rips the mask off their face. It was goto all along! Except in this
-case, the monster is *under* the mask. We all know goto is evil. But... why?
+发现 Lox 里那些漂亮的结构化控制流最终全都编译成了毫无结构的跳转，这感觉就像看动画片《史酷比》时，到了怪物被揭下面具的那一刻。原来一直都是 goto！只不过这回，怪物藏在了面具*底下*。谁都知道 goto 是个祸害。可是……为什么呢？
 
-It is true that you can write outrageously unmaintainable code using goto. But I
-don't think most programmers around today have seen that first hand. It's been a
-long time since that style was common. These days, it's a boogie man we invoke
-in scary stories around the campfire.
+用 goto 确实能写出难以维护到令人发指的代码。但我想，今天的大多数程序员都没亲眼见识过。那种写法风行的日子，早就过去了。如今它更像是我们围坐在篝火旁讲鬼故事时，拿来吓人的妖怪。
 
-The reason we rarely confront that monster in person is because Edsger Dijkstra
-slayed it with his famous letter "Go To Statement Considered Harmful", published
-in *Communications of the ACM* (March, 1968). Debate around structured
-programming had been fierce for some time with adherents on both sides, but I
-think Dijkstra deserves the most credit for effectively ending it. Most new
-languages today have no unstructured jump statements.
+我们之所以难得跟这只怪物打照面，是因为艾兹赫尔·迪杰斯特拉（Edsger Dijkstra）早已一剑将它斩杀。那把剑，就是他在 1968 年 3 月的《*美国计算机学会通讯*》上发表的那封著名的信《Go To 语句有害论》（Go To Statement Considered Harmful）。围绕结构化编程的争论当时已经激烈地持续了一阵子，双方都不乏拥趸。不过，要说是谁最终给这场争论画上了句号，我想还得首推迪杰斯特拉。今天新设计的语言，大多已没有非结构化跳转语句。
 
-A one-and-a-half page letter that almost single-handedly destroyed a language
-feature must be pretty impressive stuff. If you haven't read it, I encourage you
-to do so. It's a seminal piece of computer science lore, one of our tribe's
-ancestral songs. Also, it's a nice, short bit of practice for reading academic
-CS <span name="style">writing</span>, which is a useful skill to develop.
+一封只有一页半的信，几乎凭一己之力消灭了一项语言特性，想必相当了得。要是你还没读过，我建议找来一读。它是计算机科学史上影响深远的名篇，就像咱们这个部落代代传唱的古歌。顺便还可以拿这篇短文，练练读计算机科学<span name="style">学术论文</span>的本事。这可是项值得培养的技能。
 
 <aside name="style">
 
-That is, if you can get past Dijkstra's insufferable faux-modest
-self-aggrandizing writing style:
+前提是，你得受得了迪杰斯特拉那种故作谦虚、实则自吹自擂的文风。
 
-> More recently I discovered why the use of the go to statement has such
-> disastrous effects. ...At that time I did not attach too much importance to
-> this discovery; I now submit my considerations for publication because in very
-> recent discussions in which the subject turned up, I have been urged to do so.
+> 近来我才发现，使用 go to 语句何以会招致如此灾难性的后果。……当时，我并未把这一发现看得多么重要。如今把我的一些思考付诸发表，实在是因为最近几次讨论谈及此事时，屡有人敦促我这样做。
 
-Ah, yet another one of my many discoveries. I couldn't even be bothered to write
-it up until the clamoring masses begged me to.
+唉，我那无数发现中的又一个罢了。要不是大伙儿千呼万唤，我都懒得把它写下来。
 
 </aside>
 
-I've read it through a number of times, along with a few critiques, responses,
-and commentaries. I ended up with mixed feelings, at best. At a very high level,
-I'm with him. His general argument is something like this:
+这封信我从头到尾读过好几遍，还看了几篇批评、回应和评述。读到最后，我的感受往好了说也只能叫作五味杂陈。就大方向而言，我赞同他的看法。他的大致论点如下。
 
-1.  As programmers, we write programs -- static text -- but what we care about
-    is the actual running program -- its dynamic behavior.
+1.  我们做程序员的，写下的是程序，是静态的文本。可我们真正关心的，是程序实际运行起来是什么样子，也就是它的动态行为。
 
-2.  We're better at reasoning about static things than dynamic things. (He
-    doesn't provide any evidence to support this claim, but I accept it.)
+2.  相比动态的事物，我们更擅长对静态的事物进行推理。（他没有给出证据来支持这一点，不过我接受这个说法。）
 
-3.  Thus, the more we can make the dynamic execution of the program reflect its
-    textual structure, the better.
+3.  所以，程序的动态执行过程越能反映它的文本结构，就越好。
 
-This is a good start. Drawing our attention to the separation between the code
-we write and the code as it runs inside the machine is an interesting insight.
-Then he tries to define a "correspondence" between program text and execution.
-For someone who spent literally his entire career advocating greater rigor in
-programming, his definition is pretty hand-wavey. He says:
+开了个好头。让我们留意写在纸上的代码跟机器里跑起来的代码之间的区别，这个见解很有意思。接着，他试图定义程序文本和执行过程之间的一种“对应关系”。考虑到他毕生都在呼吁编程要更加严谨，这个定义可就有点儿含糊了。来看他的原话。
 
-> Let us now consider how we can characterize the progress of a process. (You
-> may think about this question in a very concrete manner: suppose that a
-> process, considered as a time succession of actions, is stopped after an
-> arbitrary action, what data do we have to fix in order that we can redo the
-> process until the very same point?)
+> 现在，让我们考虑怎样才能刻画一个过程的进展。（不妨把问题想得具体些。假设把一个过程看作按时间先后发生的一连串动作，在任意一个动作之后将过程停下，我们需要记下哪些数据，才能重做这个过程，直到恰好停在同一点上？）
 
-Imagine it like this. You have two computers with the same program running on
-the exact same inputs -- so totally deterministic. You pause one of them at an
-arbitrary point in its execution. What data would you need to send to the other
-computer to be able to stop it exactly as far along as the first one was?
+可以这么想。你有两台计算机，运行着同一个程序，输入也完全相同。假定整个执行过程完全确定。你在任意一个时刻暂停其中一台。要让另一台也恰好停在相同的执行进度上，你得给它发去哪些数据？
 
-If your program allows only simple statements like assignment, it's easy. You
-just need to know the point after the last statement you executed. Basically a
-breakpoint, the `ip` in our VM, or the line number in an error message. Adding
-branching control flow like `if` and `switch` doesn't add any more to this. Even
-if the marker points inside a branch, we can still tell where we are.
+如果程序里只允许赋值这样的简单语句，那就容易了。只要知道最后执行的那条语句之后的位置就行。差不多就是一个断点、我们虚拟机里的 `ip`，或是错误消息里的行号。加上 `if` 和 `switch` 这样的分支结构，也不需要更多信息。即使标记指在某个分支内部，我们照样知道走到了哪儿。
 
-Once you add function calls, you need something more. You could have paused the
-first computer in the middle of a function, but that function may be called from
-multiple places. To pause the second machine at exactly the same point in *the
-entire program's* execution, you need to pause it on the *right* call to that
-function.
+一旦加上函数调用，事情就没这么简单了。你可能在一个函数执行到一半时暂停了第一台计算机，可这个函数可能从好几个地方调用。要让第二台计算机也停在*整个程序*执行过程中的同一点上，就得认准这个函数的*哪一次*调用才对。
 
-So you need to know not just the current statement, but, for function calls that
-haven't returned yet, you need to know the locations of the callsites. In other
-words, a call stack, though I don't think that term existed when Dijkstra wrote
-this. Groovy.
+所以，光知道当前是哪条语句还不够。对于每个尚未返回的函数调用，还得知道调用发生在哪儿。换句话说，需要一个调用栈，尽管我想迪杰斯特拉写这封信的时候，大概还没有这个术语。挺好。
 
-He notes that loops make things harder. If you pause in the middle of a loop
-body, you don't know how many iterations have run. So he says you also need to
-keep an iteration count. And, since loops can nest, you need a stack of those
-(presumably interleaved with the call stack pointers since you can be in loops
-in outer calls too).
+他指出，循环又把事情弄复杂了些。要是停在循环体中间，光看位置，并不知道已经跑了几轮。所以他说，还得记录迭代次数。又因为循环可以嵌套，这些计数也得放进一个栈里。（想来，它们得跟调用栈里的指针交错排列，毕竟外层调用也可能正处在循环之中。）
 
-This is where it gets weird. So we're really building to something now, and you
-expect him to explain how goto breaks all of this. Instead, he just says:
+到这儿，事情开始变得古怪了。铺垫了这么久，眼看就要说到点子上了。你满心期待他解释 goto 怎样把这套办法全给毁了。结果他只说了这么一句。
 
-> The unbridled use of the go to statement has an immediate consequence that it
-> becomes terribly hard to find a meaningful set of coordinates in which to
-> describe the process progress.
+> 毫无节制地使用 go to 语句，有一个直接后果，那就是要找到一组有意义的坐标来描述过程的进展，会变得极其困难。
 
-He doesn't prove that this is hard, or say why. He just says it. He does say
-that one approach is unsatisfactory:
+他没有证明这事有多难，也没说为什么难。他就这么一说。倒是提到有一种做法不能令人满意。
 
-> With the go to statement one can, of course, still describe the progress
-> uniquely by a counter counting the number of actions performed since program
-> start (viz. a kind of normalized clock). The difficulty is that such a
-> coordinate, although unique, is utterly unhelpful.
+> 有了 go to 语句，当然仍可以用一个计数器，记录从程序开始以来已执行的动作数目（也就是某种归一化的时钟），从而唯一地描述进展。问题在于，这样的坐标虽然唯一，却毫无用处。
 
-But... that's effectively what loop counters do, and he was fine with those.
-It's not like every loop is a simple "for every integer from 0 to 10"
-incrementing count. Many are `while` loops with complex conditionals.
+可是……循环计数器实质上干的也是这件事呀，他对那些计数器倒没意见。又不是每个循环都像“依次取从 0 到 10 的每个整数”那样，只要简单递增计数就行。许多循环都是条件相当复杂的 `while` 循环。
 
-Taking an example close to home, consider the core bytecode execution loop at
-the heart of clox. Dijkstra argues that that loop is tractable because we can
-simply count how many times the loop has run to reason about its progress. But
-that loop runs once for each executed instruction in some user's compiled Lox
-program. Does knowing that it executed 6,201 bytecode instructions really tell
-us VM maintainers *anything* edifying about the state of the interpreter?
+拿个身边的例子，就说 clox 最核心的字节码执行循环吧。按迪杰斯特拉的论点，这个循环容易分析，记下它跑了多少轮，就能推断它的进展。可某个用户的 Lox 程序编译出来以后，每执行一条指令，这个循环就转一圈。知道已经执行了 6,201 条字节码指令，对我们这些维护虚拟机的人了解解释器的状态，究竟能有*什么*启发？
 
-In fact, this particular example points to a deeper truth. Böhm and Jacopini
-[proved][] that *any* control flow using goto can be transformed into one using
-just sequencing, loops, and branches. Our bytecode interpreter loop is a living
-example of that proof: it implements the unstructured control flow of the clox
-bytecode instruction set without using any gotos itself.
+事实上，这个例子还揭示了一个更深的道理。伯姆和雅科皮尼[证明][proved]了，*任何*用到 goto 的控制流，都能转换成只用顺序、循环和分支的形式。我们的字节码解释循环就是这个证明的活例子。它实现了 clox 字节码指令集里的非结构化控制流，自己却一个 goto 也没用。
 
 [proved]: https://en.wikipedia.org/wiki/Structured_program_theorem
 
-That seems to offer a counter-argument to Dijkstra's claim: you *can* define a
-correspondence for a program using gotos by transforming it to one that doesn't
-and then use the correspondence from that program, which -- according to him --
-is acceptable because it uses only branches and loops.
+这似乎能用来反驳迪杰斯特拉。对于用了 goto 的程序，你*可以*定义这样一种对应关系。先把它转换成一个不用 goto 的程序，再借用后者的对应关系。照他的说法，后者只用了分支和循环，理应可以接受。
 
-But, honestly, my argument here is also weak. I think both of us are basically
-doing pretend math and using fake logic to make what should be an empirical,
-human-centered argument. Dijkstra is right that some code using goto is really
-bad. Much of that could and should be turned into clearer code by using
-structured control flow.
+不过，老实说，我这套论证也没多大说服力。我觉得我们俩基本上都在装模作样地做数学，拿些似是而非的逻辑来论证一个本该从人的角度出发、靠实证来研究的问题。不过，有一点迪杰斯特拉说得对。有些用 goto 写出来的代码确实糟透了。其中有很大一部分完全可以，也应该用结构化控制流改写得更清楚些。
 
-By eliminating goto completely from languages, you're definitely prevented from
-writing bad code using gotos. It may be that forcing users to use structured
-control flow and making it an uphill battle to write goto-like code using those
-constructs is a net win for all of our productivity.
+把 goto 彻底从语言里剔除，当然就没人能用 goto 写烂代码了。强制大家使用结构化控制流，让人很难拿这些结构写出 goto 式的代码，算总账时，或许确实能提高大家的工作效率。
 
-But I do wonder sometimes if we threw out the baby with the bathwater. In the
-absence of goto, we often resort to more complex structured patterns. The
-"switch inside a loop" is a classic one. Another is using a guard variable to
-exit out of a series of nested loops:
+可我有时也会想，我们是不是有点儿因噎废食了。没了 goto，我们常常只好求助于更复杂的结构化写法。经典的一例是在循环里套个 switch。再比如，为了跳出好几层嵌套循环，得专门弄个标志变量。
 
 <span name="break">
 </span>
 
 ```c
-// See if the matrix contains a zero.
+// 看看矩阵里有没有 0。
 bool found = false;
 for (int x = 0; x < xSize; x++) {
   for (int y = 0; y < ySize; y++) {
@@ -846,7 +514,7 @@ for (int x = 0; x < xSize; x++) {
 }
 ```
 
-Is that really better than:
+这样写真的比下面这种写法好吗？
 
 ```c
 for (int x = 0; x < xSize; x++) {
@@ -864,16 +532,10 @@ done:
 
 <aside name="break">
 
-You could do this without `break` statements -- themselves a limited goto-ish
-construct -- by inserting `!found &&` at the beginning of the condition clause
-of each loop.
+也可以不用 `break` 语句。毕竟它自己也像个受限制的 goto。只要在每层循环的条件子句开头加上 `!found &&` 就行。
 
 </aside>
 
-I guess what I really don't like is that we're making language design and
-engineering decisions today based on fear. Few people today have any subtle
-understanding of the problems and benefits of goto. Instead, we just think it's
-"considered harmful". Personally, I've never found dogma a good starting place
-for quality creative work.
+我想，真正让我不喜欢的，是我们今天还在凭恐惧做语言设计和工程决策。如今很少有人对 goto 的弊端和好处都有细致的了解。我们只知道它“被认为有害”。就我个人的经验而言，想做出色的创造性工作，教条从来都不是个好起点。
 
 </div>

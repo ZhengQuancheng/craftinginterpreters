@@ -1,257 +1,144 @@
-> Fairy tales are more than true: not because they tell us that dragons exist,
-> but because they tell us that dragons can be beaten.
+> 童话比事实更真实。因为它告诉我们的，不是世上有恶龙，而是恶龙可以被打败。
 >
-> <cite>G.K. Chesterton by way of Neil Gaiman, <em>Coraline</em></cite>
+> <cite>尼尔·盖曼在<em>《鬼妈妈》</em>中转述 G. K. 切斯特顿的话</cite>
 
-I'm really excited we're going on this journey together. This is a book on
-implementing interpreters for programming languages. It's also a book on how to
-design a language worth implementing. It's the book I wish I'd had when I first
-started getting into languages, and it's the book I've been writing in my <span
-name="head">head</span> for nearly a decade.
+能和你一起踏上这段旅程，我真高兴。这本书讲怎样为一门编程语言编写解释器，也讲怎样设计一门值得你动手去实现的语言。我刚对编程语言产生兴趣时，多希望手边有这么一本书啊。算起来，这本书我已经在<span name="head">脑子里</span>写了快十年了。
 
 <aside name="head">
 
-To my friends and family, sorry I've been so absentminded!
+亲爱的家人和朋友们，抱歉我总是心不在焉的！
 
 </aside>
 
-In these pages, we will walk step-by-step through two complete interpreters for
-a full-featured language. I assume this is your first foray into languages, so
-I'll cover each concept and line of code you need to build a complete, usable,
-fast language implementation.
+接下来，我们会一步一步地为一门功能齐全的语言写出两个完整的解释器。就算你是头一回涉足这个领域，也尽管放心。要把一门语言实现得功能完备、切实可用、运行高效，所需要的每个概念、每行代码，我都会一一讲到。
 
-In order to cram two full implementations inside one book without it turning
-into a doorstop, this text is lighter on theory than others. As we build each
-piece of the system, I will introduce the history and concepts behind it. I'll
-try to get you familiar with the lingo so that if you ever find yourself at a
-<span name="party">cocktail party</span> full of PL (programming language)
-researchers, you'll fit in.
+要把两套完整的实现塞进一本书，又不让它厚得能当门挡，我只好比别的书少讲些理论。每写到系统的一个新部件，我都会介绍它背后的来龙去脉和相关概念。我还会尽量让你熟悉这一行的术语。这样，哪天你要是参加一场满屋子都是编程语言（PL）研究者的<span name="party">酒会</span>，也能跟大伙儿聊得来。
 
 <aside name="party">
 
-Strangely enough, a situation I have found myself in multiple times. You
-wouldn't believe how much some of them can drink.
+说来也怪，这种场面我居然遇到过好几回。其中有几位的酒量，说出来你都不会信。
 
 </aside>
 
-But we're mostly going to spend our brain juice getting the language up and
-running. This is not to say theory isn't important. Being able to reason
-precisely and <span name="formal">formally</span> about syntax and semantics is
-a vital skill when working on a language. But, personally, I learn best by
-doing. It's hard for me to wade through paragraphs full of abstract concepts and
-really absorb them. But if I've coded something, run it, and debugged it, then I
-*get* it.
+不过，我们花心思最多的，还是怎样让这门语言跑起来。理论当然重要。要做编程语言，能够就语法和语义进行精确的<span name="formal">形式化</span>推理，是一项必不可少的本领。只是对我个人来说，最好的学习方式是动手做。硬着头皮读完大段大段的抽象概念，我很难真正消化。可要是亲手把代码写出来，跑一跑，再把程序调通，我就*懂了*。
 
 <aside name="formal">
 
-Static type systems in particular require rigorous formal reasoning. Hacking on
-a type system has the same feel as proving a theorem in mathematics.
+静态类型系统尤其需要严密的形式化推理。琢磨类型系统时的感觉，和证明一道数学定理如出一辙。
 
-It turns out this is no coincidence. In the early half of last century, Haskell
-Curry and William Alvin Howard showed that they are two sides of the same coin:
-[the Curry-Howard isomorphism][].
+这还真不是巧合。早在上个世纪，哈斯凯尔·柯里和威廉·阿尔文·霍华德的研究就揭示了二者其实是一体两面。这就是[柯里–霍华德同构][the curry-howard isomorphism]。
 
 [the curry-howard isomorphism]: https://en.wikipedia.org/wiki/Curry%E2%80%93Howard_correspondence
 
 </aside>
 
-That's my goal for you. I want you to come away with a solid intuition of how a
-real language lives and breathes. My hope is that when you read other, more
-theoretical books later, the concepts there will firmly stick in your mind,
-adhered to this tangible substrate.
+我希望你也能有这种体会。读完这本书，你应该能凭直觉把握一门真正的语言是怎样运转的。以后再读理论味更浓的书，有了这些摸得着、看得见的亲身经验，那些抽象概念在你脑子里也就扎得下根了。
 
-## Why Learn This Stuff?
+## 为什么要学这些？ <!-- #why-learn-this-stuff -->
 
-Every introduction to every compiler book seems to have this section. I don't
-know what it is about programming languages that causes such existential doubt.
-I don't think ornithology books worry about justifying their existence. They
-assume the reader loves birds and start teaching.
+好像每本讲编译器的书，开头都有这么一节。我真不知道，编程语言这门学问怎么就这么容易让人怀疑自己存在的意义。我看讲鸟类学的书就从不操这份心。它们认准了读者喜欢鸟，上来就开讲。
 
-But programming languages are a little different. I suppose it is true that the
-odds of any of us creating a broadly successful, general-purpose programming
-language are slim. The designers of the world's widely used languages could fit
-in a Volkswagen bus, even without putting the pop-top camper up. If joining that
-elite group was the *only* reason to learn languages, it would be hard to
-justify. Fortunately, it isn't.
+不过，编程语言确实有点不一样。我们当中，能设计出一门广受欢迎的通用编程语言的人，想必少之又少。把如今世界上那些主流语言的设计者全请来，一辆大众小巴就能装下，连露营用的升降车顶都不用撑起来。要是学编程语言的*唯一*理由就是跻身这个小圈子，那还真有点说不过去。好在理由多得很。
 
-### Little languages are everywhere
+### 小语言无处不在 <!-- #little-languages-are-everywhere -->
 
-For every successful general-purpose language, there are a thousand successful
-niche ones. We used to call them "little languages", but inflation in the jargon
-economy led to the name "domain-specific languages". These are pidgins
-tailor-built to a specific task. Think application scripting languages, template
-engines, markup formats, and configuration files.
+每有一门通用语言大获成功，就有上千门小众语言在各自的地盘上大显身手。从前，我们管它们叫“小语言”。后来，术语界也闹起了通货膨胀，于是就有了“领域特定语言”（DSL）这个名字。这些语言专为某项任务量身定做，够用就好。想想应用程序里的脚本语言、模板引擎、标记格式，还有配置文件。
 
-<span name="little"></span><img src="image/introduction/little-languages.png" alt="A random selection of little languages." />
+<span name="little"></span><img src="image/introduction/little-languages.png" alt="随手挑出的一些小语言，其中有 Make、YAML、Jinja、Bash、CSS、HTML 和 SQL。" />
 
 <aside name="little">
 
-A random selection of some little languages you might run into.
+随手挑了几种你可能碰到的小语言。
 
 </aside>
 
-Almost every large software project needs a handful of these. When you can, it's
-good to reuse an existing one instead of rolling your own. Once you factor in
-documentation, debuggers, editor support, syntax highlighting, and all of the
-other trappings, doing it yourself becomes a tall order.
+几乎每个大型软件项目都用得上好几门小语言。有现成的合用，最好就直接拿来。等你把文档、调试器、编辑器支持、语法高亮等一应配套工作都算进去，就知道自己从头做有多费劲了。
 
-But there's still a good chance you'll find yourself needing to whip up a parser
-or other tool when there isn't an existing library that fits your needs. Even
-when you are reusing some existing implementation, you'll inevitably end up
-needing to debug and maintain it and poke around in its guts.
+可你多半也会遇到现成的库都不合用的时候，只好自己赶紧写个语法分析器或别的工具。就算用了现成的实现，也免不了要调试、维护，钻到里面去看看究竟。
 
-### Languages are great exercise
+### 写语言练功夫 <!-- #languages-are-great-exercise -->
 
-Long distance runners sometimes train with weights strapped to their ankles or
-at high altitudes where the atmosphere is thin. When they later unburden
-themselves, the new relative ease of light limbs and oxygen-rich air enables
-them to run farther and faster.
+长跑运动员有时会在脚踝上绑着沙袋训练，有时会跑到空气稀薄的高原上去练。等卸下负重，回到氧气充足的地方，顿觉身轻如燕，自然跑得更快、更远。
 
-Implementing a language is a real test of programming skill. The code is complex
-and performance critical. You must master recursion, dynamic arrays, trees,
-graphs, and hash tables. You probably use hash tables at least in your
-day-to-day programming, but do you *really* understand them? Well, after we've
-crafted our own from scratch, I guarantee you will.
+实现一门语言，着实考验编程功底。代码复杂，性能要求又高。递归、动态数组、树、图、哈希表，样样都得拿得出手。别的暂且不论，哈希表你平时写程序大概经常用。可你*真的*懂它吗？等我们从零开始亲手写完一个，我保证你就懂了。
 
-While I intend to show you that an interpreter isn't as daunting as you might
-believe, implementing one well is still a challenge. Rise to it, and you'll come
-away a stronger programmer, and smarter about how you use data structures and
-algorithms in your day job.
+我想让你看到，写解释器这事儿没你想的那么吓人。可要把它写好，依旧很有挑战性。迎难而上，等过了这一关，你的编程水平会更上一层楼，平时工作中用起数据结构和算法来也会更得心应手。
 
-### One more reason
+### 还有一个理由 <!-- #one-more-reason -->
 
-This last reason is hard for me to admit, because it's so close to my heart.
-Ever since I learned to program as a kid, I felt there was something magical
-about languages. When I first tapped out BASIC programs one key at a time I
-couldn't conceive how BASIC *itself* was made.
+最后这个理由，说的是我的心里话，反倒有些难以启齿。从我小时候学会编程起，就总觉得编程语言有种魔力。当初我一个键一个键地敲出 BASIC 程序时，怎么也想象不出 BASIC *本身*是怎么造出来的。
 
-Later, the mixture of awe and terror on my college friends' faces when talking
-about their compilers class was enough to convince me language hackers were a
-different breed of human -- some sort of wizards granted privileged access to
-arcane arts.
+后来上了大学，听同学们聊起编译原理课，光看他们脸上那副又敬又怕的神情，我就认定了，搞编程语言的准是另一类人。他们大概都是巫师，得了真传，才有资格修习那些玄妙的秘术。
 
-It's a charming <span name="image">image</span>, but it has a darker side. *I*
-didn't feel like a wizard, so I was left thinking I lacked some inborn quality
-necessary to join the cabal. Though I've been fascinated by languages ever since
-I doodled made-up keywords in my school notebook, it took me decades to muster
-the courage to try to really learn them. That "magical" quality, that sense of
-exclusivity, excluded *me*.
+这个<span name="image">形象</span>很迷人，却也有它的阴暗面。*我*可不觉得自己像个巫师，于是总以为，要加入那个神秘的圈子，得有某种我生来就缺少的天分。上学那会儿，我就迷上了编程语言，常在笔记本上乱涂自己发明的关键字。可我足足花了几十年，才鼓起勇气试着认真学一学。那种神奇、那种只有少数人才配掌握的神秘感，恰恰把*我*挡在了门外。
 
 <aside name="image">
 
-And its practitioners don't hesitate to play up this image. Two of the seminal
-texts on programming languages feature a [dragon][] and a [wizard][] on their
-covers.
+这一行的人也很乐意渲染这种神秘感。两部开创性的编程语言著作，一部封面上画着一条[龙][dragon]，另一部画着一位[巫师][wizard]。
 
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
 [wizard]: https://mitpress.mit.edu/sites/default/files/sicp/index.html
 
 </aside>
 
-When I did finally start cobbling together my own little interpreters, I quickly
-learned that, of course, there is no magic at all. It's just code, and the
-people who hack on languages are just people.
+可等我终于动手拼凑出自己的小解释器，才发现哪有什么魔法。无非是代码罢了，写这些代码的也都是普通人。
 
-There *are* a few techniques you don't often encounter outside of languages, and
-some parts are a little difficult. But not more difficult than other obstacles
-you've overcome. My hope is that if you've felt intimidated by languages and
-this book helps you overcome that fear, maybe I'll leave you just a tiny bit
-braver than you were before.
+这里面*确实*有几招在别的编程领域不常见，也有几处不大好懂。可跟你一路走来已经迈过去的那些坎儿相比，它们也没难到哪儿去。要是你也曾经对编程语言望而生畏，我希望这本书能帮你消除那份恐惧，让你合上书时，比翻开它的时候多那么一点点勇气。
 
-And, who knows, maybe you *will* make the next great language. Someone has to.
+再说，谁知道呢？下一门了不起的语言，说不定还*真*是你写的。总得有人来写嘛。
 
-## How the Book Is Organized
+## 本书的结构 <!-- #how-the-book-is-organized -->
 
-This book is broken into three parts. You're reading the first one now. It's a
-couple of chapters to get you oriented, teach you some of the lingo that
-language hackers use, and introduce you to Lox, the language we'll be
-implementing.
+全书分为三个部分。你正在读的是第一部分。开头这几章会带你认认路，熟悉一下搞编程语言的人常用的行话，再介绍我们要实现的语言——Lox。
 
-Each of the other two parts builds one complete Lox interpreter. Within those
-parts, each chapter is structured the same way. The chapter takes a single
-language feature, teaches you the concepts behind it, and walks you through an
-implementation.
+后面两个部分各写一个完整的 Lox 解释器。每一章的安排都一样，挑出一项语言特性，讲清背后的概念，再带你动手实现它。
 
-It took a good bit of trial and error on my part, but I managed to carve up the
-two interpreters into chapter-sized chunks that build on the previous chapters
-but require nothing from later ones. From the very first chapter, you'll have a
-working program you can run and play with. With each passing chapter, it grows
-increasingly full-featured until you eventually have a complete language.
+反复试了好些次，我终于把两个解释器分别拆成了若干小块，每块刚好够讲一章。每一块都建在前几章的基础上，用不着预支后面的知识。从动手的第一章起，你就有一个能跑、能拿来把玩的程序。往后每读完一章，它就多几分本事，直到一门完整的语言在你手里成形。
 
-Aside from copious, scintillating English prose, chapters have a few other
-delightful facets:
+除了我这滔滔不绝、妙笔生花的文字，每章还有几样有意思的东西。
 
-### The code
+### 代码 <!-- #the-code -->
 
-We're about *crafting* interpreters, so this book contains real code. Every
-single line of code needed is included, and each snippet tells you where to
-insert it in your ever-growing implementation.
+既然叫《*手写*解释器》，书里当然得有真代码。要用到的代码一行都不少。随着程序越写越长，每个代码片段都会告诉你该把它插在哪里。
 
-Many other language books and language implementations use tools like [Lex][]
-and <span name="yacc">[Yacc][]</span>, so-called **compiler-compilers**, that
-automatically generate some of the source files for an implementation from some
-higher-level description. There are pros and cons to tools like those, and
-strong opinions -- some might say religious convictions -- on both sides.
+不少讲编程语言的书和实际的语言实现都会用到 [Lex][lex]、<span name="yacc">[Yacc][yacc]</span> 之类的工具。人们把它们叫作**编译器的编译器**（compiler-compiler）。只需用更高层次的方式描述需求，它们就能自动生成实现语言所需的一部分源文件。这类工具有利有弊，赞成和反对的两派都立场鲜明，有人甚至会说，那简直就是宗教信仰。
 
 <aside name="yacc">
 
-Yacc is a tool that takes in a grammar file and produces a source file for a
-compiler, so it's sort of like a "compiler" that outputs a compiler, which is
-where we get the term "compiler-compiler".
+Yacc 读入一份文法文件，生成编译器要用的一份源文件。换句话说，它有点像一个能“编译”出编译器的编译器。“编译器的编译器”这个说法就是这么来的。
 
-Yacc wasn't the first of its ilk, which is why it's named "Yacc" -- *Yet
-Another* Compiler-Compiler. A later similar tool is [Bison][], named as a pun on
-the pronunciation of Yacc like "yak".
+Yacc 问世时，这类工具已经有好几款了。它的全名干脆就叫 *Yet Another* Compiler-Compiler，意思是“又一个编译器的编译器”。后来又出了一款类似的工具，叫 [Bison][bison]（野牛）。这名字是个谐音梗，Yacc 念起来像英语里的 yak（牦牛）。
 
-<img src="image/introduction/yak.png" alt="A yak." />
+<img src="image/introduction/yak.png" alt="一头牦牛。" />
 
 [bison]: https://en.wikipedia.org/wiki/GNU_bison
 
-If you find all of these little self-references and puns charming and fun,
-you'll fit right in here. If not, well, maybe the language nerd sense of humor
-is an acquired taste.
+要是你觉得这种自指和谐音梗挺有趣，那你来对地方了。要是觉得不好笑，嗯，编程语言迷的幽默感也许得慢慢品。
 
 </aside>
 
-We will abstain from using them here. I want to ensure there are no dark corners
-where magic and confusion can hide, so we'll write everything by hand. As you'll
-see, it's not as bad as it sounds, and it means you really will understand each
-line of code and how both interpreters work.
+这本书里，我们先不用这些工具。为了不给魔法和疑惑留下任何藏身的角落，我们会把所有东西都亲手写出来。你会发现，其实没听上去那么可怕。这样做的好处是，你能真正读懂每一行代码，搞清楚两个解释器各自是怎么工作的。
 
 [lex]: https://en.wikipedia.org/wiki/Lex_(software)
 [yacc]: https://en.wikipedia.org/wiki/Yacc
 
-A book has different constraints from the "real world" and so the coding style
-here might not always reflect the best way to write maintainable production
-software. If I seem a little cavalier about, say, omitting `private` or
-declaring a global variable, understand I do so to keep the code easier on your
-eyes. The pages here aren't as wide as your IDE and every character counts.
+写书和写实际项目面临的限制不一样。这里的代码风格，未必总是编写易于维护的生产代码的最佳范例。要是你看我随手就省掉了 `private`，或者想用全局变量就用，还请体谅一下，我这么做是为了让你读起来轻松些。书页可没你的 IDE 那么宽，一个字符也得省着用。
 
-Also, the code doesn't have many comments. That's because each handful of lines
-is surrounded by several paragraphs of honest-to-God prose explaining it. When
-you write a book to accompany your program, you are welcome to omit comments
-too. Otherwise, you should probably use `//` a little more than I do.
+书里的代码也没多少注释。那是因为每隔几行，就有好几段正儿八经的文字解释它们。等你也给自己的程序配上一本书，注释就尽管省吧。否则，`//` 还是比我多用几次为好。
 
-While the book contains every line of code and teaches what each means, it does
-not describe the machinery needed to compile and run the interpreter. I assume
-you can slap together a makefile or a project in your IDE of choice in order to
-get the code to run. Those kinds of instructions get out of date quickly, and
-I want this book to age like XO brandy, not backyard hooch.
+书里会列出每一行代码，讲清楚每行的意思。至于该怎样用手头的工具来构建和运行解释器，就得靠你自己了。我假定你能写个 Makefile，或在自己惯用的 IDE 里建个项目，把代码跑起来。那类操作说明很快就会过时。我希望这本书像陈年白兰地一样，越陈越香，可别像后院里私酿的劣酒，放两天就坏了。
 
-### Snippets
+### 代码片段 <!-- #snippets -->
 
-Since the book contains literally every line of code needed for the
-implementations, the snippets are quite precise. Also, because I try to keep the
-program in a runnable state even when major features are missing, sometimes we
-add temporary code that gets replaced in later snippets.
+既然两套实现所需的代码一行不少，书里给出的每个片段就得十分精确。另外，即使还缺着几项大功能，我也尽量让程序始终能跑起来。为此，有时我们会先写几行临时代码，等到了后面的片段再把它换掉。
 
-A snippet with all the bells and whistles looks like this:
+把各种标记都用上，代码片段就长这样。
 
 <div class="codehilite"><pre class="insert-before">
       default:
 </pre><div class="source-file"><em>lox/Scanner.java</em><br>
-in <em>scanToken</em>()<br>
-replace 1 line</div>
+在 <em>scanToken</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">
         <span class="k">if</span> (<span class="i">isDigit</span>(<span class="i">c</span>)) {
           <span class="i">number</span>();
@@ -261,213 +148,119 @@ replace 1 line</div>
 </pre><pre class="insert-after">
         break;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Scanner.java</em>, in <em>scanToken</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Scanner.java</em>，在 <em>scanToken</em>() 中，替换 1 行</div>
 
-In the center, you have the new code to add. It may have a few faded out lines
-above or below to show where it goes in the existing surrounding code. There is
-also a little blurb telling you in which file and where to place the snippet. If
-that blurb says "replace _ lines", there is some existing code between the faded
-lines that you need to remove and replace with the new snippet.
+片段中间是要添加的新代码。上下可能各有几行颜色较浅的代码，帮你在已有代码中找到插入位置。旁边还有一小段说明，告诉你把这个片段放在哪个文件的什么位置。如果说明里写着“替换若干行”，就要把上下两段浅色代码之间原有的那几行删掉，换上新片段。
 
-### Asides
+### 旁注 <!-- #asides -->
 
-<span name="joke">Asides</span> contain biographical sketches, historical
-background, references to related topics, and suggestions of other areas to
-explore. There's nothing that you *need* to know in them to understand later
-parts of the book, so you can skip them if you want. I won't judge you, but I
-might be a little sad.
+<span name="joke">旁注</span>里有些人物小传、历史掌故、相关话题的参考资料，还有些值得继续探索的方向。读懂后面的内容并不*需要*这些知识，所以想跳过就跳过吧。我不会怪你的，顶多有点儿伤心。
 
 <aside name="joke">
 
-Well, some asides do, at least. Most of them are just dumb jokes and amateurish
-drawings.
+好吧，至少有几条旁注是这样的。大多数时候，里面只有冷笑话和我那不入流的涂鸦。
 
 </aside>
 
-### Challenges
+### 挑战 <!-- #challenges_ -->
 
-Each chapter ends with a few exercises. Unlike textbook problem sets, which tend
-to review material you already covered, these are to help you learn *more* than
-what's in the chapter. They force you to step off the guided path and explore on
-your own. They will make you research other languages, figure out how to
-implement features, or otherwise get you out of your comfort zone.
+每章末尾都有几道练习题。教科书的习题往往是让你复习学过的内容，这里的题目却想让你学到比本章讲的*更多*的东西。你得离开导游带你走的那条路，自己去探索。也许要查查别的语言是怎么做的，也许要琢磨某项特性该怎么实现。总之，得走出舒适区。
 
-<span name="warning">Vanquish</span> the challenges and you'll come away with a
-broader understanding and possibly a few bumps and scrapes. Or skip them if you
-want to stay inside the comfy confines of the tour bus. It's your book.
+<span name="warning">攻克</span>这些挑战，你会开阔眼界，兴许也免不了磕磕碰碰。要是你就想舒舒服服地待在旅游大巴上，那也可以直接跳过。书在你手里，你说了算。
 
 <aside name="warning">
 
-A word of warning: the challenges often ask you to make changes to the
-interpreter you're building. You'll want to implement those in a copy of your
-code. The later chapters assume your interpreter is in a pristine
-("unchallenged"?) state.
+先提个醒，挑战题经常要你改动手头正在写的解释器。做题时最好另存一份代码，在副本上改。后面的章节都假定你手里的解释器还原封未动，没受过这些“挑战”。
 
 </aside>
 
-### Design notes
+### 设计笔记 <!-- #design-notes -->
 
-Most "programming language" books are strictly programming language
-*implementation* books. They rarely discuss how one might happen to *design* the
-language being implemented. Implementation is fun because it is so <span
-name="benchmark">precisely defined</span>. We programmers seem to have an
-affinity for things that are black and white, ones and zeroes.
+市面上大部分讲“编程语言”的书，严格说来都是讲语言*实现*的。至于要实现的这门语言该怎么*设计*，书里很少谈。做实现之所以有趣，恰恰在于要做的事有<span name="benchmark">精确的定义</span>。我们程序员似乎天生就喜欢非黑即白、非 0 即 1 的东西。
 
 <aside name="benchmark">
 
-I know a lot of language hackers whose careers are based on this. You slide a
-language spec under their door, wait a few months, and code and benchmark
-results come out.
+我认识不少搞编程语言的人，整个职业生涯都在干这个。你从门缝底下塞进去一份语言规范，等上几个月，代码和基准测试结果就从里面出来了。
 
 </aside>
 
-Personally, I think the world needs only so many implementations of <span
-name="fortran">FORTRAN 77</span>. At some point, you find yourself designing a
-*new* language. Once you start playing *that* game, then the softer, human side
-of the equation becomes paramount. Things like which features are easy to learn,
-how to balance innovation and familiarity, what syntax is more readable and to
-whom.
+依我看，世上有那么几套 <span name="fortran">FORTRAN 77</span> 的实现就够了。总有一天，你会发现自己开始设计一门*新*语言。一旦玩起了*这个*游戏，原先不那么容易量化、跟人打交道的那一面就变得至关重要。哪些特性容易学？怎么在推陈出新和沿用习惯之间找到平衡？哪种语法更好读？对谁来说更好读？
 
 <aside name="fortran">
 
-Hopefully your new language doesn't hardcode assumptions about the width of a
-punched card into its grammar.
+但愿你设计新语言时，不会把穿孔卡片有多宽这样的假设也写死在文法里。
 
 </aside>
 
-All of that stuff profoundly affects the success of your new language. I want
-your language to succeed, so in some chapters I end with a "design note", a
-little essay on some corner of the human aspect of programming languages. I'm no
-expert on this -- I don't know if anyone really is -- so take these with a large
-pinch of salt. That should make them tastier food for thought, which is my main
-aim.
+这些因素都深深影响着一门新语言的成败。我当然希望你的语言能成功，所以有些章节的末尾会附上一篇“设计笔记”，选一个小话题，聊聊编程语言与人的关系。我算不上这方面的专家，甚至不知道有没有人真算得上。读这些笔记时，请多留几分怀疑。就当给这份精神食粮多撒了点盐，品起来更有滋味。能让你回味、琢磨，正是我的本意。
 
-## The First Interpreter
+## 第一个解释器 <!-- #the-first-interpreter -->
 
-We'll write our first interpreter, jlox, in <span name="lang">Java</span>. The
-focus is on *concepts*. We'll write the simplest, cleanest code we can to
-correctly implement the semantics of the language. This will get us comfortable
-with the basic techniques and also hone our understanding of exactly how the
-language is supposed to behave.
+我们要用 <span name="lang">Java</span> 写第一个解释器 jlox。这一次，重在弄懂*概念*。我们会尽量把代码写得简单清楚，准确实现这门语言的语义。这样既能熟悉基本功，也能想得更明白，这门语言究竟该有怎样的行为。
 
 <aside name="lang">
 
-The book uses Java and C, but readers have ported the code to [many other
-languages][port]. If the languages I picked aren't your bag, take a look at
-those.
+书里用的是 Java 和 C，不过读者们已经把代码移植到了[许多其他语言][port]上。如果我选的两门语言不合你的胃口，不妨去看看。
 
 [port]: https://github.com/munificent/craftinginterpreters/wiki/Lox-implementations
 
 </aside>
 
-Java is a great language for this. It's high level enough that we don't get
-overwhelmed by fiddly implementation details, but it's still pretty explicit.
-Unlike in scripting languages, there tends to be less complex machinery hiding
-under the hood, and you've got static types to see what data structures you're
-working with.
+用 Java 来做这件事正合适。它的抽象层次够高，能让我们免于陷入繁琐的实现细节，同时又把许多事情交代得很明白。和脚本语言相比，Java 在幕后替你做的复杂工作通常少一些。有了静态类型，你也能一眼看出手里摆弄的是什么数据结构。
 
-I also chose Java specifically because it is an object-oriented language. That
-paradigm swept the programming world in the '90s and is now the dominant way of
-thinking for millions of programmers. Odds are good you're already used to
-organizing code into classes and methods, so we'll keep you in that comfort
-zone.
+我特意选 Java，还有一个理由，就是它面向对象。这种编程范式在 20 世纪 90 年代席卷了整个编程界，如今已有数百万程序员习惯用它思考问题。你多半也早就习惯了用类和方法来组织代码，那我们就从你熟悉的地方入手。
 
-While academic language folks sometimes look down on object-oriented languages,
-the reality is that they are widely used even for language work. GCC and LLVM
-are written in C++, as are most JavaScript virtual machines. Object-oriented
-languages are ubiquitous, and the tools and compilers *for* a language are often
-written *in* the <span name="host">same language</span>.
+研究编程语言的学者有时不大看得上面向对象语言。可现实是，哪怕在实现编程语言这个行当里，它们也用得很广。GCC 和 LLVM 都是用 C++ 写的，大多数 JavaScript 虚拟机也是。面向对象语言随处可见，*为*某门语言开发的工具和编译器，往往就是*用*<span name="host">这门语言本身</span>写的。
 
 <aside name="host">
 
-A compiler reads files in one language, translates them, and outputs files in
-another language. You can implement a compiler in any language, including the
-same language it compiles, a process called **self-hosting**.
+编译器读入用一种语言写成的文件，翻译之后，输出用另一种语言写成的文件。你可以用任何语言来实现编译器。如果用它所编译的那门语言来写它，这就叫**自托管**（self-hosting）。
 
-You can't compile your compiler using itself yet, but if you have another
-compiler for your language written in some other language, you use *that* one to
-compile your compiler once. Now you can use the compiled version of your own
-compiler to compile future versions of itself, and you can discard the original
-one compiled from the other compiler. This is called **bootstrapping**, from
-the image of pulling yourself up by your own bootstraps.
+一开始，编译器还不能编译自己。不过，假如这门语言已经有了一个用别的语言写的编译器，你就可以先借用*那个*编译器，把自己的编译器编译一遍。有了能运行的版本，往后就可以用它来编译自己的新版本，最初借助其他编译器生成的那一版也就可以扔掉了。这叫**自举**（bootstrapping）。这个英文词描绘的是一个人拽着自己的靴襻，把自己提了起来。
 
-<img src="image/introduction/bootstrap.png" alt="Fact: This is the primary mode of transportation of the American cowboy." />
+<img src="image/introduction/bootstrap.png" alt="牛仔拽着自己的靴襻，把自己提离了地面。千真万确，美国牛仔出门主要就靠这一招。" />
 
 </aside>
 
-And, finally, Java is hugely popular. That means there's a good chance you
-already know it, so there's less for you to learn to get going in the book. If
-you aren't that familiar with Java, don't freak out. I try to stick to a fairly
-minimal subset of it. I use the diamond operator from Java 7 to make things a
-little more terse, but that's about it as far as "advanced" features go. If you
-know another object-oriented language, like C# or C++, you can muddle through.
+最后，Java 实在太普及了。这意味着你多半已经会用它，读这本书时就能少补一点功课。就算你不太熟悉 Java，也别慌。我尽量只用其中很小的一部分。为了少写几个字，我用到了 Java 7 引入的菱形运算符。至于“高级”特性，基本也就这一个了。只要你懂 C#、C++ 这样的其他面向对象语言，就能跟得上。
 
-By the end of part II, we'll have a simple, readable implementation. It's not
-very fast, but it's correct. However, we are only able to accomplish that by
-building on the Java virtual machine's own runtime facilities. We want to learn
-how Java *itself* implements those things.
+读完第二部分，我们会得到一套简洁易读的实现。虽然跑得不算快，但结果是对的。不过，这很大程度上要归功于 Java 虚拟机提供的运行时支持。我们还想弄明白，Java *自己*又是怎样实现这些功能的呢？
 
-## The Second Interpreter
+## 第二个解释器 <!-- #the-second-interpreter -->
 
-So in the next part, we start all over again, but this time in C. C is the
-perfect language for understanding how an implementation *really* works, all the
-way down to the bytes in memory and the code flowing through the CPU.
+于是到了下一部分，我们会从头再来一遍，这回用 C。要想弄清楚一门语言在底层*究竟*是怎么运转的，一直追到内存里的每个字节、CPU 中执行的每条指令，选 C 再合适不过了。
 
-A big reason that we're using C is so I can show you things C is particularly
-good at, but that *does* mean you'll need to be pretty comfortable with it. You
-don't have to be the reincarnation of Dennis Ritchie, but you shouldn't be
-spooked by pointers either.
+之所以用 C，很大一部分原因是我想让你见识一下 C 的拿手好戏。这也*确实*意味着，你得能比较熟练地使用它。用不着是丹尼斯·里奇转世，可也不能一见指针就发怵。
 
-If you aren't there yet, pick up an introductory book on C and chew through it,
-then come back here when you're done. In return, you'll come away from this book
-an even stronger C programmer. That's useful given how many language
-implementations are written in C: Lua, CPython, and Ruby's MRI, to name a few.
+如果还差点火候，先找本 C 语言入门书啃一啃，读完再回来。作为回报，等你看完这本书，写 C 的功力又能上一个台阶。想想有多少语言是用 C 实现的，就知道这本事有多管用。随手一数，就有 Lua、CPython 和 Ruby 的 MRI。
 
-In our C interpreter, <span name="clox">clox</span>, we are forced to implement
-for ourselves all the things Java gave us for free. We'll write our own dynamic
-array and hash table. We'll decide how objects are represented in memory, and
-build a garbage collector to reclaim them.
+在 C 版解释器 <span name="clox">clox</span> 里，先前 Java 免费送给我们的一切，都得靠自己动手实现。我们要写自己的动态数组和哈希表，设计对象在内存中的表示方式，还要写个垃圾回收器来回收这些对象。
 
 <aside name="clox">
 
-I pronounce the name like "sea-locks", but you can say it "clocks" or even
-"cloch", where you pronounce the "x" like the Greeks do if it makes you happy.
+我把 clox 念成“sea-locks”。你也可以念成“clocks”，甚至可以随你的喜好，把 x 当希腊字母 χ 来读，念成“cloch”。
 
 </aside>
 
-Our Java implementation was focused on being correct. Now that we have that
-down, we'll turn to also being *fast*. Our C interpreter will contain a <span
-name="compiler">compiler</span> that translates Lox to an efficient bytecode
-representation (don't worry, I'll get into what that means soon), which it then
-executes. This is the same technique used by implementations of Lua, Python,
-Ruby, PHP, and many other successful languages.
+写 Java 版时，我们一心要把结果做对。现在有了这个基础，还得让它跑得*快*。C 版解释器里会有一个<span name="compiler">编译器</span>，先把 Lox 程序翻译成一种便于高效执行的字节码表示（别担心，很快就会讲到这是什么意思），再由解释器执行这些字节码。Lua、Python、Ruby、PHP 等许多成功的语言都有采用这套技术的实现。
 
 <aside name="compiler">
 
-Did you think this was just an interpreter book? It's a compiler book as well.
-Two for the price of one!
+你以为这本书只讲解释器？它还讲编译器。花一份钱，读两本书！
 
 </aside>
 
-We'll even try our hand at benchmarking and optimization. By the end, we'll have
-a robust, accurate, fast interpreter for our language, able to keep up with
-other professional caliber implementations out there. Not bad for one book and a
-few thousand lines of code.
+我们甚至还会试着做基准测试和性能优化。到最后，这门语言就有了一个稳定可靠、结果准确、速度又快的解释器，足以和外面那些专业水准的实现一较高下。一本书，几千行代码，成绩还不错吧。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  There are at least six domain-specific languages used in the [little system
-    I cobbled together][repo] to write and publish this book. What are they?
+1.  我为撰写和出版这本书[拼凑的小系统][repo]里，至少用到了六门领域特定语言。你能找出它们吗？
 
-1.  Get a "Hello, world!" program written and running in Java. Set up whatever
-    makefiles or IDE projects you need to get it working. If you have a
-    debugger, get comfortable with it and step through your program as it runs.
+1.  用 Java 写一个“Hello, world!”程序并跑起来。需要 Makefile 就写一个，需要 IDE 项目就建一个。如果手边有调试器，熟悉一下它的用法，试着单步执行你的程序。
 
-1.  Do the same thing for C. To get some practice with pointers, define a
-    [doubly linked list][] of heap-allocated strings. Write functions to insert,
-    find, and delete items from it. Test them.
+1.  用 C 再做一遍。为了练习使用指针，再写一个[双向链表][doubly linked list]，用它存放在堆上分配的字符串。写几个函数，分别用来插入、查找和删除链表中的元素，然后测试它们。
 
 [repo]: https://github.com/munificent/craftinginterpreters
 [doubly linked list]: https://en.wikipedia.org/wiki/Doubly_linked_list
@@ -476,36 +269,18 @@ few thousand lines of code.
 
 <div class="design-note">
 
-## Design Note: What's in a Name?
+## 设计笔记：名字里有什么讲究？
 
-One of the hardest challenges in writing this book was coming up with a name for
-the language it implements. I went through *pages* of candidates before I found
-one that worked. As you'll discover on the first day you start building your own
-language, naming is deviously hard. A good name satisfies a few criteria:
+写这本书时，最难的事情之一就是给书里要实现的语言起个名字。我列了*好几页*备选名字，才找到一个合适的。等你着手编写自己的语言，头一天就会发现，起名字这事儿难得出奇。好名字得满足几个条件。
 
-1.  **It isn't in use.** You can run into all sorts of trouble, legal and
-    social, if you inadvertently step on someone else's name.
+1.  **还没人用过。** 一不留神跟别人重了名，从法律纠纷到人际摩擦，什么麻烦都可能找上门来。
 
-2.  **It's easy to pronounce.** If things go well, hordes of people will be
-    saying and writing your language's name. Anything longer than a couple of
-    syllables or a handful of letters will annoy them to no end.
+2.  **念起来顺口。** 如果一切顺利，以后会有很多人把你这门语言的名字挂在嘴边、写在笔下。要是念起来超过两三个音节，写起来又是一长串字母，他们迟早会烦透的。
 
-3.  **It's distinct enough to search for.** People will Google your language's
-    name to learn about it, so you want a word that's rare enough that most
-    results point to your docs. Though, with the amount of AI search engines are
-    packing today, that's less of an issue. Still, you won't be doing your users
-    any favors if you name your language "for".
+3.  **有辨识度，搜起来方便。** 大家会用搜索引擎搜这门语言的名字，想多了解它一些。你得找个不太常见的词，好让大部分搜索结果都指向你的文档。如今搜索引擎用上了许多人工智能技术，这已经不算什么大问题了。话虽如此，要是你给语言起名叫“for”，用户恐怕还是会有意见。
 
-4.  **It doesn't have negative connotations across a number of cultures.** This
-    is hard to be on guard for, but it's worth considering. The designer of
-    Nimrod ended up renaming his language to "Nim" because too many people
-    remember that Bugs Bunny used "Nimrod" as an insult. (Bugs was using it
-    ironically.)
+4.  **在不同文化里都尽量没有负面含义。** 这一点很难防得周全，但值得多想想。Nimrod 的设计者后来把语言改名为 Nim，就因为太多人记得兔八哥曾拿“Nimrod”这个词骂人。（兔八哥当时说的其实是反话。）
 
-If your potential name makes it through that gauntlet, keep it. Don't get hung
-up on trying to find an appellation that captures the quintessence of your
-language. If the names of the world's other successful languages teach us
-anything, it's that the name doesn't matter much. All you need is a reasonably
-unique token.
+要是你想到的名字能闯过这几关，就定下来吧。别一门心思地想找个能道尽这门语言精髓的名字。看看世上其他那些成功的语言都叫什么，就知道名字本身没那么要紧。你需要的，无非是个不容易跟别的东西混淆的符号。
 
 </div>

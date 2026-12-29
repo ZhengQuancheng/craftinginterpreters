@@ -4,12 +4,59 @@ import '../input/page_parser.dart';
 import '../util/text.dart';
 import 'code_tag.dart';
 
+// The source code markers and file names use the original English titles.
+// Translate them only for display, so they remain stable identifiers.
+const _displayTitles = {
+  'Crafting Interpreters': '手写解释器',
+  'Dedication': '献词',
+  'Acknowledgements': '致谢',
+  'Table of Contents': '目录',
+  'Welcome': '欢迎来到编程语言的世界',
+  'Introduction': '引言',
+  'A Map of the Territory': '编程语言全景图',
+  'The Lox Language': 'Lox 语言',
+  'A Tree-Walk Interpreter': '树遍历解释器',
+  'Scanning': '扫描',
+  'Representing Code': '代码的表示',
+  'Parsing Expressions': '表达式的语法分析',
+  'Evaluating Expressions': '表达式求值',
+  'Statements and State': '语句与状态',
+  'Control Flow': '控制流',
+  'Functions': '函数',
+  'Resolving and Binding': '名称解析与绑定',
+  'Classes': '类',
+  'Inheritance': '继承',
+  'A Bytecode Virtual Machine': '字节码虚拟机',
+  'Chunks of Bytecode': '字节码块',
+  'A Virtual Machine': '虚拟机',
+  'Scanning on Demand': '按需扫描',
+  'Compiling Expressions': '编译表达式',
+  'Types of Values': '值的类型',
+  'Strings': '字符串',
+  'Hash Tables': '哈希表',
+  'Global Variables': '全局变量',
+  'Local Variables': '局部变量',
+  'Jumping Back and Forth': '前向跳转与后向跳转',
+  'Calls and Functions': '函数与调用',
+  'Closures': '闭包',
+  'Garbage Collection': '垃圾回收',
+  'Classes and Instances': '类与实例',
+  'Methods and Initializers': '方法与初始化器',
+  'Superclasses': '超类',
+  'Optimization': '优化',
+  'Backmatter': '附录',
+  'Appendix I': '附录一　Lox 文法',
+  'Appendix II': '附录二　自动生成的语法树节点类',
+};
+
 /// One page (in the HTML sense) of the book.
 ///
 /// Each chapter, part introduction, and backmatter section is a page.
 class Page {
   /// The title of this page.
   final String title;
+
+  String get displayTitle => _displayTitles[title]!;
 
   /// The chapter or part number, like "12", "II", or "".
   final String numberString;
@@ -126,7 +173,15 @@ class Heading {
   final int? subheadingIndex;
   final String name;
 
-  Heading(this.level, this.headingIndex, this.subheadingIndex, this.name);
+  final String? _anchor;
+
+  Heading(
+    this.level,
+    this.headingIndex,
+    this.subheadingIndex,
+    this.name,
+    this._anchor,
+  );
 
   /// Whether this heading is for the special "Challenges" or "Design Note"
   /// sections.
@@ -135,14 +190,15 @@ class Heading {
   bool get isChallenges {
     // Check for a subheading because there is a "Challenges" *subheading* in
     // the Introduction.
-    return name == 'Challenges' && level == 2;
+    return name == '挑战' && level == 2;
   }
 
-  bool get isDesignNote => name.startsWith('Design Note:');
+  static const designNotePrefix = '设计笔记：';
+  bool get isDesignNote => name.startsWith(designNotePrefix);
 
   String get anchor {
     if (isChallenges) return 'challenges';
     if (isDesignNote) return 'design-note';
-    return toFileName(name);
+    return _anchor ?? toFileName(name);
   }
 }

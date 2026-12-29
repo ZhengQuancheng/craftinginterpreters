@@ -1,16 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
-<title>Control Flow &middot; Crafting Interpreters</title>
+<title>控制流 &middot; 手写解释器</title>
 
 <!-- Tell mobile browsers we're optimized for them and they don't need to crop
      the viewport. -->
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="stylesheet" type="text/css" href="style.css" />
-
-<!-- Oh, God, Source Code Pro is so beautiful it makes me want to cry. -->
-<link href='https://fonts.googleapis.com/css?family=Source+Code+Pro:400|Source+Sans+Pro:300,400,600' rel='stylesheet' type='text/css'>
 
 <link rel="icon" type="image/png" href="image/favicon.png" />
 <script src="jquery-3.4.1.min.js"></script>
@@ -20,177 +17,115 @@
 
 <!-- <div class="scrim"></div> -->
 <nav class="wide">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
   <div class="contents">
-<h3><a href="#top">Control Flow<small>9</small></a></h3>
+<h3><a href="#top">控制流<small>9</small></a></h3>
 
 <ul>
-    <li><a href="#turing-machines-briefly"><small>9.1</small> Turing Machines (Briefly)</a></li>
-    <li><a href="#conditional-execution"><small>9.2</small> Conditional Execution</a></li>
-    <li><a href="#logical-operators"><small>9.3</small> Logical Operators</a></li>
-    <li><a href="#while-loops"><small>9.4</small> While Loops</a></li>
-    <li><a href="#for-loops"><small>9.5</small> For Loops</a></li>
+    <li><a href="#turing-machines-briefly"><small>9.1</small> 图灵机小史</a></li>
+    <li><a href="#conditional-execution"><small>9.2</small> 条件执行</a></li>
+    <li><a href="#logical-operators"><small>9.3</small> 逻辑运算符</a></li>
+    <li><a href="#while-loops"><small>9.4</small> while 循环</a></li>
+    <li><a href="#for-loops"><small>9.5</small> for 循环</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
-    <li class="end-part"><a href="#design-note"><small>note</small>Spoonfuls of Syntactic Sugar</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
+    <li class="end-part"><a href="#design-note"><small>笔记</small>语法糖要加几勺？</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="statements-and-state.html" title="Statements and State" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-tree-walk-interpreter.html" title="A Tree-Walk Interpreter">&uarr;&nbsp;Up</a>
-    <a href="functions.html" title="Functions" class="right">Next&nbsp;&rarr;</a>
+    <a href="statements-and-state.html" title="语句与状态" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-tree-walk-interpreter.html" title="树遍历解释器">&uarr;&nbsp;上一级</a>
+    <a href="functions.html" title="函数" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
 </nav>
 
 <nav class="narrow">
-<a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-<a href="statements-and-state.html" title="Statements and State" class="prev">←</a>
-<a href="functions.html" title="Functions" class="next">→</a>
+<a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+<a href="statements-and-state.html" title="语句与状态" aria-label="上一页，语句与状态" class="prev">←</a>
+<a href="functions.html" title="函数" aria-label="下一页，函数" class="next">→</a>
 </nav>
 
 <div class="page">
 <div class="nav-wrapper">
 <nav class="floating">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-  <div class="expandable">
-<h3><a href="#top">Control Flow<small>9</small></a></h3>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+  <div class="expandable" id="page-nav" inert>
+<h3><a href="#top">控制流<small>9</small></a></h3>
 
 <ul>
-    <li><a href="#turing-machines-briefly"><small>9.1</small> Turing Machines (Briefly)</a></li>
-    <li><a href="#conditional-execution"><small>9.2</small> Conditional Execution</a></li>
-    <li><a href="#logical-operators"><small>9.3</small> Logical Operators</a></li>
-    <li><a href="#while-loops"><small>9.4</small> While Loops</a></li>
-    <li><a href="#for-loops"><small>9.5</small> For Loops</a></li>
+    <li><a href="#turing-machines-briefly"><small>9.1</small> 图灵机小史</a></li>
+    <li><a href="#conditional-execution"><small>9.2</small> 条件执行</a></li>
+    <li><a href="#logical-operators"><small>9.3</small> 逻辑运算符</a></li>
+    <li><a href="#while-loops"><small>9.4</small> while 循环</a></li>
+    <li><a href="#for-loops"><small>9.5</small> for 循环</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
-    <li class="end-part"><a href="#design-note"><small>note</small>Spoonfuls of Syntactic Sugar</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
+    <li class="end-part"><a href="#design-note"><small>笔记</small>语法糖要加几勺？</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="statements-and-state.html" title="Statements and State" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-tree-walk-interpreter.html" title="A Tree-Walk Interpreter">&uarr;&nbsp;Up</a>
-    <a href="functions.html" title="Functions" class="right">Next&nbsp;&rarr;</a>
+    <a href="statements-and-state.html" title="语句与状态" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-tree-walk-interpreter.html" title="树遍历解释器">&uarr;&nbsp;上一级</a>
+    <a href="functions.html" title="函数" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
-  <a id="expand-nav">≡</a>
+  <button type="button" id="expand-nav" aria-label="展开或收起导航目录" aria-controls="page-nav" aria-expanded="false">≡</button>
 </nav>
 </div>
 
 <article class="chapter">
 
   <div class="number">9</div>
-  <h1>Control Flow</h1>
+  <h1>控制流</h1>
 
 <blockquote>
-<p>Logic, like whiskey, loses its beneficial effect when taken in too large
-quantities.</p>
-<p><cite>Edward John Moreton Drax Plunkett, Lord Dunsany</cite></p>
+<p>逻辑就像威士忌，喝得太多，便无益了。</p>
+<p><cite>爱德华·约翰·莫顿·德拉克斯·普伦基特（邓萨尼勋爵）</cite></p>
 </blockquote>
-<p>Compared to <a href="statements-and-state.html">last chapter&rsquo;s</a> grueling marathon, today is a
-lighthearted frolic through a daisy meadow. But while the work is easy, the
-reward is surprisingly large.</p>
-<p>Right now, our interpreter is little more than a calculator. A Lox program can
-only do a fixed amount of work before completing. To make it run twice as long
-you have to make the source code twice as lengthy. We&rsquo;re about to fix that. In
-this chapter, our interpreter takes a big step towards the programming
-language major leagues: <em>Turing-completeness</em>.</p>
-<h2><a href="#turing-machines-briefly" id="turing-machines-briefly"><small>9&#8202;.&#8202;1</small>Turing Machines (Briefly)</a></h2>
-<p>In the early part of last century, mathematicians stumbled into a series of
-confusing <span name="paradox">paradoxes</span> that led them to doubt the
-stability of the foundation they had built their work upon. To address that
-<a href="https://en.wikipedia.org/wiki/Foundations_of_mathematics#Foundational_crisis">crisis</a>, they went back to square one. Starting from a handful of axioms,
-logic, and set theory, they hoped to rebuild mathematics on top of an
-impervious foundation.</p>
+<p>跑完<a href="statements-and-state.html">上一章</a>那场累得人筋疲力尽的马拉松，今天简直就像在开满雏菊的草地上撒欢儿。活儿轻松，收获却大得出奇。</p>
+<p>眼下，我们的解释器比计算器也强不了多少。一个 Lox 程序从开始到结束，能做的工作量是固定的。想把同一段代码执行两遍，就得把它在源文件里写两遍。这一点马上就要改变。这一章，解释器会向编程语言的顶级联赛迈出一大步。那里的入场券叫作<em>图灵完备性</em>。</p>
+<h2><a href="#turing-machines-briefly" id="turing-machines-briefly"><small>9&#8202;.&#8202;1</small>图灵机小史</a></h2>
+<p>上个世纪初，数学家们一头撞进了一系列令人困惑的<span name="paradox">悖论</span>，开始怀疑自己赖以立足的根基是否稳固。为了化解这场<a href="https://en.wikipedia.org/wiki/Foundations_of_mathematics#Foundational_crisis">危机</a>，他们决定回到原点，从几条公理、逻辑和集合论出发，力图在坚不可摧的基础上重建数学大厦。</p>
 <aside name="paradox">
-<p>The most famous is <a href="https://en.wikipedia.org/wiki/Russell%27s_paradox"><strong>Russell&rsquo;s paradox</strong></a>. Initially, set theory
-allowed you to define any sort of set. If you could describe it in English, it
-was valid. Naturally, given mathematicians&rsquo; predilection for self-reference,
-sets can contain other sets. So Russell, rascal that he was, came up with:</p>
-<p><em>R is the set of all sets that do not contain themselves.</em></p>
-<p>Does R contain itself? If it doesn&rsquo;t, then according to the second half of the
-definition it should. But if it does, then it no longer meets the definition.
-Cue mind exploding.</p>
+<p>其中最有名的当数<a href="https://en.wikipedia.org/wiki/Russell%27s_paradox"><strong>罗素悖论</strong></a>。早期的集合论允许你定义任意集合。只要能用话把它描述清楚，就算数。数学家向来偏爱自指，集合当然也可以包含其他集合。于是，爱出难题的罗素想出了这么一个集合。</p>
+<p><em>R 是由所有不以自身为元素的集合组成的集合。</em></p>
+<p>那么，R 是不是它自己的元素？如果不是，按定义它就该包含自己。可要是包含自己，又不符合定义了。好了，脑袋可以炸了。</p>
 </aside>
-<p>They wanted to rigorously answer questions like, &ldquo;Can all true statements be
-proven?&rdquo;, &ldquo;Can we <a href="https://en.wikipedia.org/wiki/Computable_function">compute</a> all functions that we can define?&rdquo;, or even the
-more general question, &ldquo;What do we mean when we claim a function is
-&lsquo;computable&rsquo;?&rdquo;</p>
-<p>They presumed the answer to the first two questions would be &ldquo;yes&rdquo;. All that
-remained was to prove it. It turns out that the answer to both is &ldquo;no&rdquo;, and
-astonishingly, the two questions are deeply intertwined. This is a fascinating
-corner of mathematics that touches fundamental questions about what brains are
-able to do and how the universe works. I can&rsquo;t do it justice here.</p>
-<p>What I do want to note is that in the process of proving that the answer to the
-first two questions is &ldquo;no&rdquo;, Alan Turing and Alonzo Church devised a precise
-answer to the last question<span class="em">&mdash;</span>a definition of what kinds of functions are <span
-name="uncomputable">computable</span>. They each crafted a tiny system with a
-minimum set of machinery that is still powerful enough to compute any of a
-(very) large class of functions.</p>
+<p>他们希望严格回答这样的问题。“能不能定出一套行之有效的证明规则，把所有为真的算术命题都证明出来？”“凡是能够定义出来的函数，我们都能<a href="https://en.wikipedia.org/wiki/Computable_function">计算</a>它吗？”还有一个更根本的问题。“说一个函数‘可计算’，我们究竟是什么意思？”</p>
+<p>他们原以为前两个问题的答案都是“能”，只差把它证明出来了。结果两个答案都是“不能”。更令人吃惊的是，这两个问题之间还存在着深刻的联系。数学的这个角落迷人极了，触及人脑究竟能做什么、宇宙如何运转等根本问题。短短几段话，我可讲不尽其中的妙处。</p>
+<p>这里我想说的是，在探索前两个问题的过程中，艾伦·图灵和阿隆佐·丘奇给出了最后一个问题的精确答案，定义了哪些函数是<span name="uncomputable">可计算的</span>。两人各自设计了一套极小的系统，只用最基本的几样机制，就足以计算一大类（非常大的一类）函数中的任意一个。</p>
 <aside name="uncomputable">
-<p>They proved the answer to the first question is &ldquo;no&rdquo; by showing that the
-function that returns the truth value of a given statement is <em>not</em> a computable
-one.</p>
+<p>其中的关键联系在于，不存在一个<em>可计算的</em>通用函数，能对给定的任意算术命题都正确判定真假。要是有一套可靠、有效而且完备的证明规则，就可以同时尝试证明一个命题及其否定。总有一边能找到证明，于是就能判定命题的真假了。</p>
 </aside>
-<p>These are now considered the &ldquo;computable functions&rdquo;. Turing&rsquo;s system is called a
-<span name="turing"><strong>Turing machine</strong></span>. Church&rsquo;s is the <strong>lambda
-calculus</strong>. Both are still widely used as the basis for models of computation
-and, in fact, many modern functional programming languages use the lambda
-calculus at their core.</p>
+<p>这些函数如今就被称为“可计算函数”。图灵的系统叫作<span name="turing"><strong>图灵机</strong></span>（Turing machine），丘奇的系统叫作 <strong>λ 演算</strong>（lambda calculus）。直到今天，两者依旧广泛用作各种计算模型的基础。事实上，很多现代函数式编程语言的核心就是 λ 演算。</p>
 <aside name="turing">
-<p>Turing called his inventions &ldquo;a-machines&rdquo; for &ldquo;automatic&rdquo;. He wasn&rsquo;t so
-self-aggrandizing as to put his <em>own</em> name on them. Later mathematicians did
-that for him. That&rsquo;s how you get famous while still retaining some modesty.</p>
+<p>图灵把自己的发明叫作“a 机”，a 取自 automatic（自动）。他还没自负到要拿<em>自己的</em>名字给它命名。后来，别的数学家替他做了这件事。瞧，这样就能既名扬天下，又不失谦逊。</p>
 </aside>
-<img src="image/control-flow/turing-machine.png" alt="A Turing machine." />
-<p>Turing machines have better name recognition<span class="em">&mdash;</span>there&rsquo;s no Hollywood film about
-Alonzo Church yet<span class="em">&mdash;</span>but the two formalisms are <a href="https://en.wikipedia.org/wiki/Church%E2%80%93Turing_thesis">equivalent in power</a>.
-In fact, any programming language with some minimal level of expressiveness is
-powerful enough to compute <em>any</em> computable function.</p>
-<p>You can prove that by writing a simulator for a Turing machine in your language.
-Since Turing proved his machine can compute any computable function, by
-extension, that means your language can too. All you need to do is translate the
-function into a Turing machine, and then run that on your simulator.</p>
-<p>If your language is expressive enough to do that, it&rsquo;s considered
-<strong>Turing-complete</strong>. Turing machines are pretty dang simple, so it doesn&rsquo;t take
-much power to do this. You basically need arithmetic, a little control flow,
-and the ability to allocate and use (theoretically) arbitrary amounts of memory.
-We&rsquo;ve got the first. By the end of this chapter, we&rsquo;ll have the <span
-name="memory">second</span>.</p>
+<img src="image/control-flow/turing-machine.png" alt="一台图灵机，读写头对准纸带上的一个 1，旁边列着状态转移表。" />
+<p>图灵机的名气大些，毕竟好莱坞还没给阿隆佐·丘奇拍过传记片。不过，这两个形式系统的<a href="https://en.wikipedia.org/wiki/Church%E2%80%93Turing_thesis">计算能力完全等价</a>。事实上，任何编程语言，只要表达能力达到某个不算高的门槛，就能计算<em>任意</em>可计算函数。</p>
+<p>要证明这一点，你可以用自己的语言写一个图灵机模拟器。既然图灵机可以计算任何可计算函数，那么你的语言自然也行。只要把函数写成一台图灵机能执行的形式，再用你的模拟器运行这台图灵机即可。</p>
+<p>如果一门语言的表达能力足以做到这一点，就说它是<strong>图灵完备的</strong>（Turing-complete）。图灵机实在简单，所以达到这个标准用不着多少本事。大体上，你需要算术运算、一点控制流，以及分配和使用任意多内存的能力（理论上任意多就行）。第一样我们已经有了。等这一章结束，就会有<span name="memory">第二样</span>。</p>
 <aside name="memory">
-<p>We <em>almost</em> have the third too. You can create and concatenate strings of
-arbitrary size, so you can <em>store</em> unbounded memory. But we don&rsquo;t have any way
-to access parts of a string.</p>
+<p>第三样我们也<em>差不多</em>有了。可以创建和拼接任意长度的字符串，所以理论上能<em>存下</em>任意多的数据。只可惜，我们还没办法单独访问字符串里的某一部分。</p>
 </aside>
-<h2><a href="#conditional-execution" id="conditional-execution"><small>9&#8202;.&#8202;2</small>Conditional Execution</a></h2>
-<p>Enough history, let&rsquo;s jazz up our language. We can divide control flow roughly
-into two kinds:</p>
+<h2><a href="#conditional-execution" id="conditional-execution"><small>9&#8202;.&#8202;2</small>条件执行</a></h2>
+<p>历史故事先讲到这儿，来给我们的语言添点活力吧。控制流大致可以分成两类。</p>
 <ul>
 <li>
-<p><strong>Conditional</strong> or <strong>branching control flow</strong> is used to <em>not</em> execute
-some piece of code. Imperatively, you can think of it as jumping <em>ahead</em>
-over a region of code.</p>
+<p><strong>条件控制流</strong>，也叫<strong>分支控制流</strong>，让我们可以<em>不</em>执行某段代码。从命令式编程的角度来看，可以把它想成向<em>前方</em>一跳，越过一片代码。</p>
 </li>
 <li>
-<p><strong>Looping control flow</strong> executes a chunk of code more than once. It jumps
-<em>back</em> so that you can do something again. Since you don&rsquo;t usually want
-<em>infinite</em> loops, it typically has some conditional logic to know when to
-stop looping as well.</p>
+<p><strong>循环控制流</strong>让我们能把一段代码执行多次。往<em>回</em>一跳，刚才做过的事情就能再做一遍。通常你并不想让循环<em>无休无止</em>地跑下去，所以还得配上一点条件判断，知道什么时候该停。</p>
 </li>
 </ul>
-<p>Branching is simpler, so we&rsquo;ll start there. C-derived languages have two main
-conditional execution features, the <code>if</code> statement and the perspicaciously named
-&ldquo;conditional&rdquo; <span name="ternary">operator</span> (<code>?:</code>). An <code>if</code> statement
-lets you conditionally execute statements and the conditional operator lets you
-conditionally execute expressions.</p>
+<p>分支比较简单，我们先从它开始。衍生自 C 的语言主要有两种条件执行机制，一种是 <code>if</code> 语句，另一种就是名字起得极有“见地”的条件<span name="ternary">运算符</span>（<code>?:</code>）。用 <code>if</code> 语句可以有条件地执行语句，用条件运算符则可以有条件地给表达式求值。</p>
 <aside name="ternary">
-<p>The conditional operator is also called the &ldquo;ternary&rdquo; operator because it&rsquo;s the
-only operator in C that takes three operands.</p>
+<p>条件运算符也叫“三元运算符”，因为在 C 里，只有它需要三个操作数。</p>
 </aside>
-<p>For simplicity&rsquo;s sake, Lox doesn&rsquo;t have a conditional operator, so let&rsquo;s get our
-<code>if</code> statement on. Our statement grammar gets a new production.</p>
+<p>为了简单起见，Lox 没有条件运算符。那就来动手写 <code>if</code> 语句吧。语句文法要添一个新的候选产生式。</p>
 <p><span name="semicolon"></span></p>
 <div class="codehilite"><pre><span class="i">statement</span>      → <span class="i">exprStmt</span>
                | <span class="i">ifStmt</span>
@@ -201,40 +136,33 @@ only operator in C that takes three operands.</p>
                ( <span class="s">&quot;else&quot;</span> <span class="i">statement</span> )? ;
 </pre></div>
 <aside name="semicolon">
-<p>The semicolons in the rules aren&rsquo;t quoted, which means they are part of the
-grammar metasyntax, not Lox&rsquo;s syntax. A block does not have a <code>;</code> at the end and
-an <code>if</code> statement doesn&rsquo;t either, unless the then or else statement happens to
-be one that ends in a semicolon.</p>
+<p>规则末尾的分号没加引号，说明它们属于书写文法的元语法，并非 Lox 语法的一部分。块的末尾不加 <code>;</code>，<code>if</code> 语句本身也不加。如果你在末尾看到了分号，那是最后一个分支里的语句自带的。</p>
 </aside>
-<p>An <code>if</code> statement has an expression for the condition, then a statement to execute
-if the condition is truthy. Optionally, it may also have an <code>else</code> keyword and a
-statement to execute if the condition is falsey. The <span name="if-ast">syntax
-tree node</span> has fields for each of those three pieces.</p>
+<p>一条 <code>if</code> 语句先用一个表达式表示条件，后面跟一条在条件为真时执行的语句。还可以再加上一个 <code>else</code> 关键字，后跟一条在条件为假时执行的语句。<span name="if-ast">语法树节点</span>里有三个字段，分别对应这三部分。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Expression : Expr expression&quot;,
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()</div>
+在 <em>main</em>() 中</div>
 <pre class="insert">      <span class="s">&quot;If         : Expr condition, Stmt thenBranch,&quot;</span> +
                   <span class="s">&quot; Stmt elseBranch&quot;</span>,
 </pre><pre class="insert-after">      &quot;Print      : Expr expression&quot;,
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>()</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中</div>
 
 <aside name="if-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#if-statement">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#if-statement">附录二</a>。</p>
 </aside>
-<p>Like other statements, the parser recognizes an <code>if</code> statement by the leading
-<code>if</code> keyword.</p>
+<p>跟识别其他语句一样，语法分析器凭开头的 <code>if</code> 关键字认出一条 <code>if</code> 语句。</p>
 <div class="codehilite"><pre class="insert-before">  private Stmt statement() {
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>statement</em>()</div>
+在 <em>statement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">match</span>(<span class="i">IF</span>)) <span class="k">return</span> <span class="i">ifStatement</span>();
 </pre><pre class="insert-after">    if (match(PRINT)) return printStatement();
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>statement</em>() 中</div>
 
-<p>When it finds one, it calls this new method to parse the rest:</p>
+<p>找到这个关键字后，就调用下面这个新方法来分析余下的部分。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>statement</em>()</div>
+添加到 <em>statement</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Stmt</span> <span class="i">ifStatement</span>() {
     <span class="i">consume</span>(<span class="i">LEFT_PAREN</span>, <span class="s">&quot;Expect &#39;(&#39; after &#39;if&#39;.&quot;</span>);
     <span class="t">Expr</span> <span class="i">condition</span> = <span class="i">expression</span>();
@@ -249,62 +177,36 @@ add after <em>statement</em>()</div>
     <span class="k">return</span> <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">If</span>(<span class="i">condition</span>, <span class="i">thenBranch</span>, <span class="i">elseBranch</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>statement</em>() 之后</div>
 
 <aside name="parens">
-<p>The parentheses around the condition are only half useful. You need some kind of
-delimiter <em>between</em> the condition and the then statement, otherwise the parser
-can&rsquo;t tell when it has reached the end of the condition expression. But the
-<em>opening</em> parenthesis after <code>if</code> doesn&rsquo;t do anything useful. Dennis Ritchie put
-it there so he could use <code>)</code> as the ending delimiter without having unbalanced
-parentheses.</p>
-<p>Other languages like Lua and some BASICs use a keyword like <code>then</code> as the ending
-delimiter and don&rsquo;t have anything before the condition. Go and Swift instead
-require the statement to be a braced block. That lets them use the <code>{</code> at the
-beginning of the statement to tell when the condition is done.</p>
+<p>条件外面那对圆括号，其实只有一半派得上用场。条件和 then 分支<em>之间</em>确实需要一个分隔符，否则语法分析器不知道条件表达式到哪儿结束。但紧跟在 <code>if</code> 后面的<em>左</em>括号本身没什么用。丹尼斯·里奇把它放在那里，是为了能用 <code>)</code> 做结束标记，又不至于让括号落单。</p>
+<p>Lua 和一些 BASIC 方言会在条件末尾加上 <code>then</code> 这样的关键字，条件前面什么都不放。Go 和 Swift 则要求分支语句必须是花括号围成的块。这样，看见语句开头的 <code>{</code> 就知道条件结束了。</p>
 </aside>
-<p>As usual, the parsing code hews closely to the grammar. It detects an else
-clause by looking for the preceding <code>else</code> keyword. If there isn&rsquo;t one, the
-<code>elseBranch</code> field in the syntax tree is <code>null</code>.</p>
-<p>That seemingly innocuous optional else has, in fact, opened up an ambiguity in
-our grammar. Consider:</p>
+<p>跟往常一样，语法分析代码紧贴着文法来写。有没有 else 子句，看一看有没有打头的 <code>else</code> 关键字就知道了。要是没有，语法树里的 <code>elseBranch</code> 字段就是 <code>null</code>。</p>
+<p>这个可有可无的 else 看起来人畜无害，却给文法引入了一处歧义。请看。</p>
 <div class="codehilite"><pre><span class="k">if</span> (<span class="i">first</span>) <span class="k">if</span> (<span class="i">second</span>) <span class="i">whenTrue</span>(); <span class="k">else</span> <span class="i">whenFalse</span>();
 </pre></div>
-<p>Here&rsquo;s the riddle: Which <code>if</code> statement does that else clause belong to? This
-isn&rsquo;t just a theoretical question about how we notate our grammar. It actually
-affects how the code executes:</p>
+<p>谜面来了。这个 else 子句究竟属于哪一条 <code>if</code> 语句？这可不光是文法该怎么写的理论问题，它实实在在地影响着代码的执行。</p>
 <ul>
 <li>
-<p>If we attach the else to the first <code>if</code> statement, then <code>whenFalse()</code> is
-called if <code>first</code> is falsey, regardless of what value <code>second</code> has.</p>
+<p>要是把 else 归给第一条 <code>if</code> 语句，只要 <code>first</code> 为假，不管 <code>second</code> 是什么值，都会调用 <code>whenFalse()</code>。</p>
 </li>
 <li>
-<p>If we attach it to the second <code>if</code> statement, then <code>whenFalse()</code> is only
-called if <code>first</code> is truthy and <code>second</code> is falsey.</p>
+<p>要是把它归给第二条 <code>if</code> 语句，就得等 <code>first</code> 为真、<code>second</code> 为假两个条件同时满足，才会调用 <code>whenFalse()</code>。</p>
 </li>
 </ul>
-<p>Since else clauses are optional, and there is no explicit delimiter marking the
-end of the <code>if</code> statement, the grammar is ambiguous when you nest <code>if</code>s in this
-way. This classic pitfall of syntax is called the <strong><a href="https://en.wikipedia.org/wiki/Dangling_else">dangling else</a></strong> problem.</p>
-<p><span name="else"></span></p><img class="above" src="image/control-flow/dangling-else.png" alt="Two ways the else can be interpreted." />
+<p>else 子句是可选的，又没有明确的分隔符标出 <code>if</code> 语句在哪里结束。像这样把 <code>if</code> 嵌套起来，文法就有了歧义。这个经典的语法陷阱叫作<a href="https://en.wikipedia.org/wiki/Dangling_else"><strong>悬空 else</strong></a>（dangling else）问题。</p>
+<p><span name="else"></span></p><img class="above" src="image/control-flow/dangling-else.png" alt="同一个 else 可以有两种归属，分别与外层或内层的 if 配对。" />
 <aside name="else">
-<p>Here, formatting highlights the two ways the else could be parsed. But note that
-since whitespace characters are ignored by the parser, this is only a guide to
-the human reader.</p>
+<p>图中的缩进突出了 else 的两种可能归属。不过，语法分析器会忽略空白字符，所以这些排版上的提示只有人看得懂。</p>
 </aside>
-<p>It <em>is</em> possible to define a context-free grammar that avoids the ambiguity
-directly, but it requires splitting most of the statement rules into pairs, one
-that allows an <code>if</code> with an <code>else</code> and one that doesn&rsquo;t. It&rsquo;s annoying.</p>
-<p>Instead, most languages and parsers avoid the problem in an ad hoc way. No
-matter what hack they use to get themselves out of the trouble, they always
-choose the same interpretation<span class="em">&mdash;</span>the <code>else</code> is bound to the nearest <code>if</code> that
-precedes it.</p>
-<p>Our parser conveniently does that already. Since <code>ifStatement()</code> eagerly looks
-for an <code>else</code> before returning, the innermost call to a nested series will claim
-the else clause for itself before returning to the outer <code>if</code> statements.</p>
-<p>Syntax in hand, we are ready to interpret.</p>
+<p>我们<em>确实</em>可以写出一套直接消除歧义的上下文无关文法。可那样就得把大多数语句规则都一拆为二，专门区分语句末尾还有没有等着跟 <code>else</code> 配对的 <code>if</code>。很麻烦。</p>
+<p>所以，大多数语言和语法分析器都专门为这种情况定一条规矩。具体做法虽有不同，选的解释却都一样，把 <code>else</code> 绑定到前面离它最近、还没有配上 else 的 <code>if</code>。</p>
+<p>好巧不巧，我们的语法分析器已经是这么做的了。<code>ifStatement()</code> 在返回之前就会急着去找 <code>else</code>。因此，在一连串嵌套的调用中，最内层的调用早在返回到外层 <code>if</code> 语句之前，就已经把 else 子句揽到自己名下了。</p>
+<p>语法有了，可以来解释执行了。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitExpressionStmt</em>()</div>
+添加到 <em>visitExpressionStmt</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Void</span> <span class="i">visitIfStmt</span>(<span class="t">Stmt</span>.<span class="t">If</span> <span class="i">stmt</span>) {
     <span class="k">if</span> (<span class="i">isTruthy</span>(<span class="i">evaluate</span>(<span class="i">stmt</span>.<span class="i">condition</span>))) {
@@ -315,38 +217,19 @@ add after <em>visitExpressionStmt</em>()</div>
     <span class="k">return</span> <span class="k">null</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitExpressionStmt</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitExpressionStmt</em>() 之后</div>
 
-<p>The interpreter implementation is a thin wrapper around the self-same Java code.
-It evaluates the condition. If truthy, it executes the then branch. Otherwise,
-if there is an else branch, it executes that.</p>
-<p>If you compare this code to how the interpreter handles other syntax we&rsquo;ve
-implemented, the part that makes control flow special is that Java <code>if</code>
-statement. Most other syntax trees always evaluate their subtrees. Here, we may
-not evaluate the then or else statement. If either of those has a side effect,
-the choice not to evaluate it becomes user visible.</p>
-<h2><a href="#logical-operators" id="logical-operators"><small>9&#8202;.&#8202;3</small>Logical Operators</a></h2>
-<p>Since we don&rsquo;t have the conditional operator, you might think we&rsquo;re done with
-branching, but no. Even without the ternary operator, there are two other
-operators that are technically control flow constructs<span class="em">&mdash;</span>the logical operators
-<code>and</code> and <code>or</code>.</p>
-<p>These aren&rsquo;t like other binary operators because they <strong>short-circuit</strong>. If,
-after evaluating the left operand, we know what the result of the logical
-expression must be, we don&rsquo;t evaluate the right operand. For example:</p>
+<p>解释器的实现只是给 Java 里同样的语句薄薄地包了一层。先给条件求值，结果为真，就执行 then 分支。否则，如果有 else 分支，就执行它。</p>
+<p>把这段代码跟解释器里已经写好的其他语法结构的处理代码对照一下，就能看出，控制流的特别之处全在那条 Java <code>if</code> 语句上。处理其他大多数语法树时，解释器总会遍历子树并求值。可在这里，then 或 else 分支有可能根本不执行。只要分支里有副作用，用户就能察觉到不执行它带来的区别。</p>
+<h2><a href="#logical-operators" id="logical-operators"><small>9&#8202;.&#8202;3</small>逻辑运算符</a></h2>
+<p>既然没有条件运算符，你也许以为分支就讲完了。还早呢。即便没了三元运算符，严格说来，还有两个运算符也属于控制流结构，就是逻辑运算符 <code>and</code> 和 <code>or</code>。</p>
+<p>它们跟其他二元运算符有个不同之处，会<strong>短路</strong>。如果算完左操作数，就已经知道整个逻辑表达式的结果，那么右操作数就不必再算了。比如下面这一行。</p>
 <div class="codehilite"><pre><span class="k">false</span> <span class="k">and</span> <span class="i">sideEffect</span>();
 </pre></div>
-<p>For an <code>and</code> expression to evaluate to something truthy, both operands must be
-truthy. We can see as soon as we evaluate the left <code>false</code> operand that that
-isn&rsquo;t going to be the case, so there&rsquo;s no need to evaluate <code>sideEffect()</code> and it
-gets skipped.</p>
-<p>This is why we didn&rsquo;t implement the logical operators with the other binary
-operators. Now we&rsquo;re ready. The two new operators are low in the precedence
-table. Similar to <code>||</code> and <code>&amp;&amp;</code> in C, they each have their <span
-name="logical">own</span> precedence with <code>or</code> lower than <code>and</code>. We slot them
-right between <code>assignment</code> and <code>equality</code>.</p>
+<p>要让 <code>and</code> 表达式的结果为真，两个操作数就都得为真。左边的 <code>false</code> 一求出值来，我们就知道这个条件不可能满足了。于是用不着再给 <code>sideEffect()</code> 求值，直接跳过它。</p>
+<p>这就是我们之前没把逻辑运算符跟其他二元运算符一起实现的原因。现在可以动手了。这两个新运算符在优先级表里的位置都很低。跟 C 里的 <code>||</code> 和 <code>&amp;&amp;</code> 类似，它们<span name="logical">各占一级</span>，<code>or</code> 的优先级比 <code>and</code> 低。把它们插在 <code>assignment</code> 和 <code>equality</code> 之间就对了。</p>
 <aside name="logical">
-<p>I&rsquo;ve always wondered why they don&rsquo;t have the same precedence, like the various
-comparison or equality operators do.</p>
+<p>我一直想不通，为什么不跟比较运算符或判等运算符那样，让同类的运算符共用一级优先级呢？</p>
 </aside>
 <div class="codehilite"><pre><span class="i">expression</span>     → <span class="i">assignment</span> ;
 <span class="i">assignment</span>     → <span class="t">IDENTIFIER</span> <span class="s">&quot;=&quot;</span> <span class="i">assignment</span>
@@ -354,47 +237,37 @@ comparison or equality operators do.</p>
 <span class="i">logic_or</span>       → <span class="i">logic_and</span> ( <span class="s">&quot;or&quot;</span> <span class="i">logic_and</span> )* ;
 <span class="i">logic_and</span>      → <span class="i">equality</span> ( <span class="s">&quot;and&quot;</span> <span class="i">equality</span> )* ;
 </pre></div>
-<p>Instead of falling back to <code>equality</code>, <code>assignment</code> now cascades to <code>logic_or</code>.
-The two new rules, <code>logic_or</code> and <code>logic_and</code>, are <span
-name="same">similar</span> to other binary operators. Then <code>logic_and</code> calls
-out to <code>equality</code> for its operands, and we chain back to the rest of the
-expression rules.</p>
+<p>以前，<code>assignment</code> 规则的兜底分支直接落到 <code>equality</code>，现在改为转入 <code>logic_or</code>。新增的 <code>logic_or</code> 和 <code>logic_and</code> 两条规则跟其他二元运算符的规则很<span name="same">相似</span>。再由 <code>logic_and</code> 引用 <code>equality</code> 来匹配操作数，就又跟其余的表达式规则接起来了。</p>
 <aside name="same">
-<p>The <em>syntax</em> doesn&rsquo;t care that they short-circuit. That&rsquo;s a semantic concern.</p>
+<p><em>语法</em>才不管它们会不会短路。那是语义的事。</p>
 </aside>
-<p>We could reuse the existing Expr.Binary class for these two new expressions
-since they have the same fields. But then <code>visitBinaryExpr()</code> would have to
-check to see if the operator is one of the logical operators and use a different
-code path to handle the short circuiting. I think it&rsquo;s cleaner to define a <span
-name="logical-ast">new class</span> for these operators so that they get their
-own visit method.</p>
+<p>这两种新表达式所需的字段跟 Expr.Binary 一样，沿用现成的类也行。可那样一来，<code>visitBinaryExpr()</code> 就得先检查运算符是不是逻辑运算符，遇到它们还得走另一条代码路径，专门处理短路。我觉得，给它们定义一个<span name="logical-ast">新类</span>，让它们有自己的访问方法，会更清爽一些。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Literal  : Object value&quot;,
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()</div>
+在 <em>main</em>() 中</div>
 <pre class="insert">      <span class="s">&quot;Logical  : Expr left, Token operator, Expr right&quot;</span>,
 </pre><pre class="insert-after">      &quot;Unary    : Token operator, Expr right&quot;,
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>()</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中</div>
 
 <aside name="logical-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#logical-expression">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#logical-expression">附录二</a>。</p>
 </aside>
-<p>To weave the new expressions into the parser, we first change the parsing code
-for assignment to call <code>or()</code>.</p>
+<p>要把新表达式接入语法分析器，先改动分析赋值的代码，让它调用 <code>or()</code>。</p>
 <div class="codehilite"><pre class="insert-before">  private Expr assignment() {
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>assignment</em>()<br>
-replace 1 line</div>
+在 <em>assignment</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="t">Expr</span> <span class="i">expr</span> = <span class="i">or</span>();
 </pre><pre class="insert-after">
 
     if (match(EQUAL)) {
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>assignment</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>assignment</em>() 中，替换 1 行</div>
 
-<p>The code to parse a series of <code>or</code> expressions mirrors other binary operators.</p>
+<p>分析一连串 <code>or</code> 表达式的代码，跟处理其他二元运算符时一样。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>assignment</em>()</div>
+添加到 <em>assignment</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Expr</span> <span class="i">or</span>() {
     <span class="t">Expr</span> <span class="i">expr</span> = <span class="i">and</span>();
 
@@ -407,11 +280,11 @@ add after <em>assignment</em>()</div>
     <span class="k">return</span> <span class="i">expr</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>assignment</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>assignment</em>() 之后</div>
 
-<p>Its operands are the next higher level of precedence, the new <code>and</code> expression.</p>
+<p>它的操作数交给处理 <code>and</code> 表达式的新规则来分析。这条规则的优先级比它高一级。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>or</em>()</div>
+添加到 <em>or</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Expr</span> <span class="i">and</span>() {
     <span class="t">Expr</span> <span class="i">expr</span> = <span class="i">equality</span>();
 
@@ -424,12 +297,11 @@ add after <em>or</em>()</div>
     <span class="k">return</span> <span class="i">expr</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>or</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>or</em>() 之后</div>
 
-<p>That calls <code>equality()</code> for its operands, and with that, the expression parser
-is all tied back together again. We&rsquo;re ready to interpret.</p>
+<p>这个方法再调用 <code>equality()</code> 来分析自己的操作数。至此，表达式语法分析器的各部分就重新接好了。可以来解释执行了。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitLiteralExpr</em>()</div>
+添加到 <em>visitLiteralExpr</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Object</span> <span class="i">visitLogicalExpr</span>(<span class="t">Expr</span>.<span class="t">Logical</span> <span class="i">expr</span>) {
     <span class="t">Object</span> <span class="i">left</span> = <span class="i">evaluate</span>(<span class="i">expr</span>.<span class="i">left</span>);
@@ -443,31 +315,18 @@ add after <em>visitLiteralExpr</em>()</div>
     <span class="k">return</span> <span class="i">evaluate</span>(<span class="i">expr</span>.<span class="i">right</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitLiteralExpr</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitLiteralExpr</em>() 之后</div>
 
-<p>If you compare this to the <a href="evaluating-expressions.html">earlier chapter&rsquo;s</a> <code>visitBinaryExpr()</code>
-method, you can see the difference. Here, we evaluate the left operand first. We
-look at its value to see if we can short-circuit. If not, and only then, do we
-evaluate the right operand.</p>
-<p>The other interesting piece here is deciding what actual value to return. Since
-Lox is dynamically typed, we allow operands of any type and use truthiness to
-determine what each operand represents. We apply similar reasoning to the
-result. Instead of promising to literally return <code>true</code> or <code>false</code>, a logic
-operator merely guarantees it will return a value with appropriate truthiness.</p>
-<p>Fortunately, we have values with proper truthiness right at hand<span class="em">&mdash;</span>the results
-of the operands themselves. So we use those. For example:</p>
-<div class="codehilite"><pre><span class="k">print</span> <span class="s">&quot;hi&quot;</span> <span class="k">or</span> <span class="n">2</span>; <span class="c">// &quot;hi&quot;.</span>
-<span class="k">print</span> <span class="k">nil</span> <span class="k">or</span> <span class="s">&quot;yes&quot;</span>; <span class="c">// &quot;yes&quot;.</span>
+<p>跟<a href="evaluating-expressions.html">前面章节</a>里的 <code>visitBinaryExpr()</code> 方法一比，区别就很清楚。这里我们先给左操作数求值，看看它的值能不能让整个表达式短路。只有不能短路时，才去给右操作数求值。</p>
+<p>还有个有意思的问题，到底该返回什么值？Lox 采用动态类型，允许任何类型的值作操作数。解释器只看每个操作数算真还是算假。对结果，我们也采用类似的思路。逻辑运算符不承诺一定返回 <code>true</code> 或 <code>false</code> 这两个布尔值，只保证结果该算真时就算真，该算假时就算假。</p>
+<p>巧的是，符合要求的值手边就有，那就是操作数自己求出来的值。拿来用就是了。举个例子。</p>
+<div class="codehilite"><pre><span class="k">print</span> <span class="s">&quot;hi&quot;</span> <span class="k">or</span> <span class="n">2</span>; <span class="c">// 打印 &quot;hi&quot;。</span>
+<span class="k">print</span> <span class="k">nil</span> <span class="k">or</span> <span class="s">&quot;yes&quot;</span>; <span class="c">// 打印 &quot;yes&quot;。</span>
 </pre></div>
-<p>On the first line, <code>&quot;hi&quot;</code> is truthy, so the <code>or</code> short-circuits and returns
-that. On the second line, <code>nil</code> is falsey, so it evaluates and returns the
-second operand, <code>&quot;yes&quot;</code>.</p>
-<p>That covers all of the branching primitives in Lox. We&rsquo;re ready to jump ahead to
-loops. You see what I did there? <em>Jump. Ahead.</em> Get it? See, it&rsquo;s like a
-reference to<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.&nbsp;</span>oh, forget it.</p>
-<h2><a href="#while-loops" id="while-loops"><small>9&#8202;.&#8202;4</small>While Loops</a></h2>
-<p>Lox features two looping control flow statements, <code>while</code> and <code>for</code>. The <code>while</code>
-loop is the simpler one, so we&rsquo;ll start there. Its grammar is the same as in C.</p>
+<p>第一行里，<code>&quot;hi&quot;</code> 算真，所以 <code>or</code> 直接短路，返回这个字符串。第二行里，<code>nil</code> 算假，于是解释器会给第二个操作数求值，返回 <code>&quot;yes&quot;</code>。</p>
+<p>Lox 的基本分支结构就都讲完了。现在我们可以往前跳，跳到循环那一节。看出我刚才干什么了吗？<em>往前，跳。</em> 懂了没？就是呼应前面那个……唉，算了。</p>
+<h2><a href="#while-loops" id="while-loops"><small>9&#8202;.&#8202;4</small>while 循环</a></h2>
+<p>Lox 有两种循环语句，<code>while</code> 和 <code>for</code>。<code>while</code> 循环比较简单，我们先从它开始。它的语法和 C 一样。</p>
 <div class="codehilite"><pre><span class="i">statement</span>      → <span class="i">exprStmt</span>
                | <span class="i">ifStmt</span>
                | <span class="i">printStmt</span>
@@ -476,40 +335,33 @@ loop is the simpler one, so we&rsquo;ll start there. Its grammar is the same as 
 
 <span class="i">whileStmt</span>      → <span class="s">&quot;while&quot;</span> <span class="s">&quot;(&quot;</span> <span class="i">expression</span> <span class="s">&quot;)&quot;</span> <span class="i">statement</span> ;
 </pre></div>
-<p>We add another clause to the statement rule that points to the new rule for
-while. It takes a <code>while</code> keyword, followed by a parenthesized condition
-expression, then a statement for the body. That new grammar rule gets a <span
-name="while-ast">syntax tree node</span>.</p>
+<p>给语句规则再添一个分支，指向刚加进来的 while 规则。它由关键字 <code>while</code> 开头，后面跟一个用圆括号括起来的条件表达式，再跟一条充当循环体的语句。这条新规则也有自己的<span name="while-ast">语法树节点</span>。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Print      : Expr expression&quot;,
 </pre><pre class="insert-before">      <span class="s">&quot;Var        : Token name, Expr initializer&quot;</span><span class="insert-comma">,</span>
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()<br>
-add <em>&ldquo;,&rdquo;</em> to previous line</div>
+在 <em>main</em>() 中<br>
+在上一行末尾加上 <em>&ldquo;,&rdquo;</em></div>
 <pre class="insert">      <span class="s">&quot;While      : Expr condition, Stmt body&quot;</span>
 </pre><pre class="insert-after">    ));
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>(), add <em>&ldquo;,&rdquo;</em> to previous line</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中，在上一行末尾加上 <em>&ldquo;,&rdquo;</em></div>
 
 <aside name="while-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#while-statement">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#while-statement">附录二</a>。</p>
 </aside>
-<p>The node stores the condition and body. Here you can see why it&rsquo;s nice to have
-separate base classes for expressions and statements. The field declarations
-make it clear that the condition is an expression and the body is a statement.</p>
-<p>Over in the parser, we follow the same process we used for <code>if</code> statements.
-First, we add another case in <code>statement()</code> to detect and match the leading
-keyword.</p>
+<p>节点里存着条件和循环体。在这里就能看出，给表达式和语句分设两个基类有什么好处了。光看字段声明就一目了然，条件是个表达式，循环体是条语句。</p>
+<p>到了语法分析器这边，我们照着处理 <code>if</code> 语句的步骤来。先在 <code>statement()</code> 里再加一个分支，检测并匹配开头的关键字。</p>
 <div class="codehilite"><pre class="insert-before">    if (match(PRINT)) return printStatement();
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>statement</em>()</div>
+在 <em>statement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">match</span>(<span class="i">WHILE</span>)) <span class="k">return</span> <span class="i">whileStatement</span>();
 </pre><pre class="insert-after">    if (match(LEFT_BRACE)) return new Stmt.Block(block());
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>statement</em>() 中</div>
 
-<p>That delegates the real work to this method:</p>
+<p>真正的活儿交给下面这个方法。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>varDeclaration</em>()</div>
+添加到 <em>varDeclaration</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Stmt</span> <span class="i">whileStatement</span>() {
     <span class="i">consume</span>(<span class="i">LEFT_PAREN</span>, <span class="s">&quot;Expect &#39;(&#39; after &#39;while&#39;.&quot;</span>);
     <span class="t">Expr</span> <span class="i">condition</span> = <span class="i">expression</span>();
@@ -519,12 +371,11 @@ add after <em>varDeclaration</em>()</div>
     <span class="k">return</span> <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">While</span>(<span class="i">condition</span>, <span class="i">body</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>varDeclaration</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>varDeclaration</em>() 之后</div>
 
-<p>The grammar is dead simple and this is a straight translation of it to Java.
-Speaking of translating straight to Java, here&rsquo;s how we execute the new syntax:</p>
+<p>文法简单得不能再简单了，这段代码就是把它直译成 Java。说到直译成 Java，再来看看这条新语句是怎么执行的。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitVarStmt</em>()</div>
+添加到 <em>visitVarStmt</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Void</span> <span class="i">visitWhileStmt</span>(<span class="t">Stmt</span>.<span class="t">While</span> <span class="i">stmt</span>) {
     <span class="k">while</span> (<span class="i">isTruthy</span>(<span class="i">evaluate</span>(<span class="i">stmt</span>.<span class="i">condition</span>))) {
@@ -533,18 +384,14 @@ add after <em>visitVarStmt</em>()</div>
     <span class="k">return</span> <span class="k">null</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitVarStmt</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitVarStmt</em>() 之后</div>
 
-<p>Like the visit method for <code>if</code>, this visitor uses the corresponding Java
-feature. This method isn&rsquo;t complex, but it makes Lox much more powerful. We can
-finally write a program whose running time isn&rsquo;t strictly bound by the length of
-the source code.</p>
-<h2><a href="#for-loops" id="for-loops"><small>9&#8202;.&#8202;5</small>For Loops</a></h2>
-<p>We&rsquo;re down to the last control flow construct, <span name="for">Ye Olde</span>
-C-style <code>for</code> loop. I probably don&rsquo;t need to remind you, but it looks like this:</p>
+<p>跟 <code>if</code> 的访问方法一样，这里也直接借用了 Java 中对应的语言特性。方法不复杂，却让 Lox 的本领大了许多。我们终于能写出这样的程序，它的运行时间不再受源代码长度的严格限制。</p>
+<h2><a href="#for-loops" id="for-loops"><small>9&#8202;.&#8202;5</small>for 循环</a></h2>
+<p>只剩下最后一种控制流结构了，那就是<span name="for">老牌的</span> C 风格 <code>for</code> 循环。大概不用我提醒，它长这样。</p>
 <div class="codehilite"><pre><span class="k">for</span> (<span class="k">var</span> <span class="i">i</span> = <span class="n">0</span>; <span class="i">i</span> &lt; <span class="n">10</span>; <span class="i">i</span> = <span class="i">i</span> + <span class="n">1</span>) <span class="k">print</span> <span class="i">i</span>;
 </pre></div>
-<p>In grammarese, that&rsquo;s:</p>
+<p>换成文法的说法，是这样。</p>
 <div class="codehilite"><pre><span class="i">statement</span>      → <span class="i">exprStmt</span>
                | <span class="i">forStmt</span>
                | <span class="i">ifStmt</span>
@@ -557,54 +404,27 @@ C-style <code>for</code> loop. I probably don&rsquo;t need to remind you, but it
                  <span class="i">expression</span>? <span class="s">&quot;)&quot;</span> <span class="i">statement</span> ;
 </pre></div>
 <aside name="for">
-<p>Most modern languages have a higher-level looping statement for iterating over
-arbitrary user-defined sequences. C# has <code>foreach</code>, Java has &ldquo;enhanced for&rdquo;,
-even C++ has range-based <code>for</code> statements now. Those offer cleaner syntax than
-C&rsquo;s <code>for</code> statement by implicitly calling into an iteration protocol that the
-object being looped over supports.</p>
-<p>I love those. For Lox, though, we&rsquo;re limited by building up the interpreter a
-chapter at a time. We don&rsquo;t have objects and methods yet, so we have no way of
-defining an iteration protocol that the <code>for</code> loop could use. So we&rsquo;ll stick
-with the old school C <code>for</code> loop. Think of it as &ldquo;vintage&rdquo;. The fixie of control
-flow statements.</p>
+<p>大多数现代语言都有更高层次的循环语句，可以遍历用户自定义的各种序列。C# 有 <code>foreach</code>，Java 有“增强型 for”，连 C++ 现在都有基于范围的 <code>for</code> 语句了。它们会在背后调用被遍历对象支持的迭代协议，所以写法比 C 的 <code>for</code> 语句更简洁。</p>
+<p>我很喜欢这些写法。可 Lox 的解释器得按章逐步搭起来，眼下还没有对象和方法，没办法为 <code>for</code> 循环定义一套可用的迭代协议。咱们就守着老派的 C 风格 <code>for</code> 循环吧。换个说法，这叫“复古”，好比控制流语句里的死飞自行车。</p>
 </aside>
-<p>Inside the parentheses, you have three clauses separated by semicolons:</p>
+<p>圆括号里有三个子句，彼此用分号隔开。</p>
 <ol>
 <li>
-<p>The first clause is the <em>initializer</em>. It is executed exactly once, before
-anything else. It&rsquo;s usually an expression, but for convenience, we also
-allow a variable declaration. In that case, the variable is scoped to the
-rest of the <code>for</code> loop<span class="em">&mdash;</span>the other two clauses and the body.</p>
+<p>第一个子句是<em>初始化子句</em>。它在其他一切步骤之前执行，而且只执行一次。通常这里写一个表达式，不过为了方便，也允许写一条变量声明。这样声明的变量，其作用域覆盖 <code>for</code> 循环余下的部分，也就是另外两个子句和循环体。</p>
 </li>
 <li>
-<p>Next is the <em>condition</em>. As in a <code>while</code> loop, this expression controls when
-to exit the loop. It&rsquo;s evaluated once at the beginning of each iteration,
-including the first. If the result is truthy, it executes the loop body.
-Otherwise, it bails.</p>
+<p>接下来是<em>条件子句</em>。跟 <code>while</code> 循环一样，这个表达式控制何时退出循环。每轮迭代开始时都要给它求一次值，第一轮也不例外。结果为真，就执行循环体，否则就退出。</p>
 </li>
 <li>
-<p>The last clause is the <em>increment</em>. It&rsquo;s an arbitrary expression that does
-some work at the end of each loop iteration. The result of the expression is
-discarded, so it must have a side effect to be useful. In practice, it
-usually increments a variable.</p>
+<p>最后一个是<em>增量子句</em>。这里可以写任意表达式，让它在每轮迭代结束时做点事。表达式的结果会被丢掉，所以得有副作用才有用。实际写代码时，这里通常用来递增某个变量。</p>
 </li>
 </ol>
-<p>Any of these clauses can be omitted. Following the closing parenthesis is a
-statement for the body, which is typically a block.</p>
-<h3><a href="#desugaring" id="desugaring"><small>9&#8202;.&#8202;5&#8202;.&#8202;1</small>Desugaring</a></h3>
-<p>That&rsquo;s a lot of machinery, but note that none of it does anything you couldn&rsquo;t
-do with the statements we already have. If <code>for</code> loops didn&rsquo;t support
-initializer clauses, you could just put the initializer expression before the
-<code>for</code> statement. Without an increment clause, you could simply put the increment
-expression at the end of the body yourself.</p>
-<p>In other words, Lox doesn&rsquo;t <em>need</em> <code>for</code> loops, they just make some common code
-patterns more pleasant to write. These kinds of features are called <span
-name="sugar"><strong>syntactic sugar</strong></span>. For example, the previous <code>for</code> loop
-could be rewritten like so:</p>
+<p>这三个子句任意一个都可以省略。右括号后面跟一条语句作为循环体，通常是个块。</p>
+<h3><a href="#desugaring" id="desugaring"><small>9&#8202;.&#8202;5&#8202;.&#8202;1</small>脱糖</a></h3>
+<p>这一套机制看起来不少，不过仔细想想，其中没有哪件事是靠现有语句办不到的。就算 <code>for</code> 循环不提供初始化子句，也能把初始化代码写在 <code>for</code> 语句前面。没有增量子句，自己把增量表达式写在循环体的末尾也行。</p>
+<p>换句话说，Lox 并不<em>需要</em> <code>for</code> 循环，有了它，只是某些常见的代码写起来更顺手。这样的语言特性叫作<span name="sugar"><strong>语法糖</strong></span>（syntactic sugar）。比如，刚才那个 <code>for</code> 循环完全可以改写成下面这样。</p>
 <aside name="sugar">
-<p>This delightful turn of phrase was coined by Peter J. Landin in 1964 to describe
-how some of the nice expression forms supported by languages like ALGOL were a
-sweetener sprinkled over the more fundamental<span class="em">&mdash;</span>but presumably less palatable<span class="em">&mdash;</span>lambda calculus underneath.</p><img class="above" src="image/control-flow/sugar.png" alt="Slightly more than a spoonful of sugar." />
+<p>这个讨人喜欢的说法是彼得·J. 兰丁在 1964 年创造的。他用这个词来形容 ALGOL 等语言里某些好用的表达式写法。底下铺的是更基础、想来也没那么可口的 λ 演算，那些写法就像是撒在上面的糖。</p><img class="above" src="image/control-flow/sugar.png" alt="这一勺糖，分量好像足了那么一点儿。" />
 </aside>
 <div class="codehilite"><pre>{
   <span class="k">var</span> <span class="i">i</span> = <span class="n">0</span>;
@@ -614,24 +434,12 @@ sweetener sprinkled over the more fundamental<span class="em">&mdash;</span>but 
   }
 }
 </pre></div>
-<p>This script has the exact same semantics as the previous one, though it&rsquo;s not as
-easy on the eyes. Syntactic sugar features like Lox&rsquo;s <code>for</code> loop make a language
-more pleasant and productive to work in. But, especially in sophisticated
-language implementations, every language feature that requires back-end support
-and optimization is expensive.</p>
-<p>We can have our cake and eat it too by <span
-name="caramel"><strong>desugaring</strong></span>. That funny word describes a process where
-the front end takes code using syntax sugar and translates it to a more
-primitive form that the back end already knows how to execute.</p>
+<p>这段脚本跟前一段的语义完全相同，只是看着没那么顺眼。像 Lox 的 <code>for</code> 循环这样的语法糖，能让人用起这门语言来更舒心，干活儿也更有效率。不过，凡是要让后端专门支持和优化的语言特性，实现起来都很昂贵。语言实现越复杂，越是如此。</p>
+<p>想鱼和熊掌兼得，有一招叫作<span name="caramel"><strong>脱糖</strong></span>（desugaring）。这个词听着有点滑稽，道理却很简单。前端把用到语法糖的代码翻译成更基本的形式，后端本来就知道怎么执行这些代码。</p>
 <aside name="caramel">
-<p>Oh, how I wish the accepted term for this was &ldquo;caramelization&rdquo;. Why introduce a
-metaphor if you aren&rsquo;t going to stick with it?</p>
+<p>唉，我多希望大家公认的术语是“熬成焦糖”啊。都打了糖这个比方了，怎么不一路甜到底呢？</p>
 </aside>
-<p>We&rsquo;re going to desugar <code>for</code> loops to the <code>while</code> loops and other statements the
-interpreter already handles. In our simple interpreter, desugaring really
-doesn&rsquo;t save us much work, but it does give me an excuse to introduce you to the
-technique. So, unlike the previous statements, we <em>won&rsquo;t</em> add a new syntax tree
-node. Instead, we go straight to parsing. First, add an import we&rsquo;ll need soon.</p>
+<p>我们要给 <code>for</code> 循环脱糖，把它翻译成 <code>while</code> 循环和其他解释器已经能处理的语句。对于眼下这个简单的解释器，脱糖其实省不了多少事，不过倒给了我一个介绍这项技术的好借口。这一次，跟前面加语句时不同，我们<em>不会</em>添加新的语法树节点，直接进入语法分析。先导入一个马上要用到的类。</p>
 <div class="codehilite"><pre class="insert-before">import java.util.ArrayList;
 </pre><div class="source-file"><em>lox/Parser.java</em></div>
 <pre class="insert"><span class="k">import</span> <span class="i">java</span>.<span class="i">util</span>.<span class="t">Arrays</span>;
@@ -639,34 +447,32 @@ node. Instead, we go straight to parsing. First, add an import we&rsquo;ll need 
 </pre></div>
 <div class="source-file-narrow"><em>lox/Parser.java</em></div>
 
-<p>Like every statement, we start parsing a <code>for</code> loop by matching its keyword.</p>
+<p>跟其他语句一样，分析 <code>for</code> 循环的第一步是匹配关键字。</p>
 <div class="codehilite"><pre class="insert-before">  private Stmt statement() {
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>statement</em>()</div>
+在 <em>statement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">match</span>(<span class="i">FOR</span>)) <span class="k">return</span> <span class="i">forStatement</span>();
 </pre><pre class="insert-after">    if (match(IF)) return ifStatement();
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>statement</em>() 中</div>
 
-<p>Here is where it gets interesting. The desugaring is going to happen here, so
-we&rsquo;ll build this method a piece at a time, starting with the opening parenthesis
-before the clauses.</p>
+<p>有意思的部分来了。脱糖就在这里进行，所以我们要把这个方法拆开来写，先从各个子句前面的左括号开始。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>statement</em>()</div>
+添加到 <em>statement</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Stmt</span> <span class="i">forStatement</span>() {
     <span class="i">consume</span>(<span class="i">LEFT_PAREN</span>, <span class="s">&quot;Expect &#39;(&#39; after &#39;for&#39;.&quot;</span>);
 
-    <span class="c">// More here...</span>
+    <span class="c">// 这里还有其他代码……</span>
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>statement</em>() 之后</div>
 
-<p>The first clause following that is the initializer.</p>
+<p>紧跟着的第一个子句是初始化子句。</p>
 <div class="codehilite"><pre class="insert-before">    consume(LEFT_PAREN, &quot;Expect '(' after 'for'.&quot;);
 
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()<br>
-replace 1 line</div>
+在 <em>forStatement</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="t">Stmt</span> <span class="i">initializer</span>;
     <span class="k">if</span> (<span class="i">match</span>(<span class="i">SEMICOLON</span>)) {
       <span class="i">initializer</span> = <span class="k">null</span>;
@@ -677,24 +483,17 @@ replace 1 line</div>
     }
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中，替换 1 行</div>
 
-<p>If the token following the <code>(</code> is a semicolon then the initializer has been
-omitted. Otherwise, we check for a <code>var</code> keyword to see if it&rsquo;s a <span
-name="variable">variable</span> declaration. If neither of those matched, it
-must be an expression. We parse that and wrap it in an expression statement so
-that the initializer is always of type Stmt.</p>
+<p>如果 <code>(</code> 后面紧跟着分号，说明初始化子句省略了。否则，就看看有没有 <code>var</code> 关键字，判断这是不是一条<span name="variable">变量</span>声明。两者都没匹配上，那就一定是表达式。把它分析出来，包进一条表达式语句里。这样一来，初始化子句只要存在，类型就是 Stmt。</p>
 <aside name="variable">
-<p>In a previous chapter, I said we can split expression and statement syntax trees
-into two separate class hierarchies because there&rsquo;s no single place in the
-grammar that allows both an expression and a statement. That wasn&rsquo;t <em>entirely</em>
-true, I guess.</p>
+<p>我在前面一章说过，表达式和语句可以分成两套独立的类层次结构，因为文法里没有哪个位置既允许写表达式又允许写语句。现在看来，这话说得也不<em>完全</em>对。</p>
 </aside>
-<p>Next up is the condition.</p>
+<p>接下来是条件子句。</p>
 <div class="codehilite"><pre class="insert-before">      initializer = expressionStatement();
     }
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">
 
     <span class="t">Expr</span> <span class="i">condition</span> = <span class="k">null</span>;
@@ -704,13 +503,12 @@ in <em>forStatement</em>()</div>
     <span class="i">consume</span>(<span class="i">SEMICOLON</span>, <span class="s">&quot;Expect &#39;;&#39; after loop condition.&quot;</span>);
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>Again, we look for a semicolon to see if the clause has been omitted. The last
-clause is the increment.</p>
+<p>我们还是靠检查分号来判断这个子句有没有省略。最后一个是增量子句。</p>
 <div class="codehilite"><pre class="insert-before">    consume(SEMICOLON, &quot;Expect ';' after loop condition.&quot;);
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">
 
     <span class="t">Expr</span> <span class="i">increment</span> = <span class="k">null</span>;
@@ -720,34 +518,28 @@ in <em>forStatement</em>()</div>
     <span class="i">consume</span>(<span class="i">RIGHT_PAREN</span>, <span class="s">&quot;Expect &#39;)&#39; after for clauses.&quot;</span>);
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>It&rsquo;s similar to the condition clause except this one is terminated by the
-closing parenthesis. All that remains is the <span name="body">body</span>.</p>
+<p>它跟条件子句差不多，只是结束的标志换成了右括号。现在，剩下的只有<span name="body">循环体</span>了。</p>
 <aside name="body">
-<p>Is it just me or does that sound morbid? &ldquo;All that remained<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.&nbsp;</span>was the <em>body</em>&rdquo;.</p>
+<p>只有我一个人觉得这话听着有点瘆人吗？英语里，循环体和尸体都叫 body。“最后剩下的……只有那具<em>躯体</em>。”</p>
 </aside>
 <div class="codehilite"><pre class="insert-before">    consume(RIGHT_PAREN, &quot;Expect ')' after for clauses.&quot;);
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">    <span class="t">Stmt</span> <span class="i">body</span> = <span class="i">statement</span>();
 
     <span class="k">return</span> <span class="i">body</span>;
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>We&rsquo;ve parsed all of the various pieces of the <code>for</code> loop and the resulting AST
-nodes are sitting in a handful of Java local variables. This is where the
-desugaring comes in. We take those and use them to synthesize syntax tree nodes
-that express the semantics of the <code>for</code> loop, like the hand-desugared example I
-showed you earlier.</p>
-<p>The code is a little simpler if we work backward, so we start with the increment
-clause.</p>
+<p><code>for</code> 循环的各个部分都分析完了，得到的 AST 节点分别存在几个 Java 局部变量里。该脱糖了。我们要拿这些节点组装出能表达 <code>for</code> 循环语义的语法树，就像前面演示的手工脱糖那样。</p>
+<p>倒着来，代码会更简单些。所以先从增量子句开始。</p>
 <div class="codehilite"><pre class="insert-before">    Stmt body = statement();
 
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">increment</span> != <span class="k">null</span>) {
       <span class="i">body</span> = <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">Block</span>(
           <span class="t">Arrays</span>.<span class="i">asList</span>(
@@ -757,46 +549,36 @@ in <em>forStatement</em>()</div>
 
 </pre><pre class="insert-after">    return body;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>The increment, if there is one, executes after the body in each iteration of the
-loop. We do that by replacing the body with a little block that contains the
-original body followed by an expression statement that evaluates the increment.</p>
+<p>如果有增量子句，它就应该在每一轮循环体执行完之后执行。办法是用一个小块替换原来的循环体。块里先放原来的循环体，再跟一条表达式语句，负责给增量表达式求值。</p>
 <div class="codehilite"><pre class="insert-before">    }
 
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">condition</span> == <span class="k">null</span>) <span class="i">condition</span> = <span class="k">new</span> <span class="t">Expr</span>.<span class="t">Literal</span>(<span class="k">true</span>);
     <span class="i">body</span> = <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">While</span>(<span class="i">condition</span>, <span class="i">body</span>);
 
 </pre><pre class="insert-after">    return body;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>Next, we take the condition and the body and build the loop using a primitive
-<code>while</code> loop. If the condition is omitted, we jam in <code>true</code> to make an infinite
-loop.</p>
+<p>接下来，拿条件和循环体构造一个基本的 <code>while</code> 循环。如果条件省略了，就填上 <code>true</code>，把它变成一个无限循环。</p>
 <div class="codehilite"><pre class="insert-before">    body = new Stmt.While(condition, body);
 
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>forStatement</em>()</div>
+在 <em>forStatement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">initializer</span> != <span class="k">null</span>) {
       <span class="i">body</span> = <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">Block</span>(<span class="t">Arrays</span>.<span class="i">asList</span>(<span class="i">initializer</span>, <span class="i">body</span>));
     }
 
 </pre><pre class="insert-after">    return body;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>forStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>forStatement</em>() 中</div>
 
-<p>Finally, if there is an initializer, it runs once before the entire loop. We do
-that by, again, replacing the whole statement with a block that runs the
-initializer and then executes the loop.</p>
-<p>That&rsquo;s it. Our interpreter now supports C-style <code>for</code> loops and we didn&rsquo;t have
-to touch the Interpreter class at all. Since we desugared to nodes the
-interpreter already knows how to visit, there is no more work to do.</p>
-<p>Finally, Lox is powerful enough to entertain us, at least for a few minutes.
-Here&rsquo;s a tiny program to print the first 21 elements in the Fibonacci
-sequence:</p>
+<p>最后，如果有初始化子句，就得在整个循环开始之前执行一次。我们故技重施，再用一个块把整条语句替换掉。块里先执行初始化子句，再执行循环。</p>
+<p>完事了。现在解释器已经支持 C 风格的 <code>for</code> 循环，Interpreter 类却一行都没改。脱糖之后得到的节点，解释器早就知道该怎么访问，不用再做别的了。</p>
+<p>Lox 终于有了足够的本事，能让我们消遣上一阵子了，至少玩上几分钟没问题。下面这个小程序能打印出斐波那契数列的前 21 项。</p>
 <div class="codehilite"><pre><span class="k">var</span> <span class="i">a</span> = <span class="n">0</span>;
 <span class="k">var</span> <span class="i">temp</span>;
 
@@ -807,80 +589,37 @@ sequence:</p>
 }
 </pre></div>
 <div class="challenges">
-<h2><a href="#challenges" id="challenges">Challenges</a></h2>
+<h2><a href="#challenges" id="challenges">挑战</a></h2>
 <ol>
 <li>
-<p>A few chapters from now, when Lox supports first-class functions and dynamic
-dispatch, we technically won&rsquo;t <em>need</em> branching statements built into the
-language. Show how conditional execution can be implemented in terms of
-those. Name a language that uses this technique for its control flow.</p>
+<p>再过几章，Lox 就会支持一等函数和动态分派。到那时，从技术上说，我们就<em>用不着</em>把分支语句内置在语言里了。请演示如何利用这两项特性实现条件执行。举出一门用这种技术实现控制流的语言。</p>
 </li>
 <li>
-<p>Likewise, looping can be implemented using those same tools, provided our
-interpreter supports an important optimization. What is it, and why is it
-necessary? Name a language that uses this technique for iteration.</p>
+<p>同样，只要解释器支持一项重要的优化，也能用这些工具来实现循环。那是什么优化？为什么少不了它？举出一门用这种技术实现迭代的语言。</p>
 </li>
 <li>
-<p>Unlike Lox, most other C-style languages also support <code>break</code> and <code>continue</code>
-statements inside loops. Add support for <code>break</code> statements.</p>
-<p>The syntax is a <code>break</code> keyword followed by a semicolon. It should be a
-syntax error to have a <code>break</code> statement appear outside of any enclosing
-loop. At runtime, a <code>break</code> statement causes execution to jump to the end of
-the nearest enclosing loop and proceeds from there. Note that the <code>break</code>
-may be nested inside other blocks and <code>if</code> statements that also need to be
-exited.</p>
+<p>大多数其他 C 风格的语言都允许在循环里写 <code>break</code> 和 <code>continue</code> 语句，Lox 却没有。请为它加上 <code>break</code> 语句。</p>
+<p>语法是关键字 <code>break</code> 后跟一个分号。如果一条 <code>break</code> 语句没有被任何循环包围，就应该报语法错误。运行时，一旦执行到 <code>break</code> 语句，程序就跳出离它最近的那层循环，从循环之后继续执行。注意，<code>break</code> 可能还嵌套在其他块和 <code>if</code> 语句里，这些结构也得一起退出。</p>
 </li>
 </ol>
 </div>
 <div class="design-note">
-<h2><a href="#design-note" id="design-note">Design Note: Spoonfuls of Syntactic Sugar</a></h2>
-<p>When you design your own language, you choose how much syntactic sugar to pour
-into the grammar. Do you make an unsweetened health food where each semantic
-operation maps to a single syntactic unit, or some decadent dessert where every
-bit of behavior can be expressed ten different ways? Successful languages
-inhabit all points along this continuum.</p>
-<p>On the extreme acrid end are those with ruthlessly minimal syntax like Lisp,
-Forth, and Smalltalk. Lispers famously claim their language &ldquo;has no syntax&rdquo;,
-while Smalltalkers proudly show that you can fit the entire grammar on an index
-card. This tribe has the philosophy that the <em>language</em> doesn&rsquo;t need syntactic
-sugar. Instead, the minimal syntax and semantics it provides are powerful enough
-to let library code be as expressive as if it were part of the language itself.</p>
-<p>Near these are languages like C, Lua, and Go. They aim for simplicity and
-clarity over minimalism. Some, like Go, deliberately eschew both syntactic sugar
-and the kind of syntactic extensibility of the previous category. They want the
-syntax to get out of the way of the semantics, so they focus on keeping both the
-grammar and libraries simple. Code should be obvious more than beautiful.</p>
-<p>Somewhere in the middle you have languages like Java, C#, and Python. Eventually
-you reach Ruby, C++, Perl, and D<span class="em">&mdash;</span>languages which have stuffed so much syntax
-into their grammar, they are running out of punctuation characters on the
-keyboard.</p>
-<p>To some degree, location on the spectrum correlates with age. It&rsquo;s relatively
-easy to add bits of syntactic sugar in later releases. New syntax is a crowd
-pleaser, and it&rsquo;s less likely to break existing programs than mucking with the
-semantics. Once added, you can never take it away, so languages tend to sweeten
-with time. One of the main benefits of creating a new language from scratch is
-it gives you an opportunity to scrape off those accumulated layers of frosting
-and start over.</p>
-<p>Syntactic sugar has a bad rap among the PL intelligentsia. There&rsquo;s a real fetish
-for minimalism in that crowd. There is some justification for that. Poorly
-designed, unneeded syntax raises the cognitive load without adding enough
-expressiveness to carry its weight. Since there is always pressure to cram new
-features into the language, it takes discipline and a focus on simplicity to
-avoid bloat. Once you add some syntax, you&rsquo;re stuck with it, so it&rsquo;s smart to be
-parsimonious.</p>
-<p>At the same time, most successful languages do have fairly complex grammars, at
-least by the time they are widely used. Programmers spend a ton of time in their
-language of choice, and a few niceties here and there really can improve the
-comfort and efficiency of their work.</p>
-<p>Striking the right balance<span class="em">&mdash;</span>choosing the right level of sweetness for your
-language<span class="em">&mdash;</span>relies on your own sense of taste.</p>
+<h2><a href="#design-note" id="design-note">设计笔记：语法糖要加几勺？</a></h2>
+<p>设计自己的语言时，往文法里倒多少语法糖，由你做主。是做一份无糖的健康食品，让每一种语义操作只对应一种语法结构？还是端出一道甜到奢侈的甜点，同一种行为能有十种写法？从一个极端到另一个极端，各种甜度都有成功的语言。</p>
+<p>最苦涩的那一头，是 Lisp、Forth 和 Smalltalk 这些把语法精简到极致的语言。写 Lisp 的人有句名言，说他们的语言“没有语法”。写 Smalltalk 的人则会自豪地展示，一张小小的索引卡就能写下整套文法。这一派的理念是，<em>语言本身</em>用不着语法糖。它提供的那一点语法和语义已经足够强大，能让库代码拥有仿佛内置在语言里一样的表现力。</p>
+<p>离它们不远的是 C、Lua 和 Go 等语言。它们求的是简单明了，不刻意追求极简。其中有些语言，比如 Go，既有意避开语法糖，也不提供上一类语言那样的语法扩展能力。它们希望语法别妨碍人理解语义，所以文法和库都力求简单。代码好看固然好，一看就懂更重要。</p>
+<p>处在中间地带的有 Java、C# 和 Python 等语言。一路走到另一头，就会遇到 Ruby、C++、Perl 和 D。它们往文法里塞进了那么多语法形式，键盘上的标点符号都快不够用了。</p>
+<p>一门语言在这条甜度曲线上的位置，跟它的年纪多少有点关系。在后续版本里添点语法糖相对容易。新语法讨人喜欢，跟改动语义相比，也不大容易弄坏已有的程序。可一旦加上去，就很难再拿掉了。于是，语言往往越老越甜。从头创造一门新语言有个很大的好处，就是有机会把年深日久积下的一层层糖霜都刮掉，重新来过。</p>
+<p>在编程语言的学术圈子里，语法糖的名声不大好。那群人当中，简直有一种极简主义情结。这也并非毫无道理。设计拙劣又多余的语法，增加了学习和理解的负担，换来的表达能力却抵不上这个代价。总有人催着往语言里加新功能，要克制膨胀的冲动，就得守得住原则，一心追求简单。语法一旦加进去就得跟着你一辈子，出手吝啬点儿是明智的。</p>
+<p>与此同时，大多数成功的语言确实都有相当复杂的文法，至少等到广为流行时是如此。程序员要花大把时间跟自己选定的语言打交道。这里顺手一点，那里方便一点，确实能让人干起活来更舒心、更高效。</p>
+<p>怎样拿捏好这个分寸，给你的语言调出恰到好处的甜度，就看你自己的口味了。</p>
 </div>
 
 <footer>
 <a href="functions.html" class="next">
-  Next Chapter: &ldquo;Functions&rdquo; &rarr;
+  下一章《函数》 &rarr;
 </a>
-Handcrafted by Robert Nystrom&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
+罗伯特·尼斯特龙（Robert Nystrom）著&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
 </footer>
 </article>
 

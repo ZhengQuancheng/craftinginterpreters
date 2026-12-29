@@ -1,75 +1,73 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
-<title>404 Page Not Found &middot; Crafting Interpreters</title>
+<title>404 找不到页面 &middot; 手写解释器</title>
 
 <!-- Tell mobile browsers we're optimized for them and they don't need to crop
      the viewport. -->
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="stylesheet" type="text/css" href="style.css" />
 
-<!-- Oh, God, Source Code Pro is so beautiful it makes me want to cry. -->
-<link href='https://fonts.googleapis.com/css?family=Source+Code+Pro:400|Source+Sans+Pro:300,400,600' rel='stylesheet' type='text/css'>
-
 <link rel="icon" type="image/png" href="image/favicon.png" />
 
+<script src="jquery-3.4.1.min.js"></script>
+<script src="script.js"></script>
 </head>
 <body>
 
 <nav class="wide">
-  <a href="/"><img src="image/logotype-small.png" title="Crafting Interpreters"></a>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
   <div class="contents">
-    <h2><a href="#top"><small>&nbsp;</small> Table of Contents</a></h2>
+    <h2><a href="contents.html"><small>&nbsp;</small> 目录</a></h2>
     <ul>
-      <li><a href="#welcome"><small>I</small>Welcome</a></li>
-      <li><a href="#a-tree-walk-interpreter"><small>II</small>A Tree-Walk Interpreter</a></li>
-      <li><a href="#a-bytecode-virtual-machine"><small>III</small>A Bytecode Virtual Machine</a></li>
-      <li><a href="#backmatter"><small>&#10087;</small>Backmatter</a></li>
+      <li><a href="contents.html#welcome"><small>I</small>欢迎来到编程语言的世界</a></li>
+      <li><a href="contents.html#a-tree-walk-interpreter"><small>II</small>树遍历解释器</a></li>
+      <li><a href="contents.html#a-bytecode-virtual-machine"><small>III</small>字节码虚拟机</a></li>
+      <li><a href="contents.html#backmatter"><small>&#10087;</small>附录</a></li>
     </ul>
         <div class="prev-next">
-        <a href="index.html" title="Crafting Interpreters" class="left">&larr;&nbsp;Previous</a>
-        <a href="index.html" title="Crafting Interpreters">&uarr;&nbsp;Up</a>
-        <a href="welcome.html" title="Welcome" class="right">Next&nbsp;&rarr;</a>
+        <a href="index.html" title="手写解释器" class="left">&larr;&nbsp;上一页</a>
+        <a href="index.html" title="手写解释器">&uarr;&nbsp;上一级</a>
+        <a href="welcome.html" title="欢迎来到编程语言的世界" class="right">下一页&nbsp;&rarr;</a>
     </div>  </div>
 </nav>
 
 <nav class="narrow">
-<a href="/"><img src="image/logotype-small.png" title="Crafting Interpreters"></a>
-<a href="index.html" title="Crafting Interpreters" class="prev">←</a>
-<a href="welcome.html" title="Welcome" class="next">→</a>
+<a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+<a href="index.html" title="手写解释器" aria-label="上一页，手写解释器" class="prev">←</a>
+<a href="welcome.html" title="欢迎来到编程语言的世界" aria-label="下一页，欢迎来到编程语言的世界" class="next">→</a>
 </nav>
 
 <div class="page">
 <div class="nav-wrapper">
 <nav class="floating">
-  <a href="/"><img src="image/logotype-small.png" title="Crafting Interpreters"></a>
-  <div class="expandable">
-    <h2><a href="#top"><small>&nbsp;</small> Table of Contents</a></h2>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+  <div class="expandable" id="page-nav" inert>
+    <h2><a href="contents.html"><small>&nbsp;</small> 目录</a></h2>
     <ul>
-      <li><a href="#welcome"><small>I</small>Welcome</a></li>
-      <li><a href="#a-tree-walk-interpreter"><small>II</small>A Tree-Walk Interpreter</a></li>
-      <li><a href="#a-bytecode-virtual-machine"><small>III</small>A Bytecode Virtual Machine</a></li>
-      <li><a href="#backmatter"><small>&#10087;</small>Backmatter</a></li>
+      <li><a href="contents.html#welcome"><small>I</small>欢迎来到编程语言的世界</a></li>
+      <li><a href="contents.html#a-tree-walk-interpreter"><small>II</small>树遍历解释器</a></li>
+      <li><a href="contents.html#a-bytecode-virtual-machine"><small>III</small>字节码虚拟机</a></li>
+      <li><a href="contents.html#backmatter"><small>&#10087;</small>附录</a></li>
     </ul>
         <div class="prev-next">
-        <a href="index.html" title="Crafting Interpreters" class="left">&larr;&nbsp;Previous</a>
-        <a href="index.html" title="Crafting Interpreters">&uarr;&nbsp;Up</a>
-        <a href="welcome.html" title="Welcome" class="right">Next&nbsp;&rarr;</a>
+        <a href="index.html" title="手写解释器" class="left">&larr;&nbsp;上一页</a>
+        <a href="index.html" title="手写解释器">&uarr;&nbsp;上一级</a>
+        <a href="welcome.html" title="欢迎来到编程语言的世界" class="right">下一页&nbsp;&rarr;</a>
     </div>  </div>
-  <a id="expand-nav">≡</a>
+  <button type="button" id="expand-nav" aria-label="展开或收起导航目录" aria-controls="page-nav" aria-expanded="false">≡</button>
 </nav>
 </div>
 
 <article class="contents">
 
-<h1>404 &ndash; Page Not Found</h1>
+<h1>404 &ndash; 找不到页面</h1>
 
-<p>You seem to have reached a dead end. Did you get lost? Did I mislead you?
-Either way, you probably want to <a href="/">go back to the start.</a></p>
+<p>看来前面没路了。是你迷了路，还是我指错了方向？没关系，咱们先<a href="index.html">回到起点</a>吧。</p>
 
 <footer>
-Hand-crafted by Robert Nystrom&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2020</a>
+罗伯特·尼斯特龙（Robert Nystrom）著&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2020</a>
 </footer>
 </article>
 

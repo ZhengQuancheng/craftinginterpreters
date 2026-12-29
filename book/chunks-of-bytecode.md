@@ -1,31 +1,16 @@
-> If you find that you're spending almost all your time on theory, start turning
-> some attention to practical things; it will improve your theories. If you find
-> that you're spending almost all your time on practice, start turning some
-> attention to theoretical things; it will improve your practice.
+> 假如你发现自己几乎把全部时间都用在理论上，就分一点儿心思给实践吧，你的理论会因此而改进。假如你发现自己几乎把全部时间都用在实践上，就分一点儿心思给理论吧，你的实践也会因此而改进。
 >
-> <cite>Donald Knuth</cite>
+> <cite>高德纳</cite>
 
-We already have ourselves a complete implementation of Lox with jlox, so why
-isn't the book over yet? Part of this is because jlox relies on the <span
-name="metal">JVM</span> to do lots of things for us. If we want to understand
-how an interpreter works all the way down to the metal, we need to build those
-bits and pieces ourselves.
+有了 jlox，Lox 不就已经完整实现了吗？怎么这本书还没完？一部分原因在于，jlox 有许多事情都靠 <span name="metal">JVM</span> 替我们做了。要想一路追到硬件那一层，彻底弄懂解释器是怎么工作的，我们就得把这些零部件也亲手造出来。
 
 <aside name="metal">
 
-Of course, our second interpreter relies on the C standard library for basics
-like memory allocation, and the C compiler frees us from details of the
-underlying machine code we're running it on. Heck, that machine code is probably
-implemented in terms of microcode on the chip. And the C runtime relies on the
-operating system to hand out pages of memory. But we have to stop *somewhere* if
-this book is going to fit on your bookshelf.
+当然，写第二个解释器时，分配内存之类的基础工作还是要靠 C 标准库。至于底下运行的机器码长什么样，有 C 编译器在，也用不着我们操心。真要追究起来，那些机器指令到了芯片里，很可能又是用微码实现的。C 运行时还得靠操作系统分配内存页。可要想让你的书架还放得下这本书，咱们*总得*找个地方打住。
 
 </aside>
 
-An even more fundamental reason that jlox isn't sufficient is that it's too damn
-slow. A tree-walk interpreter is fine for some kinds of high-level, declarative
-languages. But for a general-purpose, imperative language -- even a "scripting"
-language like Lox -- it won't fly. Take this little script:
+光有 jlox 还不够，有个更根本的原因。它慢得实在离谱。对于某些高级的声明式语言，树遍历解释器倒是挺合适。可换成通用的命令式语言，哪怕是 Lox 这样的“脚本”语言，它也吃不消。就拿这个小脚本来说吧。
 
 ```lox
 fun fib(n) {
@@ -41,962 +26,617 @@ print after - before;
 
 <aside name="fib">
 
-This is a comically inefficient way to actually calculate Fibonacci numbers.
-Our goal is to see how fast the *interpreter* runs, not to see how fast of a
-program we can write. A slow program that does a lot of work -- pointless or not
--- is a good test case for that.
+真要算斐波那契数，这种做法低效得有点儿好笑。我们想测的是*解释器*跑得有多快，并不打算比谁能写出最快的程序。一个慢吞吞、要做大量工作的程序，甭管那些工作有没有意义，拿来做这个测试正好。
 
 </aside>
 
-On my laptop, that takes jlox about 72 seconds to execute. An equivalent C
-program finishes in half a second. Our dynamically typed scripting language is
-never going to be as fast as a statically typed language with manual memory
-management, but we don't need to settle for more than *two orders of magnitude*
-slower.
+在我的笔记本电脑上，jlox 跑这段代码大约要 72 秒。做同样事情的 C 程序，半秒钟就跑完了。咱们这门动态类型的脚本语言，要赶上手动管理内存的静态类型语言，恐怕有点儿难。可咱们也犯不着认命，就这么比人家慢上*两个多数量级*。
 
-We could take jlox and run it in a profiler and start tuning and tweaking
-hotspots, but that will only get us so far. The execution model -- walking the
-AST -- is fundamentally the wrong design. We can't micro-optimize that to the
-performance we want any more than you can polish an AMC Gremlin into an SR-71
-Blackbird.
+我们可以把 jlox 放进性能分析器里跑一跑，找出热点，逐处打磨。不过，这样能挤出来的性能终究有限。根子出在执行模型上。遍历 AST 这个设计本身就不适合我们的性能目标。想靠一点一滴的微优化达到目标，就好比想拿块抹布，把一辆 AMC 小破车擦成一架 SR-71“黑鸟”侦察机。
 
-We need to rethink the core model. This chapter introduces that model, bytecode,
-and begins our new interpreter, clox.
+得重新想想最核心的执行模型了。这一章就来认识这个新模型，也就是字节码，并动手写我们的新解释器 clox。
 
-## Bytecode?
+## 字节码是什么？ <!-- #bytecode -->
 
-In engineering, few choices are without trade-offs. To best understand why we're
-going with bytecode, let's stack it up against a couple of alternatives.
+做工程，几乎每个选择都伴随着取舍。要弄清我们为什么选字节码，最好的办法是把它跟另外几条路摆到一起比一比。
 
-### Why not walk the AST?
+### 为什么不继续遍历 AST？ <!-- #why-not-walk-the-ast -->
 
-Our existing interpreter has a couple of things going for it:
+现有的解释器有几样长处。
 
-*   Well, first, we already wrote it. It's done. And the main reason it's done
-    is because this style of interpreter is *really simple to implement*. The
-    runtime representation of the code directly maps to the syntax. It's
-    virtually effortless to get from the parser to the data structures we need
-    at runtime.
+*   头一条，嗯，我们已经把它写完了。完工了！而能顺利完工的主要原因，就是这类解释器*实现起来实在简单*。代码在运行时的表示跟语法直接对应。从语法分析器的输出到运行时所需的数据结构，几乎不用做什么转换。
 
-*   It's *portable*. Our current interpreter is written in Java and runs on any
-    platform Java supports. We could write a new implementation in C using the
-    same approach and compile and run our language on basically every platform
-    under the sun.
+*   它的*可移植性*好。现有解释器用 Java 编写，Java 支持什么平台，它就能在哪个平台上运行。用同样的思路再写一个 C 版本，天底下几乎随便什么平台，我们都能把解释器编译出来，让 Lox 跑起来。
 
-Those are real advantages. But, on the other hand, it's *not memory-efficient*.
-Each piece of syntax becomes an AST node. A tiny Lox expression like `1 + 2`
-turns into a slew of objects with lots of pointers between them, something like:
+这些都是实打实的优点。可另一方面，它实在*不省内存*。每个语法成分都成了一个 AST 节点。`1 + 2` 这么小一个 Lox 表达式，就要变出一大串对象，对象之间还有许多指针牵来牵去。大致是下面这样。
 
 <span name="header"></span>
 
 <aside name="header">
 
-The "(header)" parts are the bookkeeping information the Java virtual machine
-uses to support memory management and store the object's type. Those take up
-space too!
+图中标着“(header)”的部分是对象头。Java 虚拟机要用其中的信息来管理内存、记录对象的类型。这些信息也占地方！
 
 </aside>
 
-<img src="image/chunks-of-bytecode/ast.png" alt="The tree of Java objects created to represent '1 + 2'." />
+<img src="image/chunks-of-bytecode/ast.png" alt="表示 1 + 2 的 Expr.Binary 节点指向加号词法单元和两个 Expr.Literal 节点，字面量各指向一个装箱后的 Double 对象。" />
 
-Each of those pointers adds an extra 32 or 64 bits of overhead to the object.
-Worse, sprinkling our data across the heap in a loosely connected web of objects
-does bad things for <span name="locality">*spatial locality*</span>.
+每个指针都给对象多添了 32 位或 64 位的开销。更糟的是，这些对象全靠引用连在一起，数据散落在堆的各个角落，严重破坏了<span name="locality">*空间局部性*</span>（spatial locality）。
 
 <aside name="locality">
 
-I wrote [an entire chapter][gpp locality] about this exact problem in my first
-book, *Game Programming Patterns*, if you want to really dig in.
+想深入了解的话，我的第一本书《*游戏编程模式*》专门花了[整整一章][gpp locality]来讲这个问题。
 
 [gpp locality]: http://gameprogrammingpatterns.com/data-locality.html
 
 </aside>
 
-Modern CPUs process data way faster than they can pull it from RAM. To
-compensate for that, chips have multiple layers of caching. If a piece of memory
-it needs is already in the cache, it can be loaded more quickly. We're talking
-upwards of 100 *times* faster.
+现代 CPU 处理数据的速度，远比它从内存（RAM）中取数据的速度快。为了弥补这道差距，芯片里设有多级高速缓存。如果要用的那块内存已经在缓存里，加载起来就快多了。能快多少？有时能快*上百倍*。
 
-How does data get into that cache? The machine speculatively stuffs things in
-there for you. Its heuristic is pretty simple. Whenever the CPU reads a bit of
-data from RAM, it pulls in a whole little bundle of adjacent bytes and stuffs
-them in the cache.
+数据是怎么进缓存的呢？机器会猜一猜你接下来用得上什么，提前替你放进去。猜的办法很简单。每当 CPU 从内存里读取一点数据，就把旁边挨着的一小段字节一起取来，装进缓存。
 
-If our program next requests some data close enough to be inside that cache
-line, our CPU runs like a well-oiled conveyor belt in a factory. We *really*
-want to take advantage of this. To use the cache effectively, the way we
-represent code in memory should be dense and ordered like it's read.
+如果程序接下来要的数据离得够近，恰好也在这条缓存行（cache line）里，CPU 就能像工厂里上足了润滑油的传送带一样顺畅地运转。这个便宜我们*一定*要占。要让缓存充分发挥作用，代码在内存里就应该排得紧凑，排列顺序也要尽量贴近读取顺序。
 
-Now look up at that tree. Those sub-objects could be <span
-name="anywhere">*anywhere*</span>. Every step the tree-walker takes where it
-follows a reference to a child node may step outside the bounds of the cache and
-force the CPU to stall until a new lump of data can be slurped in from RAM. Just
-the *overhead* of those tree nodes with all of their pointer fields and object
-headers tends to push objects away from each other and out of the cache.
+现在回头看看上面的那棵树。那些子对象可能散落在内存里的<span name="anywhere">*任何地方*</span>。解释器每沿着一个引用走到子节点，都可能一步跨出缓存，迫使 CPU 停下来，等着从内存里再捞一批数据进来。光是树节点上的指针字段和对象头这些*额外开销*，往往就足以把对象彼此推远，挤出缓存。
 
 <aside name="anywhere">
 
-Even if the objects happened to be allocated in sequential memory when the
-parser first produced them, after a couple of rounds of garbage collection --
-which may move objects around in memory -- there's no telling where they'll be.
+即便语法分析器刚生成这些对象时，它们碰巧分配在连续的内存里，几轮垃圾回收过后，谁知道它们会在哪儿呢？有些垃圾回收器可是会在内存里挪动对象的。
 
 </aside>
 
-Our AST walker has other overhead too around interface dispatch and the Visitor
-pattern, but the locality issues alone are enough to justify a better code
-representation.
+遍历 AST 时，接口分派和访问者模式还会带来其他开销。不过，单是局部性这一项，就足以让我们另找一种更好的代码表示了。
 
-### Why not compile to native code?
+### 为什么不编译成本机代码？ <!-- #why-not-compile-to-native-code -->
 
-If you want to go *real* fast, you want to get all of those layers of
-indirection out of the way. Right down to the metal. Machine code. It even
-*sounds* fast. *Machine code.*
+要想跑得*真快*，最好把这一层层间接操作全都拿掉。一路直抵硬件。机器码。连*听起来*都快。来，念一遍，*机器码*。
 
-Compiling directly to the native instruction set the chip supports is what the
-fastest languages do. Targeting native code has been the most efficient option
-since way back in the early days when engineers actually <span
-name="hand">handwrote</span> programs in machine code.
+速度最快的那些语言，通常都直接编译成芯片支持的本机指令。早在计算机工程师还真得<span name="hand">手写</span>机器码程序的年代，生成本机代码就已经是执行效率最高的选择了。
 
 <aside name="hand">
 
-Yes, they actually wrote machine code by hand. On punched cards. Which,
-presumably, they punched *with their fists*.
+没错，他们真的用手写机器码。写在穿孔卡片上。英语里，给卡片打孔和挥拳都叫 punch。那些孔嘛，想必是他们*一拳一拳*打出来的。
 
 </aside>
 
-If you've never written any machine code, or its slightly more human-palatable
-cousin assembly code before, I'll give you the gentlest of introductions. Native
-code is a dense series of operations, encoded directly in binary. Each
-instruction is between one and a few bytes long, and is almost mind-numbingly
-low level. "Move a value from this address to this register." "Add the integers
-in these two registers." Stuff like that.
+如果你没写过机器码，连它那位对人类稍微友好一点儿的亲戚——汇编代码——也没写过，我就从头说起。本机代码是一串紧凑排列、直接用二进制编码的操作。每条指令通常只有一到几个字节长，干的活儿琐碎得叫人发麻。“把这个地址上的值搬到这个寄存器里。”“把这两个寄存器里的整数加起来。”诸如此类。
 
-The CPU cranks through the instructions, decoding and executing each one in
-order. There is no tree structure like our AST, and control flow is handled by
-jumping from one point in the code directly to another. No indirection, no
-overhead, no unnecessary skipping around or chasing pointers.
+CPU 一路向前，依次解码并执行指令。这里没有 AST 那样的树形结构。控制流靠直接从代码的一处跳到另一处来实现。既不用绕过一层层间接引用，也就省去了相应的开销，更不用无谓地跳来跳去，追着指针跑。
 
-Lightning fast, but that performance comes at a cost. First of all, compiling to
-native code ain't easy. Most chips in wide use today have sprawling Byzantine
-architectures with heaps of instructions that accreted over decades. They
-require sophisticated register allocation, pipelining, and instruction
-scheduling.
+快如闪电，可这份性能是有代价的。首先，想编译出本机代码可不容易。今天广泛使用的芯片，大多架构庞杂，几十年里积攒下了成堆的指令。想用好它们，就得精心分配寄存器、利用流水线、调度指令。
 
-And, of course, you've thrown <span name="back">portability</span> out. Spend a
-few years mastering some architecture and that still only gets you onto *one* of
-the several popular instruction sets out there. To get your language on all of
-them, you need to learn all of their instruction sets and write a separate back
-end for each one.
+还有，<span name="back">可移植性</span>当然也就丢到一边去了。花上几年吃透一种架构，结果也只能支持当今几种主流指令集中的*一种*。想让你的语言在哪儿都能跑，就得把这些指令集全都学一遍，再分别写一个后端。
 
 <aside name="back">
 
-The situation isn't entirely dire. A well-architected compiler lets you
-share the front end and most of the middle layer optimization passes across the
-different architectures you support. It's mainly the code generation and some of
-the details around instruction selection that you'll need to write afresh each
-time.
+局面也没那么惨。只要编译器架构设计得当，你所支持的各种架构可以共用前端和中端的大部分优化步骤。每次需要重新写的，主要是代码生成以及指令选择方面的一些细节。
 
-The [LLVM][] project gives you some of this out of the box. If your compiler
-outputs LLVM's own special intermediate language, LLVM in turn compiles that to
-native code for a plethora of architectures.
+[LLVM][llvm] 项目已经替你做好了其中一部分工作。只要你的编译器能输出 LLVM 专用的中间语言，LLVM 就能接手，把它编译成适用于众多架构的本机代码。
 
 [llvm]: https://llvm.org/
 
 </aside>
 
-### What is bytecode?
+### 字节码究竟是什么？ <!-- #what-is-bytecode -->
 
-Fix those two points in your mind. On one end, a tree-walk interpreter is
-simple, portable, and slow. On the other, native code is complex and
-platform-specific but fast. Bytecode sits in the middle. It retains the
-portability of a tree-walker -- we won't be getting our hands dirty with
-assembly code in this book. It sacrifices *some* simplicity to get a performance
-boost in return, though not as fast as going fully native.
+记住这两个极端。一端是树遍历解释器，简单、可移植，跑得慢。另一端是本机代码，复杂、依赖具体平台，跑得快。字节码就坐落在两者之间。它保留了树遍历解释器的可移植性，这本书里也就用不着撸起袖子去写汇编了。它牺牲了*一点儿*简单性，换来了性能提升，只是还赶不上彻底编译成本机代码的速度。
 
-Structurally, bytecode resembles machine code. It's a dense, linear sequence of
-binary instructions. That keeps overhead low and plays nice with the cache.
-However, it's a much simpler, higher-level instruction set than any real chip
-out there. (In many bytecode formats, each instruction is only a single byte
-long, hence "bytecode".)
+从结构上看，字节码很像机器码。它是一串紧凑的、按线性顺序排列的二进制指令。这种布局额外开销小，对缓存也很友好。不过，跟现实中的芯片相比，它的指令集简单得多，抽象层次也高得多。（许多字节码格式里，一条指令只占一个字节，“字节码”一名便由此而来。）
 
-Imagine you're writing a native compiler from some source language and you're
-given carte blanche to define the easiest possible architecture to target.
-Bytecode is kind of like that. It's an idealized fantasy instruction set that
-makes your life as the compiler writer easier.
+想象一下，你正在为某门源语言编写一个生成本机代码的编译器。现在，你手里有了全权，可以自己设计一种让编译器最容易生成代码的目标架构。字节码差不多就是这么回事。它是一套理想中的虚构指令集，让你这个编译器作者的日子好过些。
 
-The problem with a fantasy architecture, of course, is that it doesn't exist. We
-solve that by writing an *emulator* -- a simulated chip written in software that
-interprets the bytecode one instruction at a time. A *virtual machine (VM)*, if
-you will.
+虚构架构的问题，当然就在于它并不存在。解决办法是写一个*模拟器*，用软件模拟一块芯片，一次解释一条字节码指令。你也可以叫它*虚拟机*（virtual machine，简称 VM）。
 
-That emulation layer adds <span name="p-code">overhead</span>, which is a key
-reason bytecode is slower than native code. But in return, it gives us
-portability. Write our VM in a language like C that is already supported on all
-the machines we care about, and we can run our emulator on top of any hardware
-we like.
+这层模拟会增加<span name="p-code">开销</span>，这是字节码比本机代码慢的一个重要原因。作为回报，我们得到了可移植性。只要用 C 这样的语言来写虚拟机，而我们关心的机器又都已经支持 C，就能让模拟器在想用的任何硬件上跑起来。
 
 <aside name="p-code">
 
-One of the first bytecode formats was [p-code][], developed for Niklaus Wirth's
-Pascal language. You might think a PDP-11 running at 15MHz couldn't afford the
-overhead of emulating a virtual machine. But back then, computers were in their
-Cambrian explosion and new architectures appeared every day. Keeping up with the
-latest chips was worth more than squeezing the maximum performance from each
-one. That's why the "p" in p-code doesn't stand for "Pascal", but "portable".
+最早的字节码格式之一是 [p-code][p-code]，它是为尼克劳斯·维尔特（Niklaus Wirth）的 Pascal 语言开发的。你也许会想，一台主频只有 15 MHz 的 PDP-11，哪经得起再多模拟一层虚拟机的开销？可那时，计算机正经历一场“寒武纪大爆发”，每天都有新架构冒出来。跟上最新芯片的脚步，比从每种芯片上榨干最后一点性能更要紧。所以，p-code 里的“p”代表的是“portable”（可移植），而非“Pascal”。
 
 [p-code]: https://en.wikipedia.org/wiki/P-code_machine
 
 </aside>
 
-This is the path we'll take with our new interpreter, clox. We'll follow in the
-footsteps of the main implementations of Python, Ruby, Lua, OCaml, Erlang, and
-others. In many ways, our VM's design will parallel the structure of our
-previous interpreter:
+我们的新解释器 clox 就走这条路。Python、Ruby、Lua、OCaml、Erlang 等语言的主流实现，都是我们的前辈。在许多方面，虚拟机的设计跟上一个解释器的结构都能一一对应。
 
-<img src="image/chunks-of-bytecode/phases.png" alt="Phases of the two
-implementations. jlox is Parser to Syntax Trees to Interpreter. clox is Compiler
-to Bytecode to Virtual Machine." />
+<img src="image/chunks-of-bytecode/phases.png" alt="两套解释器的前端、代码表示和执行方式一一对应。" />
 
-Of course, we won't implement the phases strictly in order. Like our previous
-interpreter, we'll bounce around, building up the implementation one language
-feature at a time. In this chapter, we'll get the skeleton of the application in
-place and create the data structures needed to store and represent a chunk of
-bytecode.
+<div class="figure-caption">左边的 jlox 用语法分析器建起语法树，交给树遍历解释器执行。右边的 clox 用编译器生成字节码，交给虚拟机执行。</div>
 
-## Getting Started
+当然，我们不会严格按这几个阶段的先后顺序来写。跟上一个解释器一样，我们会在几个阶段之间来回穿梭，每次实现一项语言特性。这一章先搭好应用程序的骨架，再创建表示和存储一块字节码所需的数据结构。
 
-Where else to begin, but at `main()`? <span name="ready">Fire</span> up your
-trusty text editor and start typing.
+## 从哪里开始 <!-- #getting-started -->
+
+除了 `main()`，还能从哪儿开始呢？<span name="ready">打开</span>你用惯了的文本编辑器，敲起来吧。
 
 <aside name="ready">
 
-Now is a good time to stretch, maybe crack your knuckles. A little montage music
-wouldn't hurt either.
+这时候正适合伸个懒腰，掰掰手指，活动一下关节。要是再来点儿电影里主角苦练本事时的那种配乐，就更带劲了。
 
 </aside>
 
 ^code main-c
 
-From this tiny seed, we will grow our entire VM. Since C provides us with so
-little, we first need to spend some time amending the soil. Some of that goes
-into this header:
+整个虚拟机，就要从这粒小小的种子里长出来。C 提供的东西实在太少，我们得先花点儿工夫改良土壤。其中一部分准备工作放在这个头文件里。
 
 ^code common-h
 
-There are a handful of types and constants we'll use throughout the interpreter,
-and this is a convenient place to put them. For now, it's the venerable `NULL`,
-`size_t`, the nice C99 Boolean `bool`, and explicit-sized integer types --
-`uint8_t` and friends.
+有几个类型和常量，整个解释器到处都要用，放在这儿正方便。目前有两位老朋友 `NULL` 和 `size_t`，还有 C99 里好用的布尔类型 `bool`，以及 `uint8_t` 等指定位宽的整数类型。
 
-## Chunks of Instructions
+## 把指令组织成块 <!-- #chunks-of-instructions -->
 
-Next, we need a module to define our code representation. I've been using
-"chunk" to refer to sequences of bytecode, so let's make that the official name
-for that module.
+接下来，需要一个模块来定义代码的表示方式。我一直把一段字节码叫作“字节码块”（chunk），干脆就让它正式成为这个模块的名字吧。
 
 ^code chunk-h
 
-In our bytecode format, each instruction has a one-byte **operation code**
-(universally shortened to **opcode**). That number controls what kind of
-instruction we're dealing with -- add, subtract, look up variable, etc. We
-define those here:
+在我们的字节码格式里，每条指令都有一个占一字节的**操作码**（operation code，几乎总是缩写成 **opcode**）。这个数字决定指令要做哪种操作，加法、减法、查找变量，等等。我们在这里定义它们。
 
 ^code op-enum (1 before, 2 after)
 
-For now, we start with a single instruction, `OP_RETURN`. When we have a
-full-featured VM, this instruction will mean "return from the current function".
-I admit this isn't exactly useful yet, but we have to start somewhere, and this
-is a particularly simple instruction, for reasons we'll get to later.
+先从一条指令 `OP_RETURN` 开始。等虚拟机功能齐全了，它的意思就是“从当前函数返回”。我承认，眼下它没多大用处，可总得挑个地方起步。这条指令格外简单，至于为什么，稍后你就知道了。
 
-### A dynamic array of instructions
+### 用动态数组存放指令 <!-- #a-dynamic-array-of-instructions -->
 
-Bytecode is a series of instructions. Eventually, we'll store some other data
-along with the instructions, so let's go ahead and create a struct to hold it
-all.
+字节码就是一串指令。以后，我们还会把一些别的数据跟指令放在一起，所以不妨先建个结构体，统统装进去。
 
 ^code chunk-struct (1 before, 2 after)
 
-At the moment, this is simply a wrapper around an array of bytes. Since we don't
-know how big the array needs to be before we start compiling a chunk, it must be
-dynamic. Dynamic arrays are one of my favorite data structures. That sounds like
-claiming vanilla is my favorite ice cream <span name="flavor">flavor</span>, but
-hear me out. Dynamic arrays provide:
+目前，它只是给一个字节数组包了一层壳。开始编译一个字节码块之前，并不知道需要多大的数组，所以这个数组得是动态的。动态数组是我最喜欢的数据结构之一。这话听起来大概就像说，我最喜欢的冰激凌<span name="flavor">口味</span>是香草味，一点儿新意也没有。不过，先听我说完。动态数组有以下优点。
 
 <aside name="flavor">
 
-Butter pecan is actually my favorite.
+其实，我最喜欢的是黄油碧根果味。
 
 </aside>
 
-* Cache-friendly, dense storage
+* 存储紧凑，对缓存友好。
 
-* Constant-time indexed element lookup
+* 按下标查找元素只需常数时间。
 
-* Constant-time appending to the end of the array
+* 在数组末尾追加元素，均摊下来也只需常数时间。
 
-Those features are exactly why we used dynamic arrays all the time in jlox under
-the guise of Java's ArrayList class. Now that we're in C, we get to roll our
-own. If you're rusty on dynamic arrays, the idea is pretty simple. In addition
-to the array itself, we keep two numbers: the number of elements in the array we
-have allocated ("capacity") and how many of those allocated entries are actually
-in use ("count").
+正因为有这些优点，写 jlox 时我们才会一再用到动态数组，只是它披着 Java 的 ArrayList 类这件外衣。现在换了 C，咱们可以自己写一个了。如果你对动态数组有点儿生疏了，原理其实很简单。除了数组本身，再记住两个数。一个是已经分配的空间能容纳多少个元素，也就是“容量”（capacity）。另一个是其中实际用掉了多少个位置，也就是“元素个数”（count）。
 
 ^code count-and-capacity (1 before, 2 after)
 
-When we add an element, if the count is less than the capacity, then there is
-already available space in the array. We store the new element right in there
-and bump the count.
+添加元素时，如果元素个数还小于容量，数组里就有现成的空位。直接把新元素放进去，再把元素个数加一。
 
-<img src="image/chunks-of-bytecode/insert.png" alt="Storing an element in an
-array that has enough capacity." />
+<img src="image/chunks-of-bytecode/insert.png" alt="容量是 4，已存了 3 个元素。先把 16 写进最后一个空位，再把 count 从 3 加到 4。" />
 
-If we have no spare capacity, then the process is a little more involved.
+如果没有空位，步骤就要多一点儿了。
 
-<img src="image/chunks-of-bytecode/grow.png" alt="Growing the dynamic array
-before storing an element." class="wide" />
+<img src="image/chunks-of-bytecode/grow.png" alt="把 4 个元素复制到新数组，容量翻倍到 8。释放旧数组，更新指针，写入 25，再把 count 增加到 5。" class="wide" />
 
-1.  <span name="amortized">Allocate</span> a new array with more capacity.
-2.  Copy the existing elements from the old array to the new one.
-3.  Store the new `capacity`.
-4.  Delete the old array.
-5.  Update `code` to point to the new array.
-6.  Store the element in the new array now that there is room.
-7.  Update the `count`.
+1.  <span name="amortized">分配</span>一个容量更大的新数组。
+2.  把旧数组里的现有元素复制到新数组里。
+3.  记下新的 `capacity`。
+4.  释放旧数组。
+5.  更新 `code`，让它指向新数组。
+6.  现在有地方了，把新元素存进新数组。
+7.  更新 `count`。
 
 <aside name="amortized">
 
-Copying the existing elements when you grow the array makes it seem like
-appending an element is *O(n)*, not *O(1)* like I said above. However, you need
-to do this copy step only on *some* of the appends. Most of the time, there is
-already extra capacity, so you don't need to copy.
+扩容时要复制已有的元素。这样看来，追加一个元素的时间复杂度岂不是 *O(n)*，怎么会是刚才说的 *O(1)* 呢？关键在于，只有*一部分*追加操作需要复制。绝大多数时候，数组里都有富余的空间，用不着复制。
 
-To understand how this works, we need [**amortized
-analysis**](https://en.wikipedia.org/wiki/Amortized_analysis). That shows us
-that as long as we grow the array by a multiple of its current size, when we
-average out the cost of a *sequence* of appends, each append is *O(1)*.
+想弄明白其中的道理，得用到[**摊还分析**](https://en.wikipedia.org/wiki/Amortized_analysis)（amortized analysis）。它能告诉我们，只要每次都按固定倍数扩大数组容量，把*一连串*追加操作的开销平摊下来，每次追加的时间复杂度就是 *O(1)*。
 
 </aside>
 
-We have our struct ready, so let's implement the functions to work with it. C
-doesn't have constructors, so we declare a function to initialize a new chunk.
+结构体就绪了，接着实现操作它的函数。C 没有构造器，所以我们声明一个函数，专门用来初始化新的字节码块。
 
 ^code init-chunk-h (1 before, 2 after)
 
-And implement it thusly:
+实现如下。
 
 ^code chunk-c
 
-The dynamic array starts off completely empty. We don't even allocate a raw
-array yet. To append a byte to the end of the chunk, we use a new function.
+动态数组起初空空如也，连底下那块真正的数组空间都还没分配。要在字节码块末尾追加一个字节，我们再写个函数。
 
 ^code write-chunk-h (1 before, 2 after)
 
-This is where the interesting work happens.
+有意思的工作就发生在这里。
 
 ^code write-chunk
 
-The first thing we need to do is see if the current array already has capacity
-for the new byte. If it doesn't, then we first need to grow the array to make
-room. (We also hit this case on the very first write when the array is `NULL`
-and `capacity` is 0.)
+第一件事，看看当前数组还有没有地方放这个新字节。如果没有，就得先给数组扩容。（头一次写入时也会走到这一步。那时数组指针是 `NULL`，`capacity` 为 0。）
 
-To grow the array, first we figure out the new capacity and grow the array to
-that size. Both of those lower-level memory operations are defined in a new
-module.
+扩容要先算出新容量，再把数组扩到那么大。这两项较底层的内存操作，都放到一个新模块里定义。
 
 ^code chunk-c-include-memory (1 before, 2 after)
 
-This is enough to get us started.
+刚开始，有下面这些就够了。
 
 ^code memory-h
 
-This macro calculates a new capacity based on a given current capacity. In order
-to get the performance we want, the important part is that it *scales* based on
-the old size. We grow by a factor of two, which is pretty typical. 1.5&times; is
-another common choice.
+这个宏根据当前容量算出新容量。要达到我们期望的性能，关键是按照原有大小*成比例*地增长。我们每次把容量翻一番，这是很典型的做法。每次扩到原来的 1.5 倍也很常见。
 
-We also handle when the current capacity is zero. In that case, we jump straight
-to eight elements instead of starting at one. That <span
-name="profile">avoids</span> a little extra memory churn when the array is very
-small, at the expense of wasting a few bytes on very small chunks.
+还要处理当前容量为零的情况。这时，我们一上来就分配八个元素的空间，跳过从一个元素开始的阶段。这样可以<span name="profile">避免</span>数组还很小时频繁地分配和释放内存，代价是很小的字节码块可能会浪费几个字节。
 
 <aside name="profile">
 
-I picked the number eight somewhat arbitrarily for the book. Most dynamic array
-implementations have a minimum threshold like this. The right way to pick a
-value for this is to profile against real-world usage and see which constant
-makes the best performance trade-off between extra grows versus wasted space.
+书里选八这个数，我多少有点儿随意。大多数动态数组实现都有一个类似的最小容量。真要挑得合适，得拿实际使用场景做性能分析，看看取哪个常量，能在额外的扩容次数和浪费的空间之间取得最好的平衡。
 
 </aside>
 
-Once we know the desired capacity, we create or grow the array to that size
-using `GROW_ARRAY()`.
+知道需要多大容量后，就用 `GROW_ARRAY()` 创建相应大小的数组，或者把现有数组扩到这个大小。
 
 ^code grow-array (2 before, 2 after)
 
-This macro pretties up a function call to `reallocate()` where the real work
-happens. The macro itself takes care of getting the size of the array's element
-type and casting the resulting `void*` back to a pointer of the right type.
+这个宏把一次对 `reallocate()` 的调用包装得顺眼了些。真正干活的是函数，宏负责算出数组元素类型的大小，再把返回的 `void*` 转换回正确类型的指针。
 
-This `reallocate()` function is the single function we'll use for all dynamic
-memory management in clox -- allocating memory, freeing it, and changing the
-size of an existing allocation. Routing all of those operations through a single
-function will be important later when we add a garbage collector that needs to
-keep track of how much memory is in use.
+整个 clox 的动态内存管理都将经由这一个 `reallocate()` 函数来完成。分配内存、释放内存、调整已分配内存的大小，统统走这道门。等以后加上垃圾回收器，需要跟踪一共用了多少内存时，这样做就很重要了。
 
-The two size arguments passed to `reallocate()` control which operation to
-perform:
+传给 `reallocate()` 的两个大小参数决定了要执行哪一种操作。
 
 <table>
   <thead>
     <tr>
       <td>oldSize</td>
       <td>newSize</td>
-      <td>Operation</td>
+      <td>操作</td>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>0</td>
-      <td>Non&#8209;zero</td>
-      <td>Allocate new block.</td>
+      <td>非零</td>
+      <td>分配一块新内存。</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
+      <td>非零</td>
       <td>0</td>
-      <td>Free allocation.</td>
+      <td>释放已分配的内存。</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
-      <td>Smaller&nbsp;than&nbsp;<code>oldSize</code></td>
-      <td>Shrink existing allocation.</td>
+      <td>非零</td>
+      <td>大于零且小于 <code>oldSize</code></td>
+      <td>缩小现有内存块。</td>
     </tr>
     <tr>
-      <td>Non&#8209;zero</td>
-      <td>Larger&nbsp;than&nbsp;<code>oldSize</code></td>
-      <td>Grow existing allocation.</td>
+      <td>非零</td>
+      <td>大于 <code>oldSize</code></td>
+      <td>扩大现有内存块。</td>
     </tr>
   </tbody>
 </table>
 
-That sounds like a lot of cases to handle, but here's the implementation:
+听起来要处理的情况很多，看看实现吧。
 
 ^code memory-c
 
-When `newSize` is zero, we handle the deallocation case ourselves by calling
-`free()`. Otherwise, we rely on the C standard library's `realloc()` function.
-That function conveniently supports the other three aspects of our policy. When
-`oldSize` is zero, `realloc()` is equivalent to calling `malloc()`.
+当 `newSize` 为零时，我们自己调用 `free()` 释放内存。其余情况交给 C 标准库的 `realloc()` 函数。巧得很，另外三种操作它都支持。按照这里的调用约定，`oldSize` 为零时传入的是空指针，此时调用 `realloc()` 就相当于调用 `malloc()`。
 
-The interesting cases are when both `oldSize` and `newSize` are not zero. Those
-tell `realloc()` to resize the previously allocated block. If the new size is
-smaller than the existing block of memory, it simply <span
-name="shrink">updates</span> the size of the block and returns the same pointer
-you gave it. If the new size is larger, it attempts to grow the existing block
-of memory.
+有意思的是 `oldSize` 和 `newSize` 都不为零的情况。这时，我们让 `realloc()` 调整先前分配的内存块的大小。如果要的空间比原来小，分配器通常只要<span name="shrink">更新</span>内存块的大小，就能把传进去的指针原样返回（不过，C 并不保证地址不变）。如果要的空间更大，它会尝试就地扩展原来的内存块。
 
-It can do that only if the memory after that block isn't already in use. If
-there isn't room to grow the block, `realloc()` instead allocates a *new* block
-of memory of the desired size, copies over the old bytes, frees the old block,
-and then returns a pointer to the new block. Remember, that's exactly the
-behavior we want for our dynamic array.
+要就地扩展，紧跟在这块内存后面的空间就必须还没被占用。如果腾不出地方，而别处又有足够的空间，`realloc()` 就另外分配一块所需大小的*新*内存，把旧内存里的字节复制过去，释放旧内存，再返回指向新内存块的指针。还记得吗？这正是我们给动态数组扩容时想要的行为。
 
-Because computers are finite lumps of matter and not the perfect mathematical
-abstractions computer science theory would have us believe, allocation can fail
-if there isn't enough memory and `realloc()` will return `NULL`. We should
-handle that.
+计算机毕竟是用有限的物质堆出来的东西，跟计算机科学理论里那些完美的数学抽象还有些差距。内存不够时，分配就可能失败，`realloc()` 会返回 `NULL`。我们得处理一下。
 
 ^code out-of-memory (1 before, 1 after)
 
-There's not really anything *useful* that our VM can do if it can't get the
-memory it needs, but we at least detect that and abort the process immediately
-instead of returning a `NULL` pointer and letting it go off the rails later.
+拿不到所需的内存，虚拟机也做不了什么*有用*的事了。不过，至少可以当场发现问题，立刻终止进程，免得把 `NULL` 指针传回去，过一会儿才在别处闹出乱子。
 
 <aside name="shrink">
 
-Since all we passed in was a bare pointer to the first byte of memory, what does
-it mean to "update" the block's size? Under the hood, the memory allocator
-maintains additional bookkeeping information for each block of heap-allocated
-memory, including its size.
+传进去的明明只有一个指向首字节的指针，所谓“更新”内存块的大小，又是怎么回事？原来，内存分配器在幕后给堆上分配的每一块内存都记了一笔账，其中就包括这块内存的大小。
 
-Given a pointer to some previously allocated memory, it can find this
-bookkeeping information, which is necessary to be able to cleanly free it. It's
-this size metadata that `realloc()` updates.
+拿到指向先前分配的内存的指针，分配器就能找到相应的记录。要想把内存干净地释放掉，也得有这些信息才行。`realloc()` 更新的就是记录大小的这份元数据。
 
-Many implementations of `malloc()` store the allocated size in memory right
-*before* the returned address.
+许多 `malloc()` 实现会在返回给调用者的那块内存*正前方*，留出一点空间记录分配的大小。
 
 </aside>
 
-OK, we can create new chunks and write instructions to them. Are we done? Nope!
-We're in C now, remember, we have to manage memory ourselves, like in Ye Olden
-Times, and that means *freeing* it too.
+好了，新字节码块能创建了，指令也能写进去了。完事了吗？还没呢！别忘了，我们现在用的是 C，得像上古时代那样亲自管理内存，这可也包括*释放*内存。
 
 ^code free-chunk-h (1 before, 1 after)
 
-The implementation is:
+实现如下。
 
 ^code free-chunk
 
-We deallocate all of the memory and then call `initChunk()` to zero out the
-fields leaving the chunk in a well-defined empty state. To free the memory, we
-add one more macro.
+我们释放掉分配的所有内存，再调用 `initChunk()` 把各字段清零。这样，字节码块就回到了一个定义明确的空状态。为释放内存，再添一个宏。
 
 ^code free-array (3 before, 2 after)
 
-Like `GROW_ARRAY()`, this is a wrapper around a call to `reallocate()`. This one
-frees the memory by passing in zero for the new size. I know, this is a lot of
-boring low-level stuff. Don't worry, we'll get a lot of use out of these in
-later chapters and will get to program at a higher level. Before we can do that,
-though, we gotta lay our own foundation.
+跟 `GROW_ARRAY()` 一样，它也包装了对 `reallocate()` 的调用。这次把新大小传成零，就能释放内存。我知道，这些底层细节琐碎又枯燥。别急，后面几章里它们会反复派上用场，我们就能在更高的层次上写程序了。不过，在那之前，总得先把自己的地基打好。
 
-## Disassembling Chunks
+## 反汇编字节码块 <!-- #disassembling-chunks -->
 
-Now we have a little module for creating chunks of bytecode. Let's try it out by
-hand-building a sample chunk.
+现在，我们有了一个用来创建字节码块的小模块。亲手组装一个示例块，试试它吧。
 
 ^code main-chunk (1 before, 1 after)
 
-Don't forget the include.
+别忘了包含头文件。
 
 ^code main-include-chunk (1 before, 2 after)
 
-Run that and give it a try. Did it work? Uh... who knows? All we've done is push
-some bytes around in memory. We have no human-friendly way to see what's
-actually inside that chunk we made.
+跑起来试试看。成功了吗？呃……谁知道呢？我们只是在内存里摆弄了几个字节。想看一眼刚建好的块里究竟有什么，还缺个能让人看得懂的办法。
 
-To fix this, we're going to create a **disassembler**. An **assembler** is an
-old-school program that takes a file containing human-readable mnemonic names
-for CPU instructions like "ADD" and "MULT" and translates them to their binary
-machine code equivalent. A *dis*assembler goes in the other direction -- given a
-blob of machine code, it spits out a textual listing of the instructions.
+为此，我们要写一个**反汇编器**（disassembler）。**汇编器**（assembler）是个老派程序。它读入一个文件，里面用“ADD”“MULT”这类人能看懂的助记符来表示 CPU 指令，然后把它们翻译成对应的二进制机器码。*反*汇编器则往回走。喂给它一段机器码，它就吐出一份文本形式的指令清单。
 
-We'll implement something <span name="printer">similar</span>. Given a chunk, it
-will print out all of the instructions in it. A Lox *user* won't use this, but
-we Lox *maintainers* will certainly benefit since it gives us a window into the
-interpreter's internal representation of code.
+我们也来做件<span name="printer">类似</span>的事。给它一个字节码块，它就把块里的指令全部打印出来。Lox 的*用户*用不着这个工具，可对我们这些 Lox 的*维护者*来说，它就像一扇窗，透过它可以看清解释器内部是怎么表示代码的。
 
 <aside name="printer">
 
-In jlox, our analogous tool was the [AstPrinter class][].
+在 jlox 里，起类似作用的工具是 [AstPrinter 类][astprinter class]。
 
 [astprinter class]: representing-code.html#a-not-very-pretty-printer
 
 </aside>
 
-In `main()`, after we create the chunk, we pass it to the disassembler.
+在 `main()` 里创建好字节码块后，把它交给反汇编器。
 
 ^code main-disassemble-chunk (2 before, 1 after)
 
-Again, we whip up <span name="module">yet another</span> module.
+为此，我们<span name="module">又要</span>搭一个新模块。
 
 <aside name="module">
 
-I promise you we won't be creating this many new files in later chapters.
+我向你保证，后面几章不会再像这样一口气建这么多新文件了。
 
 </aside>
 
 ^code main-include-debug (1 before, 2 after)
 
-Here's that header:
+头文件如下。
 
 ^code debug-h
 
-In `main()`, we call `disassembleChunk()` to disassemble all of the instructions
-in the entire chunk. That's implemented in terms of the other function, which
-just disassembles a single instruction. It shows up here in the header because
-we'll call it from the VM in later chapters.
+在 `main()` 里，我们调用 `disassembleChunk()` 反汇编整个块里的所有指令。它的实现要用到另一个函数，后者一次只反汇编一条指令。之所以把后者也放进头文件里声明，是因为后面几章还要从虚拟机里调用它。
 
-Here's a start at the implementation file:
+实现文件先这样开头。
 
 ^code debug-c
 
-To disassemble a chunk, we print a little header (so we can tell *which* chunk
-we're looking at) and then crank through the bytecode, disassembling each
-instruction. The way we iterate through the code is a little odd. Instead of
-incrementing `offset` in the loop, we let `disassembleInstruction()` do it for
-us. When we call that function, after disassembling the instruction at the given
-offset, it returns the offset of the *next* instruction. This is because, as
-we'll see later, instructions can have different sizes.
+反汇编一个字节码块时，先打印一行简短的标题（好让人看得出眼下看的是*哪一个*块），再顺着字节码往后走，逐条反汇编指令。遍历代码的方式稍有些特别。我们没在循环里直接给 `offset` 加一，而是让 `disassembleInstruction()` 替我们推进位置。这个函数反汇编完给定偏移量处的指令后，会返回*下一条*指令的偏移量。稍后我们会看到，各条指令的长度可能不一样。
 
-The core of the "debug" module is this function:
+“debug”模块的核心就是下面这个函数。
 
 ^code disassemble-instruction
 
-First, it prints the byte offset of the given instruction -- that tells us where
-in the chunk this instruction is. This will be a helpful signpost when we start
-doing control flow and jumping around in the bytecode.
+首先，打印给定指令的字节偏移量。它告诉我们，这条指令在块里的什么位置。等我们开始实现控制流，在字节码里跳来跳去时，这会是个很有用的路标。
 
-Next, it reads a single byte from the bytecode at the given offset. That's our
-opcode. We <span name="switch">switch</span> on that. For each kind of
-instruction, we dispatch to a little utility function for displaying it. On the
-off chance that the given byte doesn't look like an instruction at all -- a bug
-in our compiler -- we print that too. For the one instruction we do have,
-`OP_RETURN`, the display function is:
+接着，从字节码里给定的偏移位置读出一个字节。这就是操作码。我们根据它<span name="switch">选择分支</span>，把每种指令分派给一个小工具函数来显示。万一读出的字节压根儿就不像条指令，那说明编译器出了 bug，我们也把它打印出来。目前只有一条指令 `OP_RETURN`，显示它的函数如下。
 
 <aside name="switch">
 
-We have only one instruction right now, but this switch will grow throughout the
-rest of the book.
+现在我们只有一条指令，不过从这里到全书结束，这个 switch 会越长越大。
 
 </aside>
 
 ^code simple-instruction
 
-There isn't much to a return instruction, so all it does is print the name of
-the opcode, then return the next byte offset past this instruction. Other
-instructions will have more going on.
+返回指令没什么复杂的，打印出操作码的名字，再返回紧跟在这条指令之后的那个字节的偏移量就行。其他指令要做的事会多一些。
 
-If we run our nascent interpreter now, it actually prints something:
+现在运行这个刚刚成形的解释器，它真能打出点儿东西来了。
 
 ```text
 == test chunk ==
 0000 OP_RETURN
 ```
 
-It worked! This is sort of the "Hello, world!" of our code representation. We
-can create a chunk, write an instruction to it, and then extract that
-instruction back out. Our encoding and decoding of the binary bytecode is
-working.
+成功了！这差不多就是我们的代码表示迎来的第一声“Hello, world!”。我们能创建一个块，往里面写一条指令，再把这条指令读出来。二进制字节码的编码和解码已经跑通了。
 
-## Constants
+## 常量 <!-- #constants -->
 
-Now that we have a rudimentary chunk structure working, let's start making it
-more useful. We can store *code* in chunks, but what about *data*? Many values
-the interpreter works with are created at runtime as the result of operations.
+最基本的字节码块结构已经能用了，接下来让它多干点儿事。块里可以存*代码*了，那*数据*呢？解释器处理的许多值，都是在运行时通过运算产生的。
 
 ```lox
 1 + 2;
 ```
 
-The value 3 appears nowhere in the code here. However, the literals `1` and `2`
-do. To compile that statement to bytecode, we need some sort of instruction that
-means "produce a constant" and those literal values need to get stored in the
-chunk somewhere. In jlox, the Expr.Literal AST node held the value. We need a
-different solution now that we don't have a syntax tree.
+这段代码里没有任何地方写着数值 3，可字面量 `1` 和 `2` 却是明明白白写出来的。要把这条语句编译成字节码，得有一种指令，意思是“给我一个常量”，而这些字面量的值也得存在块里的某个地方。写 jlox 时，值放在 AST 的 Expr.Literal 节点里。如今没了语法树，得另想办法。
 
-### Representing values
+### 值的表示 <!-- #representing-values -->
 
-We won't be *running* any code in this chapter, but since constants have a foot
-in both the static and dynamic worlds of our interpreter, they force us to start
-thinking at least a little bit about how our VM should represent values.
+这一章还不会*执行*任何字节码。可常量一只脚站在解释器的静态世界里，另一只脚已经迈进了动态世界。这就迫使我们现在多少得想一想，虚拟机该怎样表示值。
 
-For now, we're going to start as simple as possible -- we'll support only
-double-precision, floating-point numbers. This will obviously expand over time,
-so we'll set up a new module to give ourselves room to grow.
+眼下怎么简单怎么来，先只支持双精度浮点数。这一块以后显然还要不断扩充，所以我们新建一个模块，给自己留出发挥的空间。
 
 ^code value-h
 
-This typedef abstracts how Lox values are concretely represented in C. That way,
-we can change that representation without needing to go back and fix existing
-code that passes around values.
+这个 typedef 隐藏了 Lox 的值在 C 中具体如何表示。这样，以后换一种表示方式，就用不着回头去改已有代码中每个传递值的地方了。
 
-Back to the question of where to store constants in a chunk. For small
-fixed-size values like integers, many instruction sets store the value directly
-in the code stream right after the opcode. These are called **immediate
-instructions** because the bits for the value are immediately after the opcode.
+回到刚才的问题。常量该放在字节码块的什么地方？对于整数这样尺寸固定、个头又小的值，许多指令集干脆把值直接放进指令流，紧跟在操作码后面。这个值叫作立即数，这样的指令就叫作**立即数指令**（immediate instruction）。
 
-That doesn't work well for large or variable-sized constants like strings. In a
-native compiler to machine code, those bigger constants get stored in a separate
-"constant data" region in the binary executable. Then, the instruction to load a
-constant has an address or offset pointing to where the value is stored in that
-section.
+对于字符串这样可能很大、长度又不固定的常量，这招就不大合适了。编译器生成本机代码时，通常会把这些较大的常量放在二进制可执行文件里单独的“常量数据”区。加载常量的指令里则放一个地址或偏移量，指向值在那片区域里的存储位置。
 
-Most virtual machines do something similar. For example, the Java Virtual
-Machine [associates a **constant pool**][jvm const] with each compiled class.
-That sounds good enough for clox to me. Each chunk will carry with it a list of
-the values that appear as literals in the program. To keep things <span
-name="immediate">simpler</span>, we'll put *all* constants in there, even simple
-integers.
+大多数虚拟机也采用类似的做法。比如，Java 虚拟机会为每个编译后的类[关联一个**常量池**][jvm const]（constant pool）。我看，clox 用这招也挺好。我们给每个字节码块都配一个常量池，用一张常量表来保存程序中以字面量形式出现的值。为了<span name="immediate">简单</span>起见，*所有*常量都放在里面，连最简单的整数也不例外。
 
 [jvm const]: https://docs.oracle.com/javase/specs/jvms/se7/html/jvms-4.html#jvms-4.4
 
 <aside name="immediate">
 
-In addition to needing two kinds of constant instructions -- one for immediate
-values and one for constants in the constant table -- immediates also force us
-to worry about alignment, padding, and endianness. Some architectures aren't
-happy if you try to say, stuff a 4-byte integer at an odd address.
+要是用立即数，光加载常量的指令就得准备两种，一种处理立即数，另一种去常量表里取值。我们还得操心对齐、填充和字节序之类的问题。比如，有些架构就很不喜欢你把一个 4 字节的整数塞到奇数地址上。
 
 </aside>
 
-### Value arrays
+### 值数组 <!-- #value-arrays -->
 
-The constant pool is an array of values. The instruction to load a constant
-looks up the value by index in that array. As with our <span
-name="generic">bytecode</span> array, the compiler doesn't know how big the
-array needs to be ahead of time. So, again, we need a dynamic one. Since C
-doesn't have generic data structures, we'll write another dynamic array data
-structure, this time for Value.
+这张常量表就是一个由值组成的数组。加载常量的指令用下标在这个数组中查找值。跟<span name="generic">字节码</span>数组一样，编译器事先不知道这个数组要多大，所以又得用动态数组。C 没有现成的泛型数据结构，我们得再写一个动态数组，这次用来存放 Value。
 
 <aside name="generic">
 
-Defining a new struct and manipulation functions each time we need a dynamic
-array of a different type is a chore. We could cobble together some preprocessor
-macros to fake generics, but that's overkill for clox. We won't need many more
-of these.
+每换一种元素类型，就得给动态数组重新定义一个结构体，再配一套操作函数，确实麻烦。我们也可以拿预处理器宏拼凑一套仿制的泛型，不过对 clox 来说，那就有点儿小题大做了。这样的数组以后也用不了几种。
 
 </aside>
 
 ^code value-array (1 before, 2 after)
 
-As with the bytecode array in Chunk, this struct wraps a pointer to an array
-along with its allocated capacity and the number of elements in use. We also
-need the same three functions to work with value arrays.
+跟 Chunk 里的字节码数组一样，这个结构体封装了一个指向数组的指针、已经分配的容量，以及实际使用的元素个数。操作值数组，也需要跟之前一样的三个函数。
 
 ^code array-fns-h (1 before, 2 after)
 
-The implementations will probably give you déjà vu. First, to create a new one:
+看到实现，你大概会有种似曾相识的感觉。先创建一个新数组。
 
 ^code value-c
 
-Once we have an initialized array, we can start <span name="add">adding</span>
-values to it.
+数组初始化好了，就可以往里面<span name="add">添加</span>值了。
 
 <aside name="add">
 
-Fortunately, we don't need other operations like insertion and removal.
+好在我们用不着插入、删除之类的其他操作。
 
 </aside>
 
 ^code write-value-array
 
-The memory-management macros we wrote earlier do let us reuse some of the logic
-from the code array, so this isn't too bad. Finally, to release all memory used
-by the array:
+先前写的内存管理宏，让我们复用了处理代码数组时的一部分逻辑，写起来倒也没那么费事。最后，释放数组占用的所有内存。
 
 ^code free-value-array
 
-Now that we have growable arrays of values, we can add one to Chunk to store the
-chunk's constants.
+有了能自动扩容的值数组，就可以往 Chunk 里放一个，用来保存这个块里的常量。
 
 ^code chunk-constants (1 before, 1 after)
 
-Don't forget the include.
+别忘了包含头文件。
 
 ^code chunk-h-include-value (1 before, 2 after)
 
-Ah, C, and its Stone Age modularity story. Where were we? Right. When we
-initialize a new chunk, we initialize its constant list too.
+唉，C 啊，模块化的手段还停留在石器时代。刚才说到哪儿了？对了，初始化新的字节码块时，也要初始化它的常量列表。
 
 ^code chunk-init-constant-array (1 before, 1 after)
 
-Likewise, we free the constants when we free the chunk.
+同样，释放字节码块时，也要释放常量数组。
 
 ^code chunk-free-constants (1 before, 1 after)
 
-Next, we define a convenience method to add a new constant to the chunk. Our
-yet-to-be-written compiler could write to the constant array inside Chunk
-directly -- it's not like C has private fields or anything -- but it's a little
-nicer to add an explicit function.
+接下来，定义一个方便我们往块里添加常量的函数。以后写编译器时，当然也可以直接往 Chunk 内部的常量数组里写数据，反正 C 又没有什么私有字段。不过，专门提供一个函数总归更顺手些。
 
 ^code add-constant-h (1 before, 2 after)
 
-Then we implement it.
+然后实现它。
 
 ^code add-constant
 
-After we add the constant, we return the index where the constant was appended
-so that we can locate that same constant later.
+把常量追加到数组末尾之后，我们返回它所在的下标，以后就能凭这个下标找到同一个常量。
 
-### Constant instructions
+### 常量指令 <!-- #constant-instructions -->
 
-We can *store* constants in chunks, but we also need to *execute* them. In a
-piece of code like:
+现在，常量可以*存*进字节码块了，可我们还得能*执行*加载常量的操作。比如这段代码。
 
 ```lox
 print 1;
 print 2;
 ```
 
-The compiled chunk needs to not only contain the values 1 and 2, but know *when*
-to produce them so that they are printed in the right order. Thus, we need an
-instruction that produces a particular constant.
+编译出来的块既要包含 1 和 2 这两个值，还得知道*何时*分别产生它们，才能按正确的顺序把它们打印出来。因此，我们需要一条能够产生指定常量的指令。
 
 ^code op-constant (1 before, 1 after)
 
-When the VM executes a constant instruction, it <span name="load">"loads"</span>
-the constant for use. This new instruction is a little more complex than
-`OP_RETURN`. In the above example, we load two different constants. A single
-bare opcode isn't enough to know *which* constant to load.
+虚拟机执行常量指令时，会把常量<span name="load">“加载”</span>进来，供后面使用。这条新指令比 `OP_RETURN` 稍微复杂些。刚才的例子里，我们要加载两个不同的常量。光凭一个光秃秃的操作码，怎么知道该加载*哪一个*？
 
 <aside name="load">
 
-I'm being vague about what it means to "load" or "produce" a constant because we
-haven't learned how the virtual machine actually executes code at runtime yet.
-For that, you'll have to wait until you get to (or skip ahead to, I suppose) the
-[next chapter][vm].
+我对“加载”或“产生”一个常量究竟意味着什么，说得有些含糊。因为我们还没讲到虚拟机在运行时到底怎么执行代码。想知道的话，得等到[下一章][vm]了（当然，你也可以直接翻过去）。
 
 [vm]: a-virtual-machine.html
 
 </aside>
 
-To handle cases like this, our bytecode -- like most others -- allows
-instructions to have <span name="operand">**operands**</span>. These are stored
-as binary data immediately after the opcode in the instruction stream and let us
-parameterize what the instruction does.
+为应对这种情况，我们跟大多数字节码一样，允许指令带上<span name="operand">**操作数**</span>（operand）。操作数以二进制数据的形式存放在指令流里，紧跟在操作码之后，让我们能给指令的操作指定参数。
 
-<img src="image/chunks-of-bytecode/format.png" alt="OP_CONSTANT is a byte for
-the opcode followed by a byte for the constant index." />
+<img src="image/chunks-of-bytecode/format.png" alt="OP_RETURN 只有一个字节的操作码。OP_CONSTANT 占两个字节，第一个是操作码，第二个是常量下标。" />
 
-Each opcode determines how many operand bytes it has and what they mean. For
-example, a simple operation like "return" may have no operands, where an
-instruction for "load local variable" needs an operand to identify which
-variable to load. Each time we add a new opcode to clox, we specify what its
-operands look like -- its **instruction format**.
+每个操作码都规定了后面有几个操作数字节，各自是什么意思。比如，“返回”这种简单操作可以一个操作数也没有，而“加载局部变量”指令则需要一个操作数来指明要加载哪个变量。每给 clox 添加一个操作码，我们都要规定它的操作数长什么样。这就是它的**指令格式**（instruction format）。
 
 <aside name="operand">
 
-Bytecode instruction operands are *not* the same as the operands passed to an
-arithmetic operator. You'll see when we get to expressions that arithmetic
-operand values are tracked separately. Instruction operands are a lower-level
-notion that modify how the bytecode instruction itself behaves.
+字节码指令的操作数跟交给算术运算符的操作数*是两回事*。等讲到表达式，你就会看到，参与算术运算的值另有地方记录。指令操作数是个更底层的概念，用来指定字节码指令本身该怎样执行。
 
 </aside>
 
-In this case, `OP_CONSTANT` takes a single byte operand that specifies which
-constant to load from the chunk's constant array. Since we don't have a compiler
-yet, we "hand-compile" an instruction in our test chunk.
+这里，`OP_CONSTANT` 带一个占一字节的操作数，指明要从当前块的常量数组里加载哪个常量。编译器还没写呢，我们就在测试用的字节码块里“手工编译”一条指令。
 
 ^code main-constant (1 before, 1 after)
 
-We add the constant value itself to the chunk's constant pool. That returns the
-index of the constant in the array. Then we write the constant instruction,
-starting with its opcode. After that, we write the one-byte constant index
-operand. Note that `writeChunk()` can write opcodes or operands. It's all raw
-bytes as far as that function is concerned.
+先把常量值本身添加到块的常量表里，得到它在数组中的下标。接着写入常量指令，先写操作码，再写占一字节的常量下标操作数。注意，`writeChunk()` 既能写操作码，也能写操作数。在这个函数眼里，它们统统都是原始字节。
 
-If we try to run this now, the disassembler is going to yell at us because it
-doesn't know how to decode the new instruction. Let's fix that.
+现在要是运行程序，反汇编器准会冲我们大喊大叫，因为它还不知道怎么解码这条新指令。来补上。
 
 ^code disassemble-constant (1 before, 1 after)
 
-This instruction has a different instruction format, so we write a new helper
-function to disassemble it.
+这条指令的格式跟之前不同，我们写个新的辅助函数来反汇编它。
 
 ^code constant-instruction
 
-There's more going on here. As with `OP_RETURN`, we print out the name of the
-opcode. Then we pull out the constant index from the subsequent byte in the
-chunk. We print that index, but that isn't super useful to us human readers. So
-we also look up the actual constant value -- since constants *are* known at
-compile time after all -- and display the value itself too.
+这次要做的事多了些。跟 `OP_RETURN` 一样，先打印操作码的名字。然后，从块里的下一个字节取出常量下标。我们会打印这个下标，不过，对人来说，单看一个下标没什么用。所以，我们还会把常量的实际值查出来，一并显示。毕竟，常量在编译时就*已经*知道了。
 
-This requires some way to print a clox Value. That function will live in the
-"value" module, so we include that.
+这就得有个办法打印 clox 的 Value。这个函数会放在“value”模块里，所以先包含它的头文件。
 
 ^code debug-include-value (1 before, 2 after)
 
-Over in that header, we declare:
+在那个头文件里，加上声明。
 
 ^code print-value-h (1 before, 2 after)
 
-And here's an implementation:
+实现如下。
 
 ^code print-value
 
-Magnificent, right? As you can imagine, this is going to get more complex once
-we add dynamic typing to Lox and have values of different types.
+壮观吧？可想而知，等我们给 Lox 加上动态类型，值有了许多不同类型，这个函数就要复杂起来了。
 
-Back in `constantInstruction()`, the only remaining piece is the return value.
+回到 `constantInstruction()`，就剩返回值还没处理了。
 
 ^code return-after-operand (1 before, 1 after)
 
-Remember that `disassembleInstruction()` also returns a number to tell the
-caller the offset of the beginning of the *next* instruction. Where `OP_RETURN`
-was only a single byte, `OP_CONSTANT` is two -- one for the opcode and one for
-the operand.
+别忘了，`disassembleInstruction()` 还得返回一个数，告诉调用者*下一条*指令从哪个偏移量开始。`OP_RETURN` 只占一个字节，`OP_CONSTANT` 却占两个，一个是操作码，另一个是操作数。
 
-## Line Information
+## 行号信息 <!-- #line-information -->
 
-Chunks contain almost all of the information that the runtime needs from the
-user's source code. It's kind of crazy to think that we can reduce all of the
-different AST classes that we created in jlox down to an array of bytes and an
-array of constants. There's only one piece of data we're missing. We need it,
-even though the user hopes to never see it.
+字节码块里已经有了运行时需要从用户源码里获取的几乎全部信息。想想看，写 jlox 时费心定义的那一大堆 AST 类，如今竟然能缩成一个字节数组加一个常量数组，挺不可思议的。现在只差一项数据了。用户巴不得永远也看不到它，我们却少不了它。
 
-When a runtime error occurs, we show the user the line number of the offending
-source code. In jlox, those numbers live in tokens, which we in turn store in
-the AST nodes. We need a different solution for clox now that we've ditched
-syntax trees in favor of bytecode. Given any bytecode instruction, we need to be
-able to determine the line of the user's source program that it was compiled
-from.
+发生运行时错误时，我们会告诉用户，出问题的源代码在第几行。在 jlox 中，行号记在词法单元里，词法单元又保存在 AST 节点上。clox 舍弃了语法树，改用字节码，就得另想办法。任给一条字节码指令，我们都得能说出它是从用户源程序的哪一行编译来的。
 
-There are a lot of clever ways we could encode this. I took the absolute <span
-name="side">simplest</span> approach I could come up with, even though it's
-embarrassingly inefficient with memory. In the chunk, we store a separate array
-of integers that parallels the bytecode. Each number in the array is the line
-number for the corresponding byte in the bytecode. When a runtime error occurs,
-we look up the line number at the same index as the current instruction's offset
-in the code array.
+给这份信息编码，可以想出许多巧妙的办法。我挑了个能想到的<span name="side">最简单</span>的办法，尽管它浪费内存的程度让人有点儿不好意思。在字节码块里，另外保存一个与字节码一一对应的整数数组。每个整数都是字节码里相应位置那个字节的源码行号。发生运行时错误时，拿当前指令在代码数组里的偏移量作下标，到行号数组里一查就行。
 
 <aside name="side">
 
-This braindead encoding does do one thing right: it keeps the line information
-in a *separate* array instead of interleaving it in the bytecode itself. Since
-line information is only used when a runtime error occurs, we don't want it
-between the instructions, taking up precious space in the CPU cache and causing
-more cache misses as the interpreter skips past it to get to the opcodes and
-operands it cares about.
+这么笨的编码方式，倒有一件事做对了。它把行号信息放进了*单独*的数组里，没有跟字节码本身交错存放。执行程序时，只有出了错才用得上行号。我们可不想让这些信息夹在指令之间，挤占宝贵的 CPU 缓存空间。否则，解释器每次都得跳过它们，才能读到真正关心的操作码和操作数，缓存未命中的次数也会增加。
 
 </aside>
 
-To implement this, we add another array to Chunk.
+要实现这个方案，给 Chunk 再加一个数组。
 
 ^code chunk-lines (1 before, 1 after)
 
-Since it exactly parallels the bytecode array, we don't need a separate count or
-capacity. Every time we touch the code array, we make a corresponding change to
-the line number array, starting with initialization.
+行号数组跟字节码数组一一对应，所以用不着另外记录元素个数和容量。每次改动代码数组，都给行号数组做相应的改动。先从初始化开始。
 
 ^code chunk-null-lines (1 before, 1 after)
 
-And likewise deallocation:
+释放时也一样。
 
 ^code chunk-free-lines (1 before, 1 after)
 
-When we write a byte of code to the chunk, we need to know what source line it
-came from, so we add an extra parameter in the declaration of `writeChunk()`.
+往块里写入一个字节的代码时，得知道这个字节来自源码的哪一行，所以给 `writeChunk()` 的声明加一个形参。
 
 ^code write-chunk-with-line-h (1 before, 1 after)
 
-And in the implementation:
+实现里也加上。
 
 ^code write-chunk-with-line (1 after)
 
-When we allocate or grow the code array, we do the same for the line info too.
+给代码数组分配空间或扩容时，行号数组也照办。
 
 ^code write-chunk-line (2 before, 1 after)
 
-Finally, we store the line number in the array.
+最后，把行号存进数组。
 
 ^code chunk-write-line (1 before, 1 after)
 
-### Disassembling line information
+### 在反汇编结果里显示行号 <!-- #disassembling-line-information -->
 
-Alright, let's try this out with our little, uh, artisanal chunk. First, since
-we added a new parameter to `writeChunk()`, we need to fix those calls to pass
-in some -- arbitrary at this point -- line number.
+好了，拿我们那一小块，呃，纯手工打造的字节码试一试。既然 `writeChunk()` 多了个形参，就得先把几处调用改一下，给它们传个行号。眼下，随便挑个数字就行。
 
 ^code main-chunk-line (1 before, 2 after)
 
-Once we have a real front end, of course, the compiler will track the current
-line as it parses and pass that in.
+当然，等有了真正的前端，编译器就会在语法分析过程中跟踪当前行号，把它传进来。
 
-Now that we have line information for every instruction, let's put it to good
-use. In our disassembler, it's helpful to show which source line each
-instruction was compiled from. That gives us a way to map back to the original
-code when we're trying to figure out what some blob of bytecode is supposed to
-do. After printing the offset of the instruction -- the number of bytes from the
-beginning of the chunk -- we show its source line.
+现在，每条指令都有行号信息了，来好好利用它吧。反汇编时，显示每条指令是从源码的哪一行编译来的，会很有帮助。想弄懂一段字节码到底要干什么，就可以顺着行号找回原来的代码。打印出指令的偏移量，也就是它距块开头的字节数之后，再显示它的源码行号。
 
 ^code show-location (2 before, 2 after)
 
-Bytecode instructions tend to be pretty fine-grained. A single line of source
-code often compiles to a whole sequence of instructions. To make that more
-visually clear, we show a `|` for any instruction that comes from the same
-source line as the preceding one. The resulting output for our handwritten
-chunk looks like:
+字节码指令的粒度往往很细，一行源代码常常能编译出一整串指令。为了让这种对应关系更直观，凡是跟前一条指令来自同一行源码的指令，都用 `|` 代替行号。手写的那个块，输出如下。
 
 ```text
 == test chunk ==
@@ -1004,84 +644,41 @@ chunk looks like:
 0002    | OP_RETURN
 ```
 
-We have a three-byte chunk. The first two bytes are a constant instruction that
-loads 1.2 from the chunk's constant pool. The first byte is the `OP_CONSTANT`
-opcode and the second is the index in the constant pool. The third byte (at
-offset 2) is a single-byte return instruction.
+这个块一共三个字节。前两个字节构成一条常量指令，用来从块的常量表里加载 1.2。第一个字节是操作码 `OP_CONSTANT`，第二个字节是常量表下标。第三个字节（偏移量为 2）是一条只占一个字节的返回指令。
 
-In the remaining chapters, we will flesh this out with lots more kinds of
-instructions. But the basic structure is here, and we have everything we need
-now to completely represent an executable piece of code at runtime in our
-virtual machine. Remember that whole family of AST classes we defined in jlox?
-In clox, we've reduced that down to three arrays: bytes of code, constant
-values, and line information for debugging.
+接下来的章节里，我们还会陆续添上许多种指令。不过，基本结构已经搭好了。要在虚拟机运行时完整地表示一段可执行代码，需要的东西现在一样都不缺。还记得我们在 jlox 里定义的那一大家子 AST 类吗？到了 clox 里，它们浓缩成了三个数组，分别存放代码字节、常量值和调试用的行号信息。
 
-This reduction is a key reason why our new interpreter will be faster than jlox.
-You can think of bytecode as a sort of compact serialization of the AST, highly
-optimized for how the interpreter will deserialize it in the order it needs as
-it executes. In the [next chapter][vm], we will see how the virtual machine does
-exactly that.
+这种精简正是新解释器能跑得比 jlox 快的一大原因。你可以把字节码想成 AST 的一种紧凑的序列化形式。它的布局经过精心优化，便于解释器在执行时按需依次读出这些信息，一边解码一边执行。[下一章][vm]，我们就来看看虚拟机具体是怎么做的。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Our encoding of line information is hilariously wasteful of memory. Given
-    that a series of instructions often correspond to the same source line, a
-    natural solution is something akin to [run-length encoding][rle] of the line
-    numbers.
+1.  我们给行号信息编码的方式，浪费内存到了可笑的地步。既然一连串指令往往对应同一行源码，很自然就能想到用类似[游程编码][rle]的办法来保存行号。
 
-    Devise an encoding that compresses the line information for a
-    series of instructions on the same line. Change `writeChunk()` to write this
-    compressed form, and implement a `getLine()` function that, given the index
-    of an instruction, determines the line where the instruction occurs.
+    请设计一种编码，压缩同一行源码对应的一连串指令的行号信息。修改 `writeChunk()`，让它写入这种压缩后的格式。再实现一个 `getLine()` 函数，给定指令在字节码数组中的下标，它就能确定指令对应的源码行号。
 
-    *Hint: It's not necessary for `getLine()` to be particularly efficient.
-    Since it is called only when a runtime error occurs, it is well off the
-    critical path where performance matters.*
+    *提示一下，`getLine()` 无须特别高效。只有发生运行时错误才会调用它，离那些对性能至关重要的执行路径远着呢。*
 
-2.  Because `OP_CONSTANT` uses only a single byte for its operand, a chunk may
-    only contain up to 256 different constants. That's small enough that people
-    writing real-world code will hit that limit. We could use two or more bytes
-    to store the operand, but that makes *every* constant instruction take up
-    more space. Most chunks won't need that many unique constants, so that
-    wastes space and sacrifices some locality in the common case to support the
-    rare case.
+2.  由于 `OP_CONSTANT` 只用一个字节来存放操作数，一个字节码块最多只能有 256 个不同的常量。这个上限低到足以让编写实际程序的人撞上它。我们可以改用两个或更多字节存放操作数，可那样一来，*每条*常量指令都要占用更多空间。绝大多数块根本用不上那么多不同的常量。为了照顾少数情况，反而在最常见的情况下浪费了空间，还牺牲了一部分局部性。
 
-    To balance those two competing aims, many instruction sets feature multiple
-    instructions that perform the same operation but with operands of different
-    sizes. Leave our existing one-byte `OP_CONSTANT` instruction alone, and
-    define a second `OP_CONSTANT_LONG` instruction. It stores the operand as a
-    24-bit number, which should be plenty.
+    为了兼顾这两个目标，许多指令集都会为同一种操作提供多条指令，区别在于操作数的大小。保留现有的 `OP_CONSTANT`，操作数仍占一个字节，另外定义一条 `OP_CONSTANT_LONG` 指令。它用一个 24 位的数来保存操作数，这应该绰绰有余了。
 
-    Implement this function:
+    实现下面这个函数。
 
     ```c
     void writeConstant(Chunk* chunk, Value value, int line) {
-      // Implement me...
+      // 请在这里补上实现……
     }
     ```
 
-    It adds `value` to `chunk`'s constant array and then writes an appropriate
-    instruction to load the constant. Also add support to the disassembler for
-    `OP_CONSTANT_LONG` instructions.
+    它把 `value` 加进 `chunk` 的常量数组，再写入一条长度合适的指令来加载这个常量。还要让反汇编器也能处理 `OP_CONSTANT_LONG` 指令。
 
-    Defining two instructions seems to be the best of both worlds. What
-    sacrifices, if any, does it force on us?
+    定义两条指令，看上去两全其美。这样做要付出什么代价吗？如果有，是什么？
 
-3.  Our `reallocate()` function relies on the C standard library for dynamic
-    memory allocation and freeing. `malloc()` and `free()` aren't magic. Find
-    a couple of open source implementations of them and explain how they work.
-    How do they keep track of which bytes are allocated and which are free?
-    What is required to allocate a block of memory? Free it? How do they make
-    that efficient? What do they do about fragmentation?
+3.  我们的 `reallocate()` 函数依靠 C 标准库来动态分配和释放内存。`malloc()` 和 `free()` 可不会变魔术。找几份开源实现，解释一下它们的工作原理。它们怎么记录哪些字节已经分配，哪些还空着？分配一块内存要做些什么？释放呢？怎样让这些操作更高效？又是怎么应对内存碎片的？
 
-    *Hardcore mode:* Implement `reallocate()` without calling `realloc()`,
-    `malloc()`, or `free()`. You are allowed to call `malloc()` *once*, at the
-    beginning of the interpreter's execution, to allocate a single big block of
-    memory, which your `reallocate()` function has access to. It parcels out
-    blobs of memory from that single region, your own personal heap. It's your
-    job to define how it does that.
+    *硬核模式来了。* 实现 `reallocate()`，期间不得调用 `realloc()`、`malloc()` 或 `free()`。唯一的例外是，解释器刚启动时，允许调用*一次* `malloc()`，分配一整块供你的 `reallocate()` 函数使用的大内存。这就是你自己的堆。函数要从这片区域里一小块一小块地分出内存，具体怎么分，由你设计。
 
 </div>
 
@@ -1089,87 +686,42 @@ exactly that.
 
 <div class="design-note">
 
-## Design Note: Test Your Language
+## 设计笔记：给你的语言做测试
 
-We're almost halfway through the book and one thing we haven't talked about is
-*testing* your language implementation. That's not because testing isn't
-important. I can't possibly stress enough how vital it is to have a good,
-comprehensive test suite for your language.
+书快写到一半了，有一件事却还没谈过，就是怎样*测试*你的语言实现。测试有多重要？为自己的语言准备一套全面、扎实的测试，这件事无论我怎么强调都不为过。
 
-I wrote a [test suite for Lox][tests] (which you are welcome to use on your own
-Lox implementation) before I wrote a single word of this book. Those tests found
-countless bugs in my implementations.
+还没给这本书写下第一个字，我就已经写好了一套 [Lox 测试][tests]（欢迎拿它来测你自己的 Lox 实现）。这些测试在我的实现里揪出了数不清的 bug。
 
 [tests]: https://github.com/munificent/craftinginterpreters/tree/master/test
 
-Tests are important in all software, but they're even more important for a
-programming language for at least a couple of reasons:
+凡是软件都需要测试。对编程语言来说，测试尤其重要，理由至少有以下几条。
 
-*   **Users expect their programming languages to be rock solid.** We are so
-    used to mature, stable compilers and interpreters that "It's your code, not
-    the compiler" is [an ingrained part of software culture][fault]. If there
-    are bugs in your language implementation, users will go through the full
-    five stages of grief before they can figure out what's going on, and you
-    don't want to put them through all that.
+*   **用户对编程语言的可靠性期望极高。** 成熟、稳定的编译器和解释器用惯了，“先查自己的代码，别急着怪编译器”早已[深深扎根于软件文化之中][fault]。要是你的语言实现真有 bug，用户恐怕得把悲伤的五个阶段——否认、愤怒、讨价还价、沮丧、接受——挨个儿过上一遍，才肯相信错真出在编译器上。你不会想让他们受这份罪的。
 
-*   **A language implementation is a deeply interconnected piece of software.**
-    Some codebases are broad and shallow. If the file loading code is broken in
-    your text editor, it -- hopefully! -- won't cause failures in the text
-    rendering on screen. Language implementations are narrower and deeper,
-    especially the core of the interpreter that handles the language's actual
-    semantics. That makes it easy for subtle bugs to creep in caused by weird
-    interactions between various parts of the system. It takes good tests to
-    flush those out.
+*   **语言实现的各个部分相互牵连，关系很深。** 有的软件摊子铺得很大，模块之间却没多少牵扯。文本编辑器里负责加载文件的代码坏了，总不至于连屏幕上绘制文字的功能也跟着出错吧？但愿如此！语言实现涉及的面相对窄，层次却深，尤其是解释器中负责实现语言语义的核心部分。系统各部分之间一些出人意料的相互作用，很容易引出隐蔽的 bug。要把它们揪出来，得靠好测试。
 
-*   **The input to a language implementation is, by design, combinatorial.**
-    There are an infinite number of possible programs a user could write, and
-    your implementation needs to run them all correctly. You obviously can't
-    test that exhaustively, but you need to work hard to cover as much of the
-    input space as you can.
+*   **语言的语法结构可以组合出无穷多种输入。** 用户可能写出的程序有无穷多个，你的实现得能正确运行其中的每一个。穷举测试当然不可能，但你得下工夫，尽量多覆盖一些可能的输入。
 
-*   **Language implementations are often complex, constantly changing, and full
-    of optimizations.** That leads to gnarly code with lots of dark corners
-    where bugs can hide.
+*   **语言实现往往很复杂，时常变化，又做了大量优化。** 代码难免盘根错节，留下许多能藏住 bug 的阴暗角落。
 
 [fault]: https://blog.codinghorror.com/the-first-rule-of-programming-its-always-your-fault/
 
-All of that means you're gonna want a lot of tests. But *what* tests? Projects
-I've seen focus mostly on end-to-end "language tests". Each test is a program
-written in the language along with the output or errors it is expected to
-produce. Then you have a test runner that pushes the test program through your
-language implementation and validates that it does what it's supposed to.
-Writing your tests in the language itself has a few nice advantages:
+所以，你会需要大量测试。可该写*什么样的*测试呢？我见过的项目，大多把重心放在端到端的“语言测试”上。每个测试都是用这门语言写成的一段程序，附带它应该产生的输出或错误。再由测试运行器把程序交给你的语言实现，核对结果是否符合预期。用语言本身写测试，有几个很实在的好处。
 
-*   The tests aren't coupled to any particular API or internal architecture
-    decisions of the implementation. This frees you to reorganize or rewrite
-    parts of your interpreter or compiler without needing to update a slew of
-    tests.
+*   测试不依赖具体实现的某个 API，也不跟某项内部架构决策绑在一起。你可以放心地重组或重写解释器、编译器的某些部分，无须跟着改动一大堆测试。
 
-*   You can use the same tests for multiple implementations of the language.
+*   同一门语言的多个实现，可以共用同一套测试。
 
-*   Tests can often be terse and easy to read and maintain since they are
-    simply scripts in your language.
+*   测试就是用这门语言写的小脚本，往往可以写得简短，又好读、好维护。
 
-It's not all rosy, though:
+当然，也不是处处都好。
 
-*   End-to-end tests help you determine *if* there is a bug, but not *where* the
-    bug is. It can be harder to figure out where the erroneous code in the
-    implementation is because all the test tells you is that the right output
-    didn't appear.
+*   端到端测试能帮你判断*有没有* bug，却很难告诉你 bug *在哪里*。测试只说没看到预期的输出，想据此定位实现中出错的代码，有时挺费劲。
 
-*   It can be a chore to craft a valid program that tickles some obscure corner
-    of the implementation. This is particularly true for highly optimized
-    compilers where you may need to write convoluted code to ensure that you
-    end up on just the right optimization path where a bug may be hiding.
+*   为了触发实现中某个偏僻角落的逻辑，专门构造出一个合法程序，可能相当麻烦。高度优化的编译器尤其如此。你也许得写出绕来绕去的代码，才能保证编译器恰好走上那个可能藏着 bug 的优化分支。
 
-*   The overhead can be high to fire up the interpreter, parse, compile, and
-    run each test script. With a big suite of tests -- which you *do* want,
-    remember -- that can mean a lot of time spent waiting for the tests to
-    finish running.
+*   每跑一个测试脚本，都要启动解释器、分析语法、编译、执行，开销可能不小。测试套件一大，光是等测试跑完就要花不少时间。别忘了，你还*确实需要*这么多测试。
 
-I could go on, but I don't want this to turn into a sermon. Also, I don't
-pretend to be an expert on *how* to test languages. I just want you to
-internalize how important it is *that* you test yours. Seriously. Test your
-language. You'll thank me for it.
+我还可以继续往下说，不过我不想把这一节写成说教。再说，我也不敢自称是*怎么*测试编程语言的专家。我只想让你打心底里明白，给自己的语言*做测试*这件事有多重要。说真的，去测一测吧。将来你会谢我的。
 
 </div>

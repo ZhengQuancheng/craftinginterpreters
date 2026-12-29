@@ -1,325 +1,203 @@
-> Take big bites. Anything worth doing is worth overdoing.
+> 大口吃吧。凡是值得做的事，都值得做过头。
 >
-> <cite>Robert A. Heinlein, <em>Time Enough for Love</em></cite>
+> <cite>罗伯特·A. 海因莱因，<em>《时间足够你爱》</em></cite>
 
-The first step in any compiler or interpreter is <span
-name="lexing">scanning</span>. The scanner takes in raw source code as a series
-of characters and groups it into a series of chunks we call **tokens**. These
-are the meaningful "words" and "punctuation" that make up the language's
-grammar.
+不管写编译器还是解释器，第一步都是<span name="lexing">扫描</span>。源代码交到扫描器手里时，只是一串字符。扫描器把它们分成一组一组，生成一连串**词法单元**（token）。它们就是构成这门语言文法的、有意义的“词语”和“标点符号”。
 
 <aside name="lexing">
 
-This task has been variously called "scanning" and "lexing" (short for "lexical
-analysis") over the years. Way back when computers were as big as Winnebagos but
-had less memory than your watch, some people used "scanner" only to refer to the
-piece of code that dealt with reading raw source code characters from disk and
-buffering them in memory. Then "lexing" was the subsequent phase that did useful
-stuff with the characters.
+这些年来，这项工作有时叫 scanning（扫描），有时叫 lexing（词法分析，lexical analysis 的简称）。早年间，计算机的个头赶得上一辆大房车，内存还不如你手腕上的表。那时候，有些人只把从磁盘读取源代码字符、放到内存里缓冲的那段代码叫作“扫描器”。下一阶段才是“词法分析”，这时才开始拿这些字符做些有用的事。
 
-These days, reading a source file into memory is trivial, so it's rarely a
-distinct phase in the compiler. Because of that, the two terms are basically
-interchangeable.
+如今，把源文件读进内存是件轻而易举的事，编译器很少再为它单设一个阶段。这两个术语也就基本可以互换了。
 
 </aside>
 
-Scanning is a good starting point for us too because the code isn't very hard --
-pretty much a `switch` statement with delusions of grandeur. It will help us
-warm up before we tackle some of the more interesting material later. By the end
-of this chapter, we'll have a full-featured, fast scanner that can take any
-string of Lox source code and produce the tokens that we'll feed into the parser
-in the next chapter.
+对我们来说，从扫描入手也正合适。代码不难，基本上就是一条自命不凡的 `switch` 语句。拿它热热身，正好为后面更有意思的内容做准备。读完这一章，我们就有了一个功能齐全、速度又快的扫描器。给它任意一段 Lox 源代码字符串，它就能生成一串词法单元，供接下来要写的语法分析器使用。
 
-## The Interpreter Framework
+## 搭起解释器的框架 <!-- #the-interpreter-framework -->
 
-Since this is our first real chapter, before we get to actually scanning some
-code we need to sketch out the basic shape of our interpreter, jlox. Everything
-starts with a class in Java.
+从这一章起，我们就要真刀真枪地写代码了。在开始扫描之前，得先搭起解释器 jlox 的基本框架。在 Java 里，一切从一个类开始。
 
 ^code lox-class
 
 <aside name="64">
 
-For exit codes, I'm using the conventions defined in the UNIX
-["sysexits.h"][sysexits] header. It's the closest thing to a standard I could
-find.
+退出码沿用 UNIX 头文件 [sysexits.h][sysexits] 里的约定。在我能找到的资料里，就数它最接近标准了。
 
 [sysexits]: https://www.freebsd.org/cgi/man.cgi?query=sysexits&amp;apropos=0&amp;sektion=0&amp;manpath=FreeBSD+4.3-RELEASE&amp;format=html
 
 </aside>
 
-Stick that in a text file, and go get your IDE or Makefile or whatever set up.
-I'll be right here when you're ready. Good? OK!
+把这段代码存进文本文件，再去配好你的 IDE、Makefile，或者随便什么惯用的工具。慢慢来，我在这儿等你。好了？那就继续！
 
-Lox is a scripting language, which means it executes directly from source. Our
-interpreter supports two ways of running code. If you start jlox from the
-command line and give it a path to a file, it reads the file and executes it.
+Lox 是门脚本语言，可以直接从源码运行。我们的解释器支持两种运行方式。如果从命令行启动 jlox 时给它一个文件路径，它就会读取并执行这个文件。
 
 ^code run-file
 
-If you want a more intimate conversation with your interpreter, you can also run
-it interactively. Fire up jlox without any arguments, and it drops you into a
-prompt where you can enter and execute code one line at a time.
+想跟解释器直接对话，也可以用交互模式。启动 jlox 时什么参数也不带，就会出现一个提示符。你可以在那里一行一行地输入并执行代码。
 
 <aside name="repl">
 
-An interactive prompt is also called a "REPL" (pronounced like "rebel" but with
-a "p"). The name comes from Lisp where implementing one is as simple as
-wrapping a loop around a few built-in functions:
+这种交互式环境也叫 REPL（读音有点像把英语 rebel 里的 b 换成 p）。名字来自 Lisp，在 Lisp 里要实现它，只需在几个内置函数外面套个循环。
 
 ```lisp
 (print (eval (read)))
 ```
 
-Working outwards from the most nested call, you **R**ead a line of input,
-**E**valuate it, **P**rint the result, then **L**oop and do it all over again.
+从最里层的调用向外看，先读取一行输入（**R**ead），对它求值（**E**valuate），打印结果（**P**rint），然后循环（**L**oop），再来一遍。
 
 </aside>
 
 ^code prompt
 
-The `readLine()` function, as the name so helpfully implies, reads a line of
-input from the user on the command line and returns the result. To kill an
-interactive command-line app, you usually type Control-D. Doing so signals an
-"end-of-file" condition to the program. When that happens `readLine()` returns
-`null`, so we check for that to exit the loop.
+顾名思义，`readLine()` 函数从命令行读取用户输入的一行文字并返回。要结束交互式命令行程序，通常可以按 Ctrl+D，告诉程序已经到了“文件末尾”。这时 `readLine()` 会返回 `null`，所以我们检查一下返回值，以便跳出循环。
 
-Both the prompt and the file runner are thin wrappers around this core function:
+无论是交互式输入，还是从文件读取，最后调用的都是下面这个核心函数。两种运行方式不过是给它薄薄地包了一层。
 
 ^code run
 
-It's not super useful yet since we haven't written the interpreter, but baby
-steps, you know? Right now, it prints out the tokens our forthcoming scanner
-will emit so that we can see if we're making progress.
+解释器还没写呢，这个函数自然派不上多大用场。不过，路得一步一步走嘛。目前，它会把我们即将编写的扫描器生成的词法单元打印出来，让我们瞧瞧事情有没有进展。
 
-### Error handling
+### 错误处理 <!-- #error-handling -->
 
-While we're setting things up, another key piece of infrastructure is *error
-handling*. Textbooks sometimes gloss over this because it's more a practical
-matter than a formal computer science-y problem. But if you care about making a
-language that's actually *usable*, then handling errors gracefully is vital.
+趁着搭架子，还有一项重要的基础工作要做，就是*错误处理*。有些教科书会把这件事一笔带过，毕竟它偏重实践，算不上多么正规的计算机科学问题。可如果你真想让一门语言*好用*，妥善处理错误就至关重要。
 
-The tools our language provides for dealing with errors make up a large portion
-of its user interface. When the user's code is working, they aren't thinking
-about our language at all -- their headspace is all about *their program*. It's
-usually only when things go wrong that they notice our implementation.
+帮助用户处理错误的种种工具，占了语言用户界面的很大一部分。代码正常工作时，用户根本不会去想我们的语言，满脑子都是*他们自己的程序*。通常得等到出了岔子，他们才会注意到我们的实现。
 
-<span name="errors">When</span> that happens, it's up to us to give the user all
-the information they need to understand what went wrong and guide them gently
-back to where they are trying to go. Doing that well means thinking about error
-handling all through the implementation of our interpreter, starting now.
+<span name="errors">一旦出了岔子</span>，我们就有责任把用户弄清问题所需的信息都交给他们，耐心引导他们回到原来的路上。要做好这件事，编写解释器的每一步都得把错误处理放在心上，就从现在开始。
 
 <aside name="errors">
 
-Having said all that, for *this* interpreter, what we'll build is pretty bare
-bones. I'd love to talk about interactive debuggers, static analyzers, and other
-fun stuff, but there's only so much ink in the pen.
+话虽如此，*这个*解释器里的错误处理会相当简陋。我很想聊聊交互式调试器、静态分析器等好玩的东西，可惜笔里的墨水就这么多。
 
 </aside>
 
 ^code lox-error
 
-This `error()` function and its `report()` helper tells the user some syntax
-error occurred on a given line. That is really the bare minimum to be able to
-claim you even *have* error reporting. Imagine if you accidentally left a
-dangling comma in some function call and the interpreter printed out:
+这个 `error()` 函数和它的帮手 `report()` 会告诉用户，某一行发生了语法错误。要说自己*有*报错功能，这实在已经是最低限度了。设想一下，你在某次函数调用的末尾不小心多写了一个逗号，解释器却只打印出下面这句话。
 
 ```text
-Error: Unexpected "," somewhere in your code. Good luck finding it!
+错误：代码里某个地方多了个逗号。祝你好运，慢慢找吧！
 ```
 
-That's not very helpful. We need to at least point them to the right line. Even
-better would be the beginning and end column so they know *where* in the line.
-Even better than *that* is to *show* the user the offending line, like:
+这可帮不上什么忙。起码得告诉用户该去看哪一行。要是再给出起始列和结束列，就能看出问题出在这一行的*什么位置*。比*这*还要好的办法，是直接把出错的那一行*摆在用户眼前*，就像这样。
 
 ```text
-Error: Unexpected "," in argument list.
+错误：实参列表里多了个逗号。
 
     15 | function(first, second,);
-                               ^-- Here.
+                               ^-- 就在这里。
 ```
 
-I'd love to implement something like that in this book but the honest truth is
-that it's a lot of grungy string manipulation code. Very useful for users, but
-not super fun to read in a book and not very technically interesting. So we'll
-stick with just a line number. In your own interpreters, please do as I say and
-not as I do.
+我很想在书里也实现这样的报错方式，可说实话，要写一大堆烦琐的字符串处理代码。对用户很有用，放在书里读着却不大有趣，技术上也没什么特别之处。所以，我们就只报行号吧。等你写自己的解释器时，还请听我怎么说，别学我怎么做。
 
-The primary reason we're sticking this error reporting function in the main Lox
-class is because of that `hadError` field. It's defined here:
+把报错函数放到主类 Lox 里，主要是因为有个 `hadError` 字段。我们在这里定义它。
 
 ^code had-error (1 before)
 
-We'll use this to ensure we don't try to execute code that has a known error.
-Also, it lets us exit with a non-zero exit code like a good command line citizen
-should.
+靠这个字段，我们就能避免在明知代码有错的情况下还去执行它。程序出错时，还可以按命令行工具应有的规矩，用非零退出码结束进程。
 
 ^code exit-code (1 before, 1 after)
 
-We need to reset this flag in the interactive loop. If the user makes a mistake,
-it shouldn't kill their entire session.
+在交互式循环里，得记得重置这个标志。用户敲错一行，总不能让整个会话就此结束。
 
 ^code reset-had-error (1 before, 1 after)
 
-The other reason I pulled the error reporting out here instead of stuffing it
-into the scanner and other phases where the error might occur is to remind you
-that it's good engineering practice to separate the code that *generates* the
-errors from the code that *reports* them.
+我把报错功能单独提到这里，没塞进扫描器或其他可能出错的阶段，还有一个原因。我想借此提醒你一个好习惯，负责*发现*错误的代码和负责*报告*错误的代码应该分开写。
 
-Various phases of the front end will detect errors, but it's not really their
-job to know how to present that to a user. In a full-featured language
-implementation, you will likely have multiple ways errors get displayed: on
-stderr, in an IDE's error window, logged to a file, etc. You don't want that
-code smeared all over your scanner and parser.
+前端的各个阶段都有可能检测到错误，可怎么把错误呈现给用户，并不归它们管。在功能完备的语言实现中，错误可能有好几种呈现方式。可以输出到标准错误流，可以显示在 IDE 的错误窗口里，也可以记入日志文件。你肯定不想让这类代码散落在扫描器和语法分析器的各个角落。
 
-Ideally, we would have an actual abstraction, some kind of <span
-name="reporter">"ErrorReporter"</span> interface that gets passed to the scanner
-and parser so that we can swap out different reporting strategies. For our
-simple interpreter here, I didn't do that, but I did at least move the code for
-error reporting into a different class.
+理想的做法是把报错功能抽象成一个接口，比如叫 <span name="reporter">ErrorReporter</span>，再把实现了这个接口的对象传给扫描器和语法分析器。这样，就可以随时换用不同的报错方式。眼前这个解释器很简单，我没做到这一步，至少也把报错代码移到了另一个类里。
 
 <aside name="reporter">
 
-I had exactly that when I first implemented jlox. I ended up tearing it out
-because it felt over-engineered for the minimal interpreter in this book.
+最初写 jlox 时，我就是这么做的。后来觉得对书里这么精简的解释器来说，未免有点设计过度，最后又拆掉了。
 
 </aside>
 
-With some rudimentary error handling in place, our application shell is ready.
-Once we have a Scanner class with a `scanTokens()` method, we can start running
-it. Before we get to that, let's get more precise about what tokens are.
+有了最基本的错误处理，程序的外壳就搭好了。只要再写出一个带 `scanTokens()` 方法的 Scanner 类，程序就能跑起来。动手之前，先把词法单元的概念说得更精确些。
 
-## Lexemes and Tokens
+## 词素与词法单元 <!-- #lexemes-and-tokens -->
 
-Here's a line of Lox code:
+来看一行 Lox 代码。
 
 ```lox
 var language = "lox";
 ```
 
-Here, `var` is the keyword for declaring a variable. That three-character
-sequence "v-a-r" means something. But if we yank three letters out of the
-middle of `language`, like "g-u-a", those don't mean anything on their own.
+这里，`var` 是用来声明变量的关键字。按顺序排在一起的“v-a-r”这三个字符有明确的含义。可要是从 `language` 中间也抽出三个字母，比如“g-u-a”，单拎出来就没什么意思了。
 
-That's what lexical analysis is about. Our job is to scan through the list of
-characters and group them together into the smallest sequences that still
-represent something. Each of these blobs of characters is called a **lexeme**.
-In that example line of code, the lexemes are:
+这就是词法分析要解决的问题。我们要从头到尾扫描这串字符，按照这门语言的规则，把它们划分成一个个有独立含义的基本单位。每个单位所对应的那串字符叫作一个**词素**（lexeme）。刚才那行代码包含以下几个词素。
 
-<img src="image/scanning/lexemes.png" alt="'var', 'language', '=', 'lox', ';'" />
+<img src="image/scanning/lexemes.png" alt="五个词素依次为 var、language、等号、带双引号的字符串 lox 和分号。" />
 
-The lexemes are only the raw substrings of the source code. However, in the
-process of grouping character sequences into lexemes, we also stumble upon some
-other useful information. When we take the lexeme and bundle it together with
-that other data, the result is a token. It includes useful stuff like:
+词素只是从源代码里原样截下来的子串。不过，把字符归成词素的过程中，我们还会顺手得到一些有用的信息。把词素和这些信息打包在一起，得到的就是词法单元。包里都有些什么呢？
 
-### Token type
+### 词法单元的类型 <!-- #token-type -->
 
-Keywords are part of the shape of the language's grammar, so the parser often
-has code like, "If the next token is `while` then do..." That means the parser
-wants to know not just that it has a lexeme for some identifier, but that it has
-a *reserved* word, and *which* keyword it is.
+关键字勾勒出了语言的文法结构，所以语法分析器里经常会有这样的逻辑：“如果下一个词法单元是 `while`，就……”也就是说，光知道拿到的词素长得像个标识符还不够。语法分析器得知道它是不是*保留字*，具体又是*哪个*关键字。
 
-The <span name="ugly">parser</span> could categorize tokens from the raw lexeme
-by comparing the strings, but that's slow and kind of ugly. Instead, at the
-point that we recognize a lexeme, we also remember which *kind* of lexeme it
-represents. We have a different type for each keyword, operator, bit of
-punctuation, and literal type.
+<span name="ugly">语法分析器</span>当然可以直接拿词素的原文做字符串比较，给词法单元归类，但那样既慢又不大好看。不如在认出词素的那一刻，顺手记下它属于哪一*类*。每种关键字、运算符、标点符号和字面量，都有各自的词法单元类型。
 
 <aside name="ugly">
 
-After all, string comparison ends up looking at individual characters, and isn't
-that the scanner's job?
+毕竟，比较字符串到头来还是得逐个查看字符。这不正是扫描器的活儿吗？
 
 </aside>
 
 ^code token-type
 
-### Literal value
+### 字面量的值 <!-- #literal-value -->
 
-There are lexemes for literal values -- numbers and strings and the like. Since
-the scanner has to walk each character in the literal to correctly identify it,
-it can also convert that textual representation of a value to the living runtime
-object that will be used by the interpreter later.
+有些词素表示字面量，比如数值和字符串。为了正确识别它们，扫描器本来就要把字面量里的字符逐个看一遍，不妨顺手把值的文本表示转换成实实在在的运行时对象，供解释器稍后使用。
 
-### Location information
+### 位置信息 <!-- #location-information -->
 
-Back when I was preaching the gospel about error handling, we saw that we need
-to tell users *where* errors occurred. Tracking that starts here. In our simple
-interpreter, we note only which line the token appears on, but more
-sophisticated implementations include the column and length too.
+前面大谈错误处理的时候，我们说过，得告诉用户错误出在*哪里*。从现在起就要开始跟踪位置了。我们这个简单的解释器只记录词法单元出现在哪一行。更讲究的实现还会记下列号和长度。
 
 <aside name="location">
 
-Some token implementations store the location as two numbers: the offset from
-the beginning of the source file to the beginning of the lexeme, and the length
-of the lexeme. The scanner needs to know these anyway, so there's no overhead to
-calculate them.
+有些实现用两个数来表示词法单元的位置，一个是从源文件开头到词素开头的偏移量，另一个是词素的长度。扫描器本来就要知道这两个数，所以计算它们不需要额外开销。
 
-An offset can be converted to line and column positions later by looking back at
-the source file and counting the preceding newlines. That sounds slow, and it
-is. However, you need to do it *only when you need to actually display a line
-and column to the user*. Most tokens never appear in an error message. For
-those, the less time you spend calculating position information ahead of time,
-the better.
+以后要把偏移量换算成行号和列号，可以回头去看源文件，数一数前面有多少个换行符，再看看最后一个换行符在哪儿。听着挺慢，的确也慢。不过，*只有真要把行号和列号显示给用户看时*才需要这么做。绝大多数词法单元永远不会出现在错误消息里。所以，预先记录位置这件事，花的时间越少越好。
 
 </aside>
 
-We take all of this data and wrap it in a class.
+我们用一个类把这些数据都封装起来。
 
 ^code token-class
 
-Now we have an object with enough structure to be useful for all of the later
-phases of the interpreter.
+现在我们有了一个结构清晰、信息充足的对象，解释器后续的每个阶段都能用得上。
 
-## Regular Languages and Expressions
+## 正则语言与正则表达式 <!-- #regular-languages-and-expressions -->
 
-Now that we know what we're trying to produce, let's, well, produce it. The core
-of the scanner is a loop. Starting at the first character of the source code,
-the scanner figures out what lexeme the character belongs to, and consumes it
-and any following characters that are part of that lexeme. When it reaches the
-end of that lexeme, it emits a token.
+知道要生成什么了，那就开工吧。扫描器的核心是一个循环。扫描器从源代码的第一个字符开始，判断它属于什么词素，读掉这个字符，再把紧随其后、属于同一词素的字符也一并读掉。一到词素末尾，就输出一个词法单元。
 
-Then it loops back and does it again, starting from the very next character in
-the source code. It keeps doing that, eating characters and occasionally, uh,
-excreting tokens, until it reaches the end of the input.
+然后回到循环开头，紧接着从源代码的下一个字符开始，照样再来一遍。它就这样一路吃进字符，时不时地，呃，排出个词法单元，直到抵达输入的末尾。
 
 <span name="alligator"></span>
 
-<img src="image/scanning/lexigator.png" alt="An alligator eating characters and, well, you don't want to know." />
+<img src="image/scanning/lexigator.png" alt="鳄鱼一头吞字符，另一头吐词法单元。中间横着一条黑带子，上书“此处不宜展示”。" />
 
 <aside name="alligator">
 
-Lexical analygator.
+词法分析鳄（lexical analygator）。词法分析器（lexical analyzer）吃着吃着，就跟鳄鱼（alligator）合体了。瞧，另一头还打上了“此处不宜展示”的黑条。
 
 </aside>
 
-The part of the loop where we look at a handful of characters to figure out
-which kind of lexeme it "matches" may sound familiar. If you know regular
-expressions, you might consider defining a regex for each kind of lexeme and
-using those to match characters. For example, Lox has the same rules as C for
-identifiers (variable names and the like). This regex matches one:
+循环里有一步是看几个字符，判断它们“匹配”哪一类词素。这听起来是不是有点耳熟？如果你懂正则表达式，可能已经在想，能不能给每一类词素定义一个正则表达式，用它来匹配字符？比如，Lox 的标识符（变量名之类）跟 C 采用相同的基本规则，下面这个正则表达式就能匹配一个标识符。
 
 ```text
 [a-zA-Z_][a-zA-Z_0-9]*
 ```
 
-If you did think of regular expressions, your intuition is a deep one. The rules
-that determine how a particular language groups characters into lexemes are
-called its <span name="theory">**lexical grammar**</span>. In Lox, as in most
-programming languages, the rules of that grammar are simple enough for the
-language to be classified a **[regular language][]**. That's the same "regular"
-as in regular expressions.
+要是你真想到了正则表达式，那直觉还挺敏锐。一门语言规定了怎样把字符组合成词素，这些规则合在一起就是它的<span name="theory">**词法规则**</span>（lexical grammar）。和大多数编程语言一样，Lox 的词法规则很简单，所描述的语言属于[**正则语言**][regular language]。这里的“正则”，跟正则表达式里的“正则”是同一个意思。
 
 [regular language]: https://en.wikipedia.org/wiki/Regular_language
 
 <aside name="theory">
 
-It pains me to gloss over the theory so much, especially when it's as
-interesting as I think the [Chomsky hierarchy][] and [finite-state machines][]
-are. But the honest truth is other books cover this better than I could.
-[*Compilers: Principles, Techniques, and Tools*][dragon] (universally known as
-"the dragon book") is the canonical reference.
+理论部分就这么一笔带过，我也挺心疼的，尤其是[乔姆斯基层级][chomsky hierarchy]和[有限状态机][finite-state machines]，在我看来都是很有意思的话题。不过说实话，别的书讲得比我好。公认的经典是《[*编译原理*][dragon]》，也就是大名鼎鼎的“龙书”。
 
 [chomsky hierarchy]: https://en.wikipedia.org/wiki/Chomsky_hierarchy
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
@@ -327,261 +205,173 @@ are. But the honest truth is other books cover this better than I could.
 
 </aside>
 
-You very precisely *can* recognize all of the different lexemes for Lox using
-regexes if you want to, and there's a pile of interesting theory underlying why
-that is and what it means. Tools like [Lex][] or
-[Flex][] are designed expressly to let you do this -- throw a handful of regexes
-at them, and they give you a complete scanner <span name="lex">back</span>.
+只要愿意，你*确实可以*用正则表达式精确识别 Lox 的所有词素。为什么能这样做，这又意味着什么，背后有一大堆有趣的理论。[Lex][lex] 和 [Flex][flex] 等工具就是专门为此设计的。扔给它们几个正则表达式，就能<span name="lex">换回</span>一整个扫描器。
 
 <aside name="lex">
 
-Lex was created by Mike Lesk and Eric Schmidt. Yes, the same Eric Schmidt who
-was executive chairman of Google. I'm not saying programming languages are a
-surefire path to wealth and fame, but we *can* count at least one
-mega billionaire among us.
+Lex 是迈克·莱斯克和埃里克·施密特写的。没错，就是那位曾任谷歌执行董事长的埃里克·施密特。我可没说搞编程语言就一定能名利双收，不过，我们这一行*确实*至少出过一位超级富豪。
 
 </aside>
 
 [lex]: http://dinosaur.compilertools.net/lex/
 [flex]: https://github.com/westes/flex
 
-Since our goal is to understand how a scanner does what it does, we won't be
-delegating that task. We're about handcrafted goods.
+咱们的目的在于弄清扫描器究竟是怎么工作的，这活儿就不外包了。咱们讲究的就是手工制作。
 
-## The Scanner Class
+## Scanner 类 <!-- #the-scanner-class -->
 
-Without further ado, let's make ourselves a scanner.
+闲话少说，动手写个扫描器。
 
 ^code scanner-class
 
 <aside name="static-import">
 
-I know static imports are considered bad style by some, but they save me from
-having to sprinkle `TokenType.` all over the scanner and parser. Forgive me, but
-every character counts in a book.
+我知道，有人觉得静态导入算不上什么好风格。可有了它，我就不用在扫描器和语法分析器里到处写 `TokenType.` 了。还请见谅，写书时每个字符都得精打细算。
 
 </aside>
 
-We store the raw source code as a simple string, and we have a list ready to
-fill with tokens we're going to generate. The aforementioned loop that does that
-looks like this:
+我们用一个普通的字符串来存源代码，再备好一个列表，等着把生成的词法单元填进去。前面说的那个循环，写出来是这样。
 
 ^code scan-tokens
 
-The scanner works its way through the source code, adding tokens until it runs
-out of characters. Then it appends one final "end of file" token. That isn't
-strictly needed, but it makes our parser a little cleaner.
+扫描器沿着源代码一路向前，不断添加词法单元，直到字符全部读完。最后再追加一个表示“文件结束”的词法单元。严格说来，这一步可以省去，不过有了它，语法分析器能写得更干净些。
 
-This loop depends on a couple of fields to keep track of where the scanner is in
-the source code.
+这个循环靠几个字段跟踪扫描器在源代码中的位置。
 
 ^code scan-state (1 before, 2 after)
 
-The `start` and `current` fields are offsets that index into the string. The
-`start` field points to the first character in the lexeme being scanned, and
-`current` points at the character currently being considered. The `line` field
-tracks what source line `current` is on so we can produce tokens that know their
-location.
+`start` 和 `current` 都是字符串中的偏移量，可以直接用作下标。`start` 指向正在扫描的词素的第一个字符，`current` 指向当前正在考察的字符。`line` 记录 `current` 在源代码的哪一行，这样生成的词法单元就知道自己的位置了。
 
-Then we have one little helper function that tells us if we've consumed all the
-characters.
+再写一个小小的辅助函数，判断是不是已经把所有字符都读完了。
 
 ^code is-at-end
 
-## Recognizing Lexemes
+## 识别词素 <!-- #recognizing-lexemes -->
 
-In each turn of the loop, we scan a single token. This is the real heart of the
-scanner. We'll start simple. Imagine if every lexeme were only a single character
-long. All you would need to do is consume the next character and pick a token type for
-it. Several lexemes *are* only a single character in Lox, so let's start with
-those.
+每轮循环处理一个词素。这才是扫描器真正的核心。我们先从简单的情况入手。假如每个词素都只有一个字符长呢？那就只需读掉下一个字符，给它选个词法单元类型就行。Lox 里有好些词素*确实*只有一个字符，就从它们开始吧。
 
 ^code scan-token
 
 <aside name="slash">
 
-Wondering why `/` isn't in here? Don't worry, we'll get to it.
+你是不是在找 `/`？别急，待会儿就轮到它。
 
 </aside>
 
-Again, we need a couple of helper methods.
+照例，我们还需要几个辅助方法。
 
 ^code advance-and-add-token
 
-The `advance()` method consumes the next character in the source file and
-returns it. Where `advance()` is for input, `addToken()` is for output. It grabs
-the text of the current lexeme and creates a new token for it. We'll use the
-other overload to handle tokens with literal values soon.
+`advance()` 方法读掉源文件里的下一个字符并返回它。`advance()` 管输入，`addToken()` 管输出。后者取出当前词素的文本，为它创建一个新的词法单元。稍后处理带有字面量值的词法单元时，我们还会用到另一个重载版本。
 
-### Lexical errors
+### 词法错误 <!-- #lexical-errors -->
 
-Before we get too far in, let's take a moment to think about errors at the
-lexical level. What happens if a user throws a source file containing some
-characters Lox doesn't use, like `@#^`, at our interpreter? Right now, those
-characters get silently discarded. They aren't used by the Lox language, but
-that doesn't mean the interpreter can pretend they aren't there. Instead, we
-report an error.
+趁着还没写得太远，停下来想想词法层面会出什么错。如果用户扔给解释器的源文件里包含 Lox 用不上的字符，比如 `@#^`，会发生什么？按现在的写法，这些字符会被悄无声息地丢掉。Lox 用不上它们，可不代表解释器就能假装没看见。遇到这种情况，应该报错。
 
 ^code char-error (1 before, 1 after)
 
-Note that the erroneous character is still *consumed* by the earlier call to
-`advance()`. That's important so that we don't get stuck in an infinite loop.
+注意，虽然这个字符不合法，但前面调用 `advance()` 时已经把它*读掉了*。这一点很重要，否则我们就可能陷入死循环。
 
-Note also that we <span name="shotgun">*keep scanning*</span>. There may be
-other errors later in the program. It gives our users a better experience if we
-detect as many of those as possible in one go. Otherwise, they see one tiny
-error and fix it, only to have the next error appear, and so on. Syntax error
-Whac-A-Mole is no fun.
+还要注意，报完错之后我们会<span name="shotgun">*继续扫描*</span>。程序后面也许还有别的错误。能一口气多查出几个，用户就能少受些罪。否则，用户看见一个小错，改好，紧跟着又冒出下一个，如此反复。跟语法错误玩打地鼠可一点儿也不开心。
 
-(Don't worry. Since `hadError` gets set, we'll never try to *execute* any of the
-code, even though we keep going and scan the rest of it.)
+（放心，虽然还会接着扫描余下的代码，但 `hadError` 已经置位，整段代码一行也不会拿去*执行*。）
 
 <aside name="shotgun">
 
-The code reports each invalid character separately, so this shotguns the user
-with a blast of errors if they accidentally paste a big blob of weird text.
-Coalescing a run of invalid characters into a single error would give a nicer
-user experience.
+现在每碰上一个非法字符，代码就单独报一次错。万一用户不小心粘贴进来一大段奇怪的文字，迎接他的就是铺天盖地的报错。把连续的一串非法字符合并成一条错误消息，体验会好些。
 
 </aside>
 
-### Operators
+### 运算符 <!-- #operators -->
 
-We have single-character lexemes working, but that doesn't cover all of Lox's
-operators. What about `!`? It's a single character, right? Sometimes, yes, but
-if the very next character is an equals sign, then we should instead create a
-`!=` lexeme. Note that the `!` and `=` are *not* two independent operators. You
-can't write `!   =` in Lox and have it behave like an inequality operator.
-That's why we need to scan `!=` as a single lexeme. Likewise, `<`, `>`, and `=`
-can all be followed by `=` to create the other equality and comparison
-operators.
+单字符词素已经能处理了，可 Lox 的运算符还没认全。比如 `!` 呢？它不就是一个字符吗？有时确实如此，可如果紧跟着它的是等号，就应该生成一个 `!=` 词素。注意，这里的 `!` 和 `=` *并不是*两个独立的运算符。在 Lox 中，不能写成 `!   =`，还指望它表示不相等。因此，必须把 `!=` 扫描成一个词素。同理，`<`、`>` 和 `=` 后面都可以再跟一个 `=`，组成其他的判等和比较运算符。
 
-For all of these, we need to look at the second character.
+遇到这些情况，我们都得多看一眼第二个字符。
 
 ^code two-char-tokens (1 before, 2 after)
 
-Those cases use this new method:
+这几个分支用到了一个新方法。
 
 ^code match
 
-It's like a conditional `advance()`. We only consume the current character if
-it's what we're looking for.
+它有点像带条件的 `advance()`。只有当前字符正是我们要找的那个，才把它读掉。
 
-Using `match()`, we recognize these lexemes in two stages. When we reach, for
-example, `!`, we jump to its switch case. That means we know the lexeme *starts*
-with `!`. Then we look at the next character to determine if we're on a `!=` or
-merely a `!`.
+借助 `match()`，我们分两步识别这几种词素。比如读到 `!`，就跳到 switch 里对应的分支。这时我们知道，词素以 `!` *开头*。接着再看看下一个字符，就能确定遇到的是 `!=`，还是单独一个 `!`。
 
-## Longer Lexemes
+## 更长的词素 <!-- #longer-lexemes -->
 
-We're still missing one operator: `/` for division. That character needs a
-little special handling because comments begin with a slash too.
+还落下一个运算符，表示除法的 `/`。这个字符有点特殊，因为注释也以斜杠开头。
 
 ^code slash (1 before, 2 after)
 
-This is similar to the other two-character operators, except that when we find a
-second `/`, we don't end the token yet. Instead, we keep consuming characters
-until we reach the end of the line.
+这跟处理其他双字符运算符类似。区别在于，看到第二个 `/` 时还不能收工。我们要继续读字符，一直读到行尾为止。
 
-This is our general strategy for handling longer lexemes. After we detect the
-beginning of one, we shunt over to some lexeme-specific code that keeps eating
-characters until it sees the end.
+这就是处理较长词素的通用策略。认出开头之后，转交给专门处理这类词素的代码，让它一路吃掉后续字符，直到看见词素的结尾。
 
-We've got another helper:
+又需要一个辅助方法。
 
 ^code peek
 
-It's sort of like `advance()`, but doesn't consume the character. This is called
-<span name="match">**lookahead**</span>. Since it only looks at the current
-unconsumed character, we have *one character of lookahead*. The smaller this
-number is, generally, the faster the scanner runs. The rules of the lexical
-grammar dictate how much lookahead we need. Fortunately, most languages in wide
-use peek only one or two characters ahead.
+它有点像 `advance()`，只是看一眼，并不把字符读掉。这叫作<span name="match">**前瞻**</span>（lookahead）。它只能看到当前尚未读掉的那个字符，所以这里的*前瞻长度是一个字符*。一般来说，这个数越小，扫描器就跑得越快。究竟需要向前看几个字符，取决于词法规则。好在大多数常用语言只要向前看一两个字符就够了。
 
 <aside name="match">
 
-Technically, `match()` is doing lookahead too. `advance()` and `peek()` are the
-fundamental operators and `match()` combines them.
+严格说来，`match()` 也在做前瞻。`advance()` 和 `peek()` 是两个基本操作，`match()` 把它们组合了起来。
 
 </aside>
 
-Comments are lexemes, but they aren't meaningful, and the parser doesn't want
-to deal with them. So when we reach the end of the comment, we *don't* call
-`addToken()`. When we loop back around to start the next lexeme, `start` gets
-reset and the comment's lexeme disappears in a puff of smoke.
+注释也是词素，可它对程序的含义没有影响，语法分析器也不想跟它打交道。所以，读到注释末尾时，我们*不*调用 `addToken()`。等回到循环开头，开始扫描下一个词素，`start` 就会重置，注释对应的词素也就烟消云散了。
 
-While we're at it, now's a good time to skip over those other meaningless
-characters: newlines and whitespace.
+趁热打铁，把另外一些没有实际含义的字符也跳过去吧，包括换行符和其他空白字符。
 
 ^code whitespace (1 before, 3 after)
 
-When encountering whitespace, we simply go back to the beginning of the scan
-loop. That starts a new lexeme *after* the whitespace character. For newlines,
-we do the same thing, but we also increment the line counter. (This is why we
-used `peek()` to find the newline ending a comment instead of `match()`. We want
-that newline to get us here so we can update `line`.)
+遇到普通空白字符，直接回到扫描循环的开头就好。新词素会从这个空白字符*之后*开始。遇到换行符也一样，只是还得把行号加一。（这就是为什么刚才找注释末尾的换行符时，用的是 `peek()` 而不是 `match()`。我们得把换行符留到这里处理，才能更新 `line`。）
 
-Our scanner is getting smarter. It can handle fairly free-form code like:
+扫描器越来越机灵了。现在，就算代码写得像下面这样随意，它也能应付。
 
 ```lox
-// this is a comment
-(( )){} // grouping stuff
-!*+-/=<> <= == // operators
+// 这是一行注释
+(( )){} // 用来分组的符号
+!*+-/=<> <= == // 运算符
 ```
 
-### String literals
+### 字符串字面量 <!-- #string-literals -->
 
-Now that we're comfortable with longer lexemes, we're ready to tackle literals.
-We'll do strings first, since they always begin with a specific character, `"`.
+较长的词素已经难不倒我们了，该来对付字面量了。先挑字符串下手，因为它总是以一个特定的字符 `"` 开头。
 
 ^code string-start (1 before, 2 after)
 
-That calls:
+这里调用的是下面这个方法。
 
 ^code string
 
-Like with comments, we consume characters until we hit the `"` that ends the
-string. We also gracefully handle running out of input before the string is
-closed and report an error for that.
+跟处理注释一样，我们一路读掉字符，直到碰上标志着字符串结束的 `"`。如果字符串还没闭合，输入就已经读完，我们也会妥善处理，报告一个错误。
 
-For no particular reason, Lox supports multi-line strings. There are pros and
-cons to that, but prohibiting them was a little more complex than allowing them,
-so I left them in. That does mean we also need to update `line` when we hit a
-newline inside a string.
+说不上有什么特别的理由，Lox 支持跨行字符串。允许字符串跨行有利有弊，不过，禁止跨行写起来反倒比允许跨行稍复杂些，我就让它跨了。这也意味着，在字符串里遇到换行符时，一样得更新 `line`。
 
-Finally, the last interesting bit is that when we create the token, we also
-produce the actual string *value* that will be used later by the interpreter.
-Here, that conversion only requires a `substring()` to strip off the surrounding
-quotes. If Lox supported escape sequences like `\n`, we'd unescape those here.
+最后还有个值得留意的地方。创建词法单元时，我们顺便生成了解释器稍后要用的那个真正的字符串*值*。在这里，转换起来只需调用一次 `substring()`，去掉首尾的引号。假如 Lox 支持 `\n` 这样的转义序列，也该在这里把它们还原成对应的字符。
 
-### Number literals
+### 数值字面量 <!-- #number-literals -->
 
-All numbers in Lox are floating point at runtime, but both integer and decimal
-literals are supported. A number literal is a series of <span
-name="minus">digits</span> optionally followed by a `.` and one or more trailing
-digits.
+在 Lox 里，数值到了运行时一律是浮点数，不过书写时既可以用整数字面量，也可以用小数字面量。数值字面量以一串<span name="minus">数字</span>开头，后面可以再跟一个 `.` 和一位或多位数字。
 
 <aside name="minus">
 
-Since we look only for a digit to start a number, that means `-123` is not a
-number *literal*. Instead, `-123`, is an *expression* that applies `-` to the
-number literal `123`. In practice, the result is the same, though it has one
-interesting edge case if we were to add method calls on numbers. Consider:
+因为我们只认数字开头的数值字面量，所以 `-123` 本身并不是一个数值*字面量*。这里的 `-123` 是个*表达式*，对数值字面量 `123` 应用了 `-` 运算符。实际结果并没有区别。不过，要是以后给数值也加上方法调用，就会遇到一个有趣的边界情形。想想这行代码。
 
 ```lox
 print -123.abs();
 ```
 
-This prints `-123` because negation has lower precedence than method calls. We
-could fix that by making `-` part of the number literal. But then consider:
+这会打印 `-123`，因为取负的优先级低于方法调用。我们可以让 `-` 成为数值字面量的一部分来解决这个问题。但再看看下面这个例子。
 
 ```lox
 var n = 123;
 print -n.abs();
 ```
 
-This still produces `-123`, so now the language seems inconsistent. No matter
-what you do, some case ends up weird.
+这回结果依然是 `-123`，语言的行为反倒显得不一致了。怎么选，总有一种情形看起来有点怪。
 
 </aside>
 
@@ -590,77 +380,55 @@ what you do, some case ends up weird.
 12.34
 ```
 
-We don't allow a leading or trailing decimal point, so these are both invalid:
+我们不允许小数点出现在开头或结尾，所以下面两种写法都不合法。
 
 ```lox
 .1234
 1234.
 ```
 
-We could easily support the former, but I left it out to keep things simple. The
-latter gets weird if we ever want to allow methods on numbers like `123.sqrt()`.
+支持第一种写法很容易，不过为了简单起见，我把它省掉了。第二种写法嘛，万一哪天想允许在数值上调用方法，比如 `123.sqrt()`，事情就会变得有点微妙。
 
-To recognize the beginning of a number lexeme, we look for any digit. It's kind
-of tedious to add cases for every decimal digit, so we'll stuff it in the
-default case instead.
+怎么知道接下来是个数？看第一个字符是不是数字就行。给十个十进制数字一一写上 case 分支有点烦琐，干脆把判断放进默认分支里。
 
 ^code digit-start (1 before, 1 after)
 
-This relies on this little utility:
+这里用到了一个小工具。
 
 ^code is-digit
 
 <aside name="is-digit">
 
-The Java standard library provides [`Character.isDigit()`][is-digit], which seems
-like a good fit. Alas, that method allows things like Devanagari digits,
-full-width numbers, and other funny stuff we don't want.
+Java 标准库提供了一个 [`Character.isDigit()`][is-digit] 方法，看起来正合用。可惜，它连天城文数字、全角数字和其他一些我们不打算支持的写法也一并认了。
 
 [is-digit]: http://docs.oracle.com/javase/7/docs/api/java/lang/Character.html#isDigit(char)
 
 </aside>
 
-Once we know we are in a number, we branch to a separate method to consume the
-rest of the literal, like we do with strings.
+一旦确认碰上的是数值，就像处理字符串时那样，转到一个专门的方法里，读完这个字面量。
 
 ^code number
 
-We consume as many digits as we find for the integer part of the literal. Then
-we look for a fractional part, which is a decimal point (`.`) followed by at
-least one digit. If we do have a fractional part, again, we consume as many
-digits as we can find.
+先尽可能多地读入数字，作为字面量的整数部分。然后看看有没有小数部分，也就是一个小数点（`.`），后面至少跟一位数字。要是有小数部分，就再一次尽可能多地读入数字。
 
-Looking past the decimal point requires a second character of lookahead since we
-don't want to consume the `.` until we're sure there is a digit *after* it. So
-we add:
+要看到小数点后面的字符，前瞻长度就得增加到两个字符。我们必须确认 `.` *后面*跟着一位数字，才肯把小数点读掉。于是加上这个方法。
 
 ^code peek-next
 
 <aside name="peek-next">
 
-I could have made `peek()` take a parameter for the number of characters ahead
-to look instead of defining two functions, but that would allow *arbitrarily*
-far lookahead. Providing these two functions makes it clearer to a reader of the
-code that our scanner looks ahead at most two characters.
+我也可以只写一个 `peek()` 函数，给它加个参数，指明向前看几个字符。但那就允许向前看*任意远*了。分成两个函数，读代码的人更容易看出，扫描器最多只向前看两个字符。
 
 </aside>
 
 
-Finally, we convert the lexeme to its numeric value. Our interpreter uses Java's
-`Double` type to represent numbers, so we produce a value of that type. We're
-using Java's own parsing method to convert the lexeme to a real Java double. We
-could implement that ourselves, but, honestly, unless you're trying to cram for
-an upcoming programming interview, it's not worth your time.
+最后，把词素转换成它所表示的数值。解释器用 Java 的 `Double` 类型表示数值，我们就生成这种类型的值。这里直接借助 Java 自带的解析方法，把词素转换成真正的 Java 双精度浮点数。自己动手写也行，不过说实话，除非你正临时抱佛脚准备参加编程面试，否则犯不上花这个时间。
 
-The remaining literals are Booleans and `nil`, but we handle those as keywords,
-which gets us to...
+剩下的字面量还有布尔值和 `nil`，我们把它们当作关键字来处理。于是就到了……
 
-## Reserved Words and Identifiers
+## 保留字与标识符 <!-- #reserved-words-and-identifiers -->
 
-Our scanner is almost done. The only remaining pieces of the lexical grammar to
-implement are identifiers and their close cousins, the reserved words. You might
-think we could match keywords like `or` in the same way we handle
-multiple-character operators like `<=`.
+扫描器快写完了。还没处理的词法单元只剩下标识符和它的近亲保留字。你也许会想，要匹配 `or` 这样的关键字，照着 `<=` 这类多字符运算符的处理方法来不就行了？
 
 ```java
 case 'o':
@@ -670,191 +438,128 @@ case 'o':
   break;
 ```
 
-Consider what would happen if a user named a variable `orchid`. The scanner
-would see the first two letters, `or`, and immediately emit an `or` keyword
-token. This gets us to an important principle called <span
-name="maximal">**maximal munch**</span>. When two lexical grammar rules can both
-match a chunk of code that the scanner is looking at, *whichever one matches the
-most characters wins*.
+想想要是用户给变量起名叫 `orchid`，会发生什么。扫描器一看到开头两个字母 `or`，马上就会输出一个代表关键字 `or` 的词法单元。这里牵涉一个重要原则，叫作<span name="maximal">**最长匹配**</span>（maximal munch，字面意思是“一口尽量多吃”）。当两条词法规则都能匹配扫描器眼前这段代码的开头时，*谁能匹配更多字符，谁就胜出*。
 
-That rule states that if we can match `orchid` as an identifier and `or` as a
-keyword, then the former wins. This is also why we tacitly assumed, previously,
-that `<=` should be scanned as a single `<=` token and not `<` followed by `=`.
+按这条规则，既然可以把 `orchid` 匹配成一个标识符，也可以把 `or` 匹配成一个关键字，那就选前者。先前我们理所当然地把 `<=` 扫描成一个 `<=` 词法单元，而没有把它拆成 `<` 和 `=`，用的也是这个道理。
 
 <aside name="maximal">
 
-Consider this nasty bit of C code:
+看看这段刁钻的 C 代码。
 
 ```c
 ---a;
 ```
 
-Is it valid? That depends on how the scanner splits the lexemes. What if the scanner
-sees it like this:
+它合法吗？这取决于扫描器怎么切分词素。假如扫描器是这么看的呢？
 
 ```c
 - --a;
 ```
 
-Then it could be parsed. But that would require the scanner to know about the
-grammatical structure of the surrounding code, which entangles things more than
-we want. Instead, the maximal munch rule says that it is *always* scanned like:
+那语法分析就能通过。可要做出这种选择，扫描器就得了解周围代码的语法结构，两者的关系就纠缠得太深了。最长匹配原则规定，这段代码*一律*扫描成下面这样。
 
 ```c
 -- -a;
 ```
 
-It scans it that way even though doing so leads to a syntax error later in the
-parser.
+这样一来，自减运算就会作用在取负的结果上，而这个结果不可修改，编译器会报错。即便如此，扫描器也照切不误。
 
 </aside>
 
-Maximal munch means we can't easily detect a reserved word until we've reached
-the end of what might instead be an identifier. After all, a reserved word *is*
-an identifier, it's just one that has been claimed by the language for its own
-use. That's where the term **reserved word** comes from.
+按最长匹配原则，在把一个可能是标识符的词素完整读完之前，我们很难断定它是不是保留字。说到底，保留字*就是*标识符，只不过语言先把它占下来，留给自己用了。这就是**保留字**这个名字的由来。
 
-So we begin by assuming any lexeme starting with a letter or underscore is an
-identifier.
+所以，只要词素以字母或下划线开头，我们就先假定它是个标识符。
 
 ^code identifier-start (3 before, 3 after)
 
-The rest of the code lives over here:
+余下的代码放在这里。
 
 ^code identifier
 
-We define that in terms of these helpers:
+它用到了下面这几个辅助方法。
 
 ^code is-alpha
 
-That gets identifiers working. To handle keywords, we see if the identifier's
-lexeme is one of the reserved words. If so, we use a token type specific to that
-keyword. We define the set of reserved words in a map.
+这样就能识别标识符了。要处理关键字，只需检查标识符的词素是不是保留字之一。如果是，就采用这个关键字专属的词法单元类型。我们用一张映射表列出所有保留字。
 
 ^code keyword-map
 
-Then, after we scan an identifier, we check to see if it matches anything in the
-map.
+接下来，每扫描完一个标识符，就去表里查查有没有匹配项。
 
 ^code keyword-type (2 before, 1 after)
 
-If so, we use that keyword's token type. Otherwise, it's a regular user-defined
-identifier.
+查到了，就用相应关键字的词法单元类型。查不到，那就是个普通的用户自定义标识符。
 
-And with that, we now have a complete scanner for the entire Lox lexical
-grammar. Fire up the REPL and type in some valid and invalid code. Does it
-produce the tokens you expect? Try to come up with some interesting edge cases
-and see if it handles them as it should.
+至此，我们有了一个能处理 Lox 全部词法规则的完整扫描器。启动 REPL，输入几段合法和不合法的代码。它输出的词法单元跟你想的一样吗？再想几个有趣的边界情形，看看它能不能正确处理。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  The lexical grammars of Python and Haskell are not *regular*. What does that
-    mean, and why aren't they?
+1.  Python 和 Haskell 的词法规则都无法用*正则*文法完整描述。这句话是什么意思？它们为什么不是正则的？
 
-1.  Aside from separating tokens -- distinguishing `print foo` from `printfoo`
-    -- spaces aren't used for much in most languages. However, in a couple of
-    dark corners, a space *does* affect how code is parsed in CoffeeScript,
-    Ruby, and the C preprocessor. Where and what effect does it have in each of
-    those languages?
+1.  在大多数语言里，空格除了分隔词法单元，比如区分 `print foo` 和 `printfoo`，就没多大用处了。不过，在 CoffeeScript、Ruby 和 C 预处理器中，有几个不太显眼的地方，一个空格*确实*会改变语法分析的结果。分别是哪些地方？会有什么影响？
 
-1.  Our scanner here, like most, discards comments and whitespace since those
-    aren't needed by the parser. Why might you want to write a scanner that does
-    *not* discard those? What would it be useful for?
+1.  跟大多数扫描器一样，我们写的扫描器会丢掉注释和空白字符，因为语法分析器用不着它们。什么情况下，你会想写一个*保留*这些内容的扫描器？它能派上什么用场？
 
-1.  Add support to Lox's scanner for C-style `/* ... */` block comments. Make
-    sure to handle newlines in them. Consider allowing them to nest. Is adding
-    support for nesting more work than you expected? Why?
+1.  给 Lox 扫描器添加 C 风格的 `/* ... */` 块注释。记得处理注释里的换行符。再考虑一下，能不能让块注释嵌套？支持嵌套比你预想的更费工夫吗？为什么？
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Implicit Semicolons
+## 设计笔记：隐式分号
 
-Programmers today are spoiled for choice in languages and have gotten picky
-about syntax. They want their language to look clean and modern. One bit of
-syntactic lichen that almost every new language scrapes off (and some ancient
-ones like BASIC never had) is `;` as an explicit statement terminator.
+如今，程序员挑语言都挑花了眼，对语法也越发讲究，希望自己的语言看起来干净、时髦。几乎每门新语言都想甩掉一个陈年包袱，也就是每条语句末尾都得写的 `;`。（有些老语言，比如 BASIC，打从一开始就没背过这个包袱。）
 
-Instead, they treat a newline as a statement terminator where it makes sense to
-do so. The "where it makes sense" part is the challenging bit. While *most*
-statements are on their own line, sometimes you need to spread a single
-statement across a couple of lines. Those intermingled newlines should not be
-treated as terminators.
+取而代之的办法，是在合适的地方把换行符当作语句结束的标志。难就难在怎么才算“合适”。虽说*大多数*语句都独占一行，有时也需要把一条语句拆成好几行来写。夹在这中间的换行符，就不该当作语句的终点。
 
-Most of the obvious cases where the newline should be ignored are easy to
-detect, but there are a handful of nasty ones:
+大多数该忽略换行符的地方，一眼就能看出来。不过，也有几个棘手的例子。
 
-* A return value on the next line:
+* 把返回值写在下一行。
 
     ```js
     if (condition) return
     "value"
     ```
 
-    Is "value" the value being returned, or do we have a `return` statement with
-    no value followed by an expression statement containing a string literal?
+    这里的“value”是要返回的值，还是说，前面是一条不带返回值的 `return` 语句，后面又跟着一条只含字符串字面量的表达式语句？
 
-* A parenthesized expression on the next line:
+* 下一行是个用圆括号括起来的表达式。
 
     ```js
     func
     (parenthesized)
     ```
 
-    Is this a call to `func(parenthesized)`, or two expression statements, one
-    for `func` and one for a parenthesized expression?
+    这是一次函数调用 `func(parenthesized)`，还是两条表达式语句，头一条是 `func`，第二条是个带括号的表达式？
 
-* A `-` on the next line:
+* 下一行以 `-` 开头。
 
     ```js
     first
     -second
     ```
 
-    Is this `first - second` -- an infix subtraction -- or two expression
-    statements, one for `first` and one to negate `second`?
+    这是中缀减法 `first - second`，还是两条表达式语句，第一条是 `first`，第二条对 `second` 取负？
 
-In all of these, either treating the newline as a separator or not would both
-produce valid code, but possibly not the code the user wants. Across languages,
-there is an unsettling variety of rules used to decide which newlines are
-separators. Here are a couple:
+在这些例子里，不管把换行符当不当分隔符，都能得到合法的代码。问题是，结果未必合乎用户的本意。究竟哪些换行符算分隔符，各门语言的规矩五花八门，看得人心里直打鼓。来看看其中几种。
 
-*   [Lua][] completely ignores newlines, but carefully controls its grammar such
-    that no separator between statements is needed at all in most cases. This is
-    perfectly legit:
+*   [Lua][lua] 完全忽略换行符，却又精心设计了文法，让语句之间在大多数情况下根本用不着分隔符。下面这样写完全合法。
 
     ```lua
     a = 1 b = 2
     ```
 
-    Lua avoids the `return` problem by requiring a `return` statement to be the
-    very last statement in a block. If there is a value after `return` before
-    the keyword `end`, it *must* be for the `return`. For the other two cases,
-    they allow an explicit `;` and expect users to use that. In practice, that
-    almost never happens because there's no point in a parenthesized or unary
-    negation expression statement.
+    为避开 `return` 的难题，Lua 规定 `return` 语句只能是块中的最后一条语句。如果 `return` 之后、关键字 `end` 之前还有一个值，它就*一定*是给 `return` 的。至于另外两种情况，Lua 允许显式写出 `;`，希望用户用它来消除歧义。实际上这种需求几乎从来没有，因为单独拿一个带括号的表达式或一元取负表达式做语句，本来也没多大意义。
 
-*   [Go][] handles newlines in the scanner. If a newline appears following one
-    of a handful of token types that are known to potentially end a statement,
-    the newline is treated like a semicolon. Otherwise it is ignored. The Go
-    team provides a canonical code formatter, [gofmt][], and the ecosystem is
-    fervent about its use, which ensures that idiomatic styled code works well
-    with this simple rule.
+*   [Go][go] 在扫描器里处理换行符。如果一个词法单元的类型允许它出现在语句末尾，紧跟着它的换行符就当分号用。其他换行符一律忽略。Go 团队提供了官方的代码格式化工具 [gofmt][gofmt]，整个社区都热衷于使用它。这样，遵循惯用风格的代码就能很好地适应这条简单的规则。
 
-*   [Python][] treats all newlines as significant unless an explicit backslash
-    is used at the end of a line to continue it to the next line. However,
-    newlines anywhere inside a pair of brackets (`()`, `[]`, or `{}`) are
-    ignored. Idiomatic style strongly prefers the latter.
+*   [Python][python] 默认把换行符都当回事，要想续到下一行，可以在行末显式地写个反斜杠。不过，只要在一对括号（`()`、`[]` 或 `{}`）内部，换行符出现在什么地方都可以忽略。按 Python 的惯用写法，大家更偏爱后一种办法。
 
-    This rule works well for Python because it is a highly statement-oriented
-    language. In particular, Python's grammar ensures a statement never appears
-    inside an expression. C does the same, but many other languages which have a
-    "lambda" or function literal syntax do not.
+    这套规则对 Python 很合适，因为它是一门以语句为主的语言。尤其重要的是，Python 的文法保证语句绝不会出现在表达式里面。C 也是如此，可许多带有 lambda 或函数字面量语法的语言就不一样了。
 
-    An example in JavaScript:
+    来看一个 JavaScript 的例子。
 
     ```js
     console.log(function() {
@@ -862,37 +567,21 @@ separators. Here are a couple:
     });
     ```
 
-    Here, the `console.log()` *expression* contains a function literal which
-    in turn contains the *statement* `statement();`.
+    这里，`console.log()` 这个*表达式*里有一个函数字面量，函数字面量里面又有一条*语句* `statement();`。
 
-    Python would need a different set of rules for implicitly joining lines if
-    you could get back *into* a <span name="lambda">statement</span> where
-    newlines should become meaningful while still nested inside brackets.
+    假如 Python 也允许在括号还没闭合时*插入*一段<span name="lambda">语句</span>，换行符到了这段语句里就又有意义了。那样的话，Python 得另想一套隐式续行的规则。
 
 <aside name="lambda">
 
-And now you know why Python's `lambda` allows only a single expression body.
+现在你知道，为什么 Python 的 `lambda` 函数体只能是单个表达式了吧。
 
 </aside>
 
-*   JavaScript's "[automatic semicolon insertion][asi]" rule is the real odd
-    one. Where other languages assume most newlines *are* meaningful and only a
-    few should be ignored in multi-line statements, JS assumes the opposite. It
-    treats all of your newlines as meaningless whitespace *unless* it encounters
-    a parse error. If it does, it goes back and tries turning the previous
-    newline into a semicolon to get something grammatically valid.
+*   最特立独行的，要数 JavaScript 的“[自动插入分号][asi]”规则。别的语言大都假定换行符*有*意义，只有跨行语句里的少数几个需要忽略。JS 的出发点正好相反。粗略地说，它把换行符都当作无关紧要的空白，*除非*语法分析出了错。这时它才回过头，试着在前一个换行处插入分号，看看能否让代码合乎语法。
 
-    This design note would turn into a design diatribe if I went into complete
-    detail about how that even *works*, much less all the various ways that
-    JavaScript's "solution" is a bad idea. It's a mess. JavaScript is the only
-    language I know where many style guides demand explicit semicolons after
-    every statement even though the language theoretically lets you elide them.
+    光是要把这套规则到底*怎么*运作讲清楚，这篇设计笔记就得变成长篇檄文了，更别提细数 JavaScript 这套“解决方案”的种种弊病。真是一团糟。据我所知，只有 JavaScript 这门语言，明明理论上允许省略分号，许多风格指南却偏偏要求每条语句后面都把分号写出来。
 
-If you're designing a new language, you almost surely *should* avoid an explicit
-statement terminator. Programmers are creatures of fashion like other humans, and
-semicolons are as passé as ALL CAPS KEYWORDS. Just make sure you pick a set of
-rules that make sense for your language's particular grammar and idioms. And
-don't do what JavaScript did.
+要是你正设计一门新语言，多半*应该*免去显式的语句结束符。程序员和其他人一样，也爱赶时髦。分号就跟全大写的关键字一样，早就过时了。不过，别忘了根据你这门语言的具体文法和惯用写法，挑一套说得通的规则。还有，千万别学 JavaScript。
 
 </div>
 

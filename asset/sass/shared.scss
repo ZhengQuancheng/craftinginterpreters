@@ -1,9 +1,11 @@
 @use 'sass:color';
 
 // Font stacks.
-$serif:   "Crimson", Georgia, serif;
+$serif:   "Crimson", Georgia, "Noto Serif CJK SC", "Source Han Serif SC",
+          "Songti SC", "SimSun", serif;
 $mono:    "Source Code Pro", Menlo, Consolas, Monaco, monospace;
-$nav:     "Source Sans Pro", sans-serif;
+$nav:     "Source Sans Pro", "PingFang SC", "Microsoft YaHei",
+          "Noto Sans CJK SC", sans-serif;
 
 // The main intense primary accent color.
 $primary:       hsl(200, 80%, 40%);
@@ -98,5 +100,6 @@ img.dot {
 
 body {
   color: #222;
-  font: normal 16px/24px $serif;
+  font: normal 16px/1.8 $serif;
+  line-break: strict;
 }

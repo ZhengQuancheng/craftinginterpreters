@@ -14,6 +14,13 @@ img {
   max-width: 100%;
 }
 
+.figure-caption {
+  font-size: 0.9em;
+  line-height: 1.6;
+  margin: 0.4em 0 1.2em;
+  page-break-before: avoid;
+}
+
 // In "Garbage Collection".
 img.dot {
   width: auto;
@@ -30,7 +37,7 @@ cite {
 }
 
 code {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: $gray-1;
 }
 
@@ -54,7 +61,7 @@ thead {
 }
 
 td {
-  border-bottom: solid 0.1em hsla(0, 0, 0, 0.1);
+  border-bottom: solid 0.1em hsla(0, 0%, 0%, 0.1);
   padding: 0.2em 0;
 }
 
@@ -80,6 +87,12 @@ div.codehilite {
   pre {
     margin: 0;
     padding: 0 0.3em;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    code {
+      white-space: inherit;
+    }
 {{ if !is_kindle }}
     line-height: 1.5em;
 {{ end }}
@@ -119,7 +132,7 @@ div.source-file-narrow {
 div.aside {
   margin: 1em 0;
   padding: 0.1em 0.5em;
-  border: solid 0.1em hsla(0, 0, 0, 0.1);
+  border: solid 0.1em hsla(0, 0%, 0%, 0.1);
   border-radius: 0.3em;
   font-size: 0.9em;
 

@@ -1,16 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
 <meta http-equiv="Content-type" content="text/html;charset=UTF-8" />
-<title>Functions &middot; Crafting Interpreters</title>
+<title>函数 &middot; 手写解释器</title>
 
 <!-- Tell mobile browsers we're optimized for them and they don't need to crop
      the viewport. -->
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <link rel="stylesheet" type="text/css" href="style.css" />
-
-<!-- Oh, God, Source Code Pro is so beautiful it makes me want to cry. -->
-<link href='https://fonts.googleapis.com/css?family=Source+Code+Pro:400|Source+Sans+Pro:300,400,600' rel='stylesheet' type='text/css'>
 
 <link rel="icon" type="image/png" href="image/favicon.png" />
 <script src="jquery-3.4.1.min.js"></script>
@@ -20,170 +17,131 @@
 
 <!-- <div class="scrim"></div> -->
 <nav class="wide">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
   <div class="contents">
-<h3><a href="#top">Functions<small>10</small></a></h3>
+<h3><a href="#top">函数<small>10</small></a></h3>
 
 <ul>
-    <li><a href="#function-calls"><small>10.1</small> Function Calls</a></li>
-    <li><a href="#native-functions"><small>10.2</small> Native Functions</a></li>
-    <li><a href="#function-declarations"><small>10.3</small> Function Declarations</a></li>
-    <li><a href="#function-objects"><small>10.4</small> Function Objects</a></li>
-    <li><a href="#return-statements"><small>10.5</small> Return Statements</a></li>
-    <li><a href="#local-functions-and-closures"><small>10.6</small> Local Functions and Closures</a></li>
+    <li><a href="#function-calls"><small>10.1</small> 函数调用</a></li>
+    <li><a href="#native-functions"><small>10.2</small> 原生函数</a></li>
+    <li><a href="#function-declarations"><small>10.3</small> 函数声明</a></li>
+    <li><a href="#function-objects"><small>10.4</small> 函数对象</a></li>
+    <li><a href="#return-statements"><small>10.5</small> 返回语句</a></li>
+    <li><a href="#local-functions-and-closures"><small>10.6</small> 局部函数与闭包</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="control-flow.html" title="Control Flow" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-tree-walk-interpreter.html" title="A Tree-Walk Interpreter">&uarr;&nbsp;Up</a>
-    <a href="resolving-and-binding.html" title="Resolving and Binding" class="right">Next&nbsp;&rarr;</a>
+    <a href="control-flow.html" title="控制流" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-tree-walk-interpreter.html" title="树遍历解释器">&uarr;&nbsp;上一级</a>
+    <a href="resolving-and-binding.html" title="名称解析与绑定" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
 </nav>
 
 <nav class="narrow">
-<a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-<a href="control-flow.html" title="Control Flow" class="prev">←</a>
-<a href="resolving-and-binding.html" title="Resolving and Binding" class="next">→</a>
+<a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+<a href="control-flow.html" title="控制流" aria-label="上一页，控制流" class="prev">←</a>
+<a href="resolving-and-binding.html" title="名称解析与绑定" aria-label="下一页，名称解析与绑定" class="next">→</a>
 </nav>
 
 <div class="page">
 <div class="nav-wrapper">
 <nav class="floating">
-  <a href="/"><img src="image/logotype.png" title="Crafting Interpreters"></a>
-  <div class="expandable">
-<h3><a href="#top">Functions<small>10</small></a></h3>
+  <a href="index.html"><img src="image/logotype.png" alt="手写解释器" title="手写解释器"></a>
+  <div class="expandable" id="page-nav" inert>
+<h3><a href="#top">函数<small>10</small></a></h3>
 
 <ul>
-    <li><a href="#function-calls"><small>10.1</small> Function Calls</a></li>
-    <li><a href="#native-functions"><small>10.2</small> Native Functions</a></li>
-    <li><a href="#function-declarations"><small>10.3</small> Function Declarations</a></li>
-    <li><a href="#function-objects"><small>10.4</small> Function Objects</a></li>
-    <li><a href="#return-statements"><small>10.5</small> Return Statements</a></li>
-    <li><a href="#local-functions-and-closures"><small>10.6</small> Local Functions and Closures</a></li>
+    <li><a href="#function-calls"><small>10.1</small> 函数调用</a></li>
+    <li><a href="#native-functions"><small>10.2</small> 原生函数</a></li>
+    <li><a href="#function-declarations"><small>10.3</small> 函数声明</a></li>
+    <li><a href="#function-objects"><small>10.4</small> 函数对象</a></li>
+    <li><a href="#return-statements"><small>10.5</small> 返回语句</a></li>
+    <li><a href="#local-functions-and-closures"><small>10.6</small> 局部函数与闭包</a></li>
     <li class="divider"></li>
-    <li class="end-part"><a href="#challenges">Challenges</a></li>
+    <li class="end-part"><a href="#challenges">挑战</a></li>
 </ul>
 
 
 <div class="prev-next">
-    <a href="control-flow.html" title="Control Flow" class="left">&larr;&nbsp;Previous</a>
-  <a href="a-tree-walk-interpreter.html" title="A Tree-Walk Interpreter">&uarr;&nbsp;Up</a>
-    <a href="resolving-and-binding.html" title="Resolving and Binding" class="right">Next&nbsp;&rarr;</a>
+    <a href="control-flow.html" title="控制流" class="left">&larr;&nbsp;上一页</a>
+  <a href="a-tree-walk-interpreter.html" title="树遍历解释器">&uarr;&nbsp;上一级</a>
+    <a href="resolving-and-binding.html" title="名称解析与绑定" class="right">下一页&nbsp;&rarr;</a>
 </div>
   </div>
-  <a id="expand-nav">≡</a>
+  <button type="button" id="expand-nav" aria-label="展开或收起导航目录" aria-controls="page-nav" aria-expanded="false">≡</button>
 </nav>
 </div>
 
 <article class="chapter">
 
   <div class="number">10</div>
-  <h1>Functions</h1>
+  <h1>函数</h1>
 
 <blockquote>
-<p>And that is also the way the human mind works<span class="em">&mdash;</span>by the compounding of old
-ideas into new structures that become new ideas that can themselves be used in
-compounds, and round and round endlessly, growing ever more remote from the
-basic earthbound imagery that is each language&rsquo;s soil.</p>
-<p><cite>Douglas R. Hofstadter, <em>I Am a Strange Loop</em></cite></p>
+<p>人的心智也是这样运转的。旧的想法组合成新的结构，新的结构化作新的想法，又可以拿去参与下一轮组合。如此循环往复，永无止境，离那片孕育了每一种语言的土壤，离那些源自尘世的朴素意象，也就越来越远。</p>
+<p><cite>道格拉斯·R. 霍夫施塔特，<em>《我是个怪圈》</em></cite></p>
 </blockquote>
-<p>This chapter marks the culmination of a lot of hard work. The previous chapters
-add useful functionality in their own right, but each also supplies a piece of a
-<span name="lambda">puzzle</span>. We&rsquo;ll take those pieces<span class="em">&mdash;</span>expressions,
-statements, variables, control flow, and lexical scope<span class="em">&mdash;</span>add a couple more, and
-assemble them all into support for real user-defined functions and function
-calls.</p>
+<p>前面下的许多功夫，在这一章终于要开花结果了。前几章加进来的功能，单独看都很有用，合起来看，每一样又都是一块<span name="lambda">拼图</span>。表达式、语句、变量、控制流、词法作用域，我们把这些拼图拿出来，再添上几块，就能拼出货真价实的用户自定义函数和函数调用了。</p>
 <aside name="lambda">
-<img src="image/functions/lambda.png" alt="A lambda puzzle." />
+<img src="image/functions/lambda.png" alt="拼成希腊字母 λ 的一幅拼图。" />
 </aside>
-<h2><a href="#function-calls" id="function-calls"><small>10&#8202;.&#8202;1</small>Function Calls</a></h2>
-<p>You&rsquo;re certainly familiar with C-style function call syntax, but the grammar is
-more subtle than you may realize. Calls are typically to named functions like:</p>
+<h2><a href="#function-calls" id="function-calls"><small>10&#8202;.&#8202;1</small>函数调用</a></h2>
+<p>C 风格的函数调用写法，你肯定很熟悉。不过，它的文法比你想的更微妙。我们通常会像这样，通过名字来调用函数。</p>
 <div class="codehilite"><pre><span class="i">average</span>(<span class="n">1</span>, <span class="n">2</span>);
 </pre></div>
-<p>But the <span name="pascal">name</span> of the function being called isn&rsquo;t
-actually part of the call syntax. The thing being called<span class="em">&mdash;</span>the <strong>callee</strong><span class="em">&mdash;</span>can be any expression that evaluates to a function. (Well, it does have to be a
-pretty <em>high precedence</em> expression, but parentheses take care of that.) For
-example:</p>
+<p>其实，被调用函数的<span name="pascal">名字</span>并不属于调用语法本身。被调用的那一方叫作<strong>被调用者</strong>（callee），任何求值结果为函数的表达式都能充当它。（好吧，这个表达式的<em>优先级</em>还得相当高，不过套上括号就能解决。）比如这样。</p>
 <aside name="pascal">
-<p>The name <em>is</em> part of the call syntax in Pascal. You can call only named
-functions or functions stored directly in variables.</p>
+<p>在 Pascal 里，名字<em>确实</em>是调用语法的一部分。你只能调用有名字的函数，或是直接存放在变量里的函数。</p>
 </aside>
 <div class="codehilite"><pre><span class="i">getCallback</span>()();
 </pre></div>
-<p>There are two call expressions here. The first pair of parentheses has
-<code>getCallback</code> as its callee. But the second call has the entire <code>getCallback()</code>
-expression as its callee. It is the parentheses following an expression that
-indicate a function call. You can think of a call as sort of like a postfix
-operator that starts with <code>(</code>.</p>
-<p>This &ldquo;operator&rdquo; has higher precedence than any other operator, even the unary
-ones. So we slot it into the grammar by having the <code>unary</code> rule bubble up to a
-new <code>call</code> rule.</p>
+<p>这里有两个调用表达式。第一对圆括号调用的是 <code>getCallback</code>，第二对调用的却是整个 <code>getCallback()</code> 表达式返回的函数。表示函数调用的，正是跟在表达式后面的那对圆括号。你可以把调用看作一种以 <code>(</code> 开头的后缀运算符。</p>
+<p>这个“运算符”的优先级比其他运算符都高，连一元运算符也不例外。所以，我们让 <code>unary</code> 规则在匹配不到一元运算符时，转向优先级更高的新规则 <code>call</code>，把调用语法接入文法。</p>
 <p><span name="curry"></span></p>
 <div class="codehilite"><pre><span class="i">unary</span>          → ( <span class="s">&quot;!&quot;</span> | <span class="s">&quot;-&quot;</span> ) <span class="i">unary</span> | <span class="i">call</span> ;
 <span class="i">call</span>           → <span class="i">primary</span> ( <span class="s">&quot;(&quot;</span> <span class="i">arguments</span>? <span class="s">&quot;)&quot;</span> )* ;
 </pre></div>
-<p>This rule matches a primary expression followed by zero or more function calls.
-If there are no parentheses, this parses a bare primary expression. Otherwise,
-each call is recognized by a pair of parentheses with an optional list of
-arguments inside. The argument list grammar is:</p>
+<p>这条规则匹配一个基本表达式，后面跟零次或多次函数调用。如果后面没有圆括号，分析出来的就只是一个基本表达式。否则，每一对圆括号表示一次调用，括号里还可以有一份实参列表。实参列表的文法如下。</p>
 <aside name="curry">
-<p>The rule uses <code>*</code> to allow matching a series of calls like <code>fn(1)(2)(3)</code>. Code
-like that isn&rsquo;t common in C-style languages, but it is in the family of
-languages derived from ML. There, the normal way of defining a function that
-takes multiple arguments is as a series of nested functions. Each function takes
-one argument and returns a new function. That function consumes the next
-argument, returns yet another function, and so on. Eventually, once all of the
-arguments are consumed, the last function completes the operation.</p>
-<p>This style, called <strong>currying</strong>, after Haskell Curry (the same guy whose first
-name graces that <em>other</em> well-known functional language), is baked directly into
-the language syntax so it&rsquo;s not as weird looking as it would be here.</p>
+<p>这里用 <code>*</code>，是为了能匹配 <code>fn(1)(2)(3)</code> 这样一连串的调用。这种写法在 C 风格语言中并不多见，在 ML 衍生出来的语言家族里却很常见。那里，要定义一个接收多个实参的函数，通常会写成一连串嵌套的函数。每个函数接收一个实参，返回一个新函数。这个新函数吃进下一个实参，再返回一个函数，如此继续。等所有实参都接收完毕，最后一个函数就完成整个运算。</p>
+<p>这种做法叫作<strong>柯里化</strong>（currying），得名于哈斯凯尔·柯里（Haskell Curry）。没错，<em>另一门</em>大名鼎鼎的函数式语言用的就是他的名字 Haskell。ML 家族把柯里化直接融入了语言的语法，写出来就不像这里这么古怪了。</p>
 </aside>
 <div class="codehilite"><pre><span class="i">arguments</span>      → <span class="i">expression</span> ( <span class="s">&quot;,&quot;</span> <span class="i">expression</span> )* ;
 </pre></div>
-<p>This rule requires at least one argument expression, followed by zero or more
-other expressions, each preceded by a comma. To handle zero-argument calls, the
-<code>call</code> rule itself considers the entire <code>arguments</code> production to be optional.</p>
-<p>I admit, this seems more grammatically awkward than you&rsquo;d expect for the
-incredibly common &ldquo;zero or more comma-separated things&rdquo; pattern. There are some
-sophisticated metasyntaxes that handle this better, but in our BNF and in many
-language specs I&rsquo;ve seen, it is this cumbersome.</p>
-<p>Over in our syntax tree generator, we add a <span name="call-ast">new
-node</span>.</p>
+<p>这条规则要求至少有一个实参表达式，后面可以再跟零个或多个表达式，每个前面都要有逗号。那不带实参的调用怎么办？在 <code>call</code> 规则里，我们把整个 <code>arguments</code> 产生式都标成了可选。</p>
+<p>我承认，“零个或多个用逗号分隔的东西”是个再常见不过的模式，写成文法却麻烦得出人意料。有些更精巧的元语法能把它写得利落些。不过，用我们的 BNF 来写，就是这么绕。我见过的许多语言规范里也一样。</p>
+<p>到语法树生成器里，添加一个<span name="call-ast">新节点</span>。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Binary   : Expr left, Token operator, Expr right&quot;,
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()</div>
+在 <em>main</em>() 中</div>
 <pre class="insert">      <span class="s">&quot;Call     : Expr callee, Token paren, List&lt;Expr&gt; arguments&quot;</span>,
 </pre><pre class="insert-after">      &quot;Grouping : Expr expression&quot;,
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>()</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中</div>
 
 <aside name="call-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#call-expression">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#call-expression">附录二</a>。</p>
 </aside>
-<p>It stores the callee expression and a list of expressions for the arguments. It
-also stores the token for the closing parenthesis. We&rsquo;ll use that token&rsquo;s
-location when we report a runtime error caused by a function call.</p>
-<p>Crack open the parser. Where <code>unary()</code> used to jump straight to <code>primary()</code>,
-change it to call, well, <code>call()</code>.</p>
+<p>它保存着被调用者表达式和一个由实参表达式组成的列表，还额外保留了右括号这个词法单元。以后函数调用引发运行时错误，我们就用它的位置来报错。</p>
+<p>打开语法分析器的代码。原先 <code>unary()</code> 会直接跳到 <code>primary()</code>，现在改成调用，嗯，<code>call()</code>。</p>
 <div class="codehilite"><pre class="insert-before">      return new Expr.Unary(operator, right);
     }
 
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>unary</em>()<br>
-replace 1 line</div>
+在 <em>unary</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="k">return</span> <span class="i">call</span>();
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>unary</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>unary</em>() 中，替换 1 行</div>
 
-<p>Its definition is:</p>
+<p>这个方法定义如下。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>unary</em>()</div>
+添加到 <em>unary</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Expr</span> <span class="i">call</span>() {
     <span class="t">Expr</span> <span class="i">expr</span> = <span class="i">primary</span>();
 
@@ -198,23 +156,15 @@ add after <em>unary</em>()</div>
     <span class="k">return</span> <span class="i">expr</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>unary</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>unary</em>() 之后</div>
 
-<p>The code here doesn&rsquo;t quite line up with the grammar rules. I moved a few things
-around to make the code cleaner<span class="em">&mdash;</span>one of the luxuries we have with a
-handwritten parser. But it&rsquo;s roughly similar to how we parse infix operators.
-First, we parse a primary expression, the &ldquo;left operand&rdquo; to the call. Then, each
-time we see a <code>(</code>, we call <code>finishCall()</code> to parse the call expression using the
-previously parsed expression as the callee. The returned expression becomes the
-new <code>expr</code> and we loop to see if the result is itself called.</p>
+<p>这里的代码没有跟文法规则一一对应。为了写得更清楚，我挪动了几处逻辑，这也是手写语法分析器才能享受到的自由。整体上，它跟分析中缀运算符有点像。先分析一个基本表达式，作为调用的“左操作数”。此后，每看到一个 <code>(</code>，就调用 <code>finishCall()</code>，拿先前分析出来的表达式当被调用者，分析出一个调用表达式。返回的表达式成了新的 <code>expr</code>，再循环回去，看看这个结果本身是不是又被调用了。</p>
 <aside name="while-true">
-<p>This code would be simpler as <code>while (match(LEFT_PAREN))</code> instead of the silly
-<code>while (true)</code> and <code>break</code>. Don&rsquo;t worry, it will make sense when we expand the
-parser later to handle properties on objects.</p>
+<p>直接写成 <code>while (match(LEFT_PAREN))</code>，显然比这里傻乎乎地写 <code>while (true)</code> 再加 <code>break</code> 简单。别着急，以后扩充语法分析器，让它能处理对象的属性时，你就知道为什么要这么写了。</p>
 </aside>
-<p>The code to parse the argument list is in this helper:</p>
+<p>分析实参列表的代码放在下面这个辅助方法里。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>unary</em>()</div>
+添加到 <em>unary</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Expr</span> <span class="i">finishCall</span>(<span class="t">Expr</span> <span class="i">callee</span>) {
     <span class="t">List</span>&lt;<span class="t">Expr</span>&gt; <span class="i">arguments</span> = <span class="k">new</span> <span class="t">ArrayList</span>&lt;&gt;();
     <span class="k">if</span> (!<span class="i">check</span>(<span class="i">RIGHT_PAREN</span>)) {
@@ -229,63 +179,39 @@ add after <em>unary</em>()</div>
     <span class="k">return</span> <span class="k">new</span> <span class="t">Expr</span>.<span class="t">Call</span>(<span class="i">callee</span>, <span class="i">paren</span>, <span class="i">arguments</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>unary</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>unary</em>() 之后</div>
 
-<p>This is more or less the <code>arguments</code> grammar rule translated to code, except
-that we also handle the zero-argument case. We check for that case first by
-seeing if the next token is <code>)</code>. If it is, we don&rsquo;t try to parse any arguments.</p>
-<p>Otherwise, we parse an expression, then look for a comma indicating that there
-is another argument after that. We keep doing that as long as we find commas
-after each expression. When we don&rsquo;t find a comma, then the argument list must
-be done and we consume the expected closing parenthesis. Finally, we wrap the
-callee and those arguments up into a call AST node.</p>
-<h3><a href="#maximum-argument-counts" id="maximum-argument-counts"><small>10&#8202;.&#8202;1&#8202;.&#8202;1</small>Maximum argument counts</a></h3>
-<p>Right now, the loop where we parse arguments has no bound. If you want to call a
-function and pass a million arguments to it, the parser would have no problem
-with it. Do we want to limit that?</p>
-<p>Other languages have various approaches. The C standard says a conforming
-implementation has to support <em>at least</em> 127 arguments to a function, but
-doesn&rsquo;t say there&rsquo;s any upper limit. The Java specification says a method can
-accept <em>no more than</em> <span name="254">255</span> arguments.</p>
+<p>这差不多就是把 <code>arguments</code> 文法规则翻译成代码，只是额外处理了没有实参的情况。先看下一个词法单元是不是 <code>)</code>。如果是，就不用试着分析实参了。</p>
+<p>否则，我们就分析一个表达式，然后找逗号。看到逗号，就知道后面还有一个实参。只要每个表达式后面都能找到逗号，就一直这样做下去。一旦没找到逗号，实参列表就该结束了，于是读掉预期中的右括号。最后，把被调用者和这些实参包进一个表示调用的 AST 节点里。</p>
+<h3><a href="#maximum-argument-counts" id="maximum-argument-counts"><small>10&#8202;.&#8202;1&#8202;.&#8202;1</small>实参个数的上限</a></h3>
+<p>现在，分析实参的循环没有次数限制。哪怕你想给一次函数调用传上一百万个实参，语法分析器也没意见。我们要给它设个上限吗？</p>
+<p>不同语言有不同的做法。从 C99 起，C 标准要求实现<em>至少</em>能支持一次传入 127 个实参的函数调用，但没有规定上限。Java 规范则从另一头限制了方法的形参总长度，<em>最多</em>占用 <span name="254">255</span> 个参数槽。</p>
 <aside name="254">
-<p>The limit is 25<em>4</em> arguments if the method is an instance method. That&rsquo;s because
-<code>this</code><span class="em">&mdash;</span>the receiver of the method<span class="em">&mdash;</span>works like an argument that is
-implicitly passed to the method, so it claims one of the slots.</p>
+<p>如果是实例方法，显式形参最多只能占 <em>254</em> 个槽。因为 <code>this</code>，也就是方法的接收者，相当于一个隐式传入的实参，自己要占掉一个槽。这里说的是槽数，Java 的 long 和 double 各要占两个槽。</p>
 </aside>
-<p>Our Java interpreter for Lox doesn&rsquo;t really need a limit, but having a maximum
-number of arguments will simplify our bytecode interpreter in <a href="a-bytecode-virtual-machine.html">Part III</a>. We
-want our two interpreters to be compatible with each other, even in weird corner
-cases like this, so we&rsquo;ll add the same limit to jlox.</p>
+<p>用 Java 写的 Lox 解释器其实不需要这个限制，不过，规定实参个数的上限，能让<a href="a-bytecode-virtual-machine.html">第三部分</a>的字节码解释器更容易实现。我们希望两个解释器彼此兼容，连这种少见的边界情形也不例外，所以我们也规定 jlox 每次调用最多接收 255 个实参。</p>
 <div class="codehilite"><pre class="insert-before">      do {
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>finishCall</em>()</div>
+在 <em>finishCall</em>() 中</div>
 <pre class="insert">        <span class="k">if</span> (<span class="i">arguments</span>.<span class="i">size</span>() &gt;= <span class="n">255</span>) {
           <span class="i">error</span>(<span class="i">peek</span>(), <span class="s">&quot;Can&#39;t have more than 255 arguments.&quot;</span>);
         }
 </pre><pre class="insert-after">        arguments.add(expression());
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>finishCall</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>finishCall</em>() 中</div>
 
-<p>Note that the code here <em>reports</em> an error if it encounters too many arguments,
-but it doesn&rsquo;t <em>throw</em> the error. Throwing is how we kick into panic mode which
-is what we want if the parser is in a confused state and doesn&rsquo;t know where it
-is in the grammar anymore. But here, the parser is still in a perfectly valid
-state<span class="em">&mdash;</span>it just found too many arguments. So it reports the error and keeps on
-keepin&rsquo; on.</p>
-<h3><a href="#interpreting-function-calls" id="interpreting-function-calls"><small>10&#8202;.&#8202;1&#8202;.&#8202;2</small>Interpreting function calls</a></h3>
-<p>We don&rsquo;t have any functions we can call, so it seems weird to start implementing
-calls first, but we&rsquo;ll worry about that when we get there. First, our
-interpreter needs a new import.</p>
+<p>注意，发现实参太多时，这段代码会<em>报告</em>错误，却不会<em>抛出</em>异常。抛异常是为了进入恐慌模式，适用于语法分析器已经乱了阵脚、连自己走到文法的哪一步都不知道的情况。可这里，语法分析器的状态完全正常，只是数出来的实参太多罢了。报完错，继续往下走就好。</p>
+<h3><a href="#interpreting-function-calls" id="interpreting-function-calls"><small>10&#8202;.&#8202;1&#8202;.&#8202;2</small>解释执行函数调用</a></h3>
+<p>手里还没有函数可调，就先来实现调用，感觉有点怪。不过，等碰上这个问题再说吧。第一步，解释器需要新导入一个类。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em></div>
 <pre class="insert"><span class="k">import</span> <span class="i">java</span>.<span class="i">util</span>.<span class="t">ArrayList</span>;
 </pre><pre class="insert-after">import java.util.List;
 </pre></div>
 <div class="source-file-narrow"><em>lox/Interpreter.java</em></div>
 
-<p>As always, interpretation starts with a new visit method for our new call
-expression node.</p>
+<p>跟往常一样，解释执行从给新加的调用表达式节点写访问方法开始。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitBinaryExpr</em>()</div>
+添加到 <em>visitBinaryExpr</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Object</span> <span class="i">visitCallExpr</span>(<span class="t">Expr</span>.<span class="t">Call</span> <span class="i">expr</span>) {
     <span class="t">Object</span> <span class="i">callee</span> = <span class="i">evaluate</span>(<span class="i">expr</span>.<span class="i">callee</span>);
@@ -299,33 +225,19 @@ add after <em>visitBinaryExpr</em>()</div>
     <span class="k">return</span> <span class="i">function</span>.<span class="i">call</span>(<span class="k">this</span>, <span class="i">arguments</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitBinaryExpr</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitBinaryExpr</em>() 之后</div>
 
-<p>First, we evaluate the expression for the callee. Typically, this expression is
-just an identifier that looks up the function by its name, but it could be
-anything. Then we evaluate each of the argument expressions in order and store
-the resulting values in a list.</p>
+<p>先给被调用者表达式求值。通常，这个表达式只是一个标识符，用来按名字查找函数，不过，换成别的表达式也行。然后，按从左到右的顺序对各个实参表达式求值，把得到的值存在一个列表里。</p>
 <aside name="in-order">
-<p>This is another one of those subtle semantic choices. Since argument expressions
-may have side effects, the order they are evaluated could be user visible. Even
-so, some languages like Scheme and C don&rsquo;t specify an order. This gives
-compilers freedom to reorder them for efficiency, but means users may be
-unpleasantly surprised if arguments aren&rsquo;t evaluated in the order they expect.</p>
+<p>这又是一处微妙的语义选择。实参表达式可能有副作用，所以求值顺序的差异可能被用户察觉。即便如此，Scheme 和 C 等语言也没有规定求值顺序。这样，编译器可以为提高效率而自由调整顺序。可要是实参的求值顺序跟用户预想的不一样，等着他们的没准儿就是一场不太愉快的意外。</p>
 </aside>
-<p>Once we&rsquo;ve got the callee and the arguments ready, all that remains is to
-perform the call. We do that by casting the callee to a <span
-name="callable">LoxCallable</span> and then invoking a <code>call()</code> method on it.
-The Java representation of any Lox object that can be called like a function
-will implement this interface. That includes user-defined functions, naturally,
-but also class objects since classes are &ldquo;called&rdquo; to construct new instances.
-We&rsquo;ll also use it for one more purpose shortly.</p>
+<p>被调用者和实参都准备好了，剩下的就是发起调用。把被调用者强制转换成 <span name="callable">LoxCallable</span>，然后调用它的 <code>call()</code> 方法。在 Lox 里，凡是能像函数一样调用的对象，它在 Java 里的表示都要实现这个接口。自然包括用户定义的函数，也包括类对象，因为要通过“调用”类来构造新实例。马上我们还会给它找到另一个用场。</p>
 <aside name="callable">
-<p>I stuck &ldquo;Lox&rdquo; before the name to distinguish it from the Java standard library&rsquo;s
-own Callable interface. Alas, all the good simple names are already taken.</p>
+<p>我在名字前面加上了“Lox”，好跟 Java 标准库自带的 Callable 接口区分开。唉，好听又简短的名字都让人占了。</p>
 </aside>
-<p>There isn&rsquo;t too much to this new interface.</p>
+<p>这个新接口没多少内容。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxCallable.java</em><br>
-create new file</div>
+新建文件</div>
 <pre><span class="k">package</span> <span class="i">com</span>.<span class="i">craftinginterpreters</span>.<span class="i">lox</span>;
 
 <span class="k">import</span> <span class="i">java</span>.<span class="i">util</span>.<span class="t">List</span>;
@@ -334,26 +246,18 @@ create new file</div>
   <span class="t">Object</span> <span class="i">call</span>(<span class="t">Interpreter</span> <span class="i">interpreter</span>, <span class="t">List</span>&lt;<span class="t">Object</span>&gt; <span class="i">arguments</span>);
 }
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxCallable.java</em>, create new file</div>
+<div class="source-file-narrow"><em>lox/LoxCallable.java</em>，新建文件</div>
 
-<p>We pass in the interpreter in case the class implementing <code>call()</code> needs it. We
-also give it the list of evaluated argument values. The implementer&rsquo;s job is
-then to return the value that the call expression produces.</p>
-<h3><a href="#call-type-errors" id="call-type-errors"><small>10&#8202;.&#8202;1&#8202;.&#8202;3</small>Call type errors</a></h3>
-<p>Before we get to implementing LoxCallable, we need to make the visit method a
-little more robust. It currently ignores a couple of failure modes that we can&rsquo;t
-pretend won&rsquo;t occur. First, what happens if the callee isn&rsquo;t actually something
-you can call? What if you try to do this:</p>
+<p>我们把解释器也传进去，以备实现 <code>call()</code> 的类使用。另外，还要把求值后得到的实参值列表交给它。接下来，就该由实现这个接口的类负责返回调用表达式的结果了。</p>
+<h3><a href="#call-type-errors" id="call-type-errors"><small>10&#8202;.&#8202;1&#8202;.&#8202;3</small>调用时的类型错误</a></h3>
+<p>先不急着实现 LoxCallable，得把访问方法写得再结实一点。它现在忽略了几种失败的可能性，我们可不能假装这些情况永远不会发生。头一个问题，被调用者要是个根本不能调用的东西呢？比如有人这么写。</p>
 <div class="codehilite"><pre><span class="s">&quot;totally not a function&quot;</span>();
 </pre></div>
-<p>Strings aren&rsquo;t callable in Lox. The runtime representation of a Lox string is a
-Java string, so when we cast that to LoxCallable, the JVM will throw a
-ClassCastException. We don&rsquo;t want our interpreter to vomit out some nasty Java
-stack trace and die. Instead, we need to check the type ourselves first.</p>
+<p>在 Lox 里，字符串不能调用。一个 Lox 字符串在运行时用 Java 字符串表示，把它强制转换成 LoxCallable，JVM 就会抛出 ClassCastException。我们可不想让解释器吐出一大串吓人的 Java 栈跟踪，然后一命呜呼。还是得先自己检查类型。</p>
 <div class="codehilite"><pre class="insert-before">    }
 
 </pre><div class="source-file"><em>lox/Interpreter.java</em><br>
-in <em>visitCallExpr</em>()</div>
+在 <em>visitCallExpr</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (!(<span class="i">callee</span> <span class="k">instanceof</span> <span class="t">LoxCallable</span>)) {
       <span class="k">throw</span> <span class="k">new</span> <span class="t">RuntimeError</span>(<span class="i">expr</span>.<span class="i">paren</span>,
           <span class="s">&quot;Can only call functions and classes.&quot;</span>);
@@ -361,39 +265,24 @@ in <em>visitCallExpr</em>()</div>
 
 </pre><pre class="insert-after">    LoxCallable function = (LoxCallable)callee;
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, in <em>visitCallExpr</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，在 <em>visitCallExpr</em>() 中</div>
 
-<p>We still throw an exception, but now we&rsquo;re throwing our own exception type, one
-that the interpreter knows to catch and report gracefully.</p>
-<h3><a href="#checking-arity" id="checking-arity"><small>10&#8202;.&#8202;1&#8202;.&#8202;4</small>Checking arity</a></h3>
-<p>The other problem relates to the function&rsquo;s <strong>arity</strong>. Arity is the fancy term
-for the number of arguments a function or operation expects. Unary operators
-have arity one, binary operators two, etc. With functions, the arity is
-determined by the number of parameters it declares.</p>
+<p>异常照样会抛，不过这次抛出的是我们自己定义的异常。解释器知道该怎么捕获它，也知道怎样把错误好好告诉用户。</p>
+<h3><a href="#checking-arity" id="checking-arity"><small>10&#8202;.&#8202;1&#8202;.&#8202;4</small>检查元数</a></h3>
+<p>另一个问题跟函数的<strong>元数</strong>（arity）有关。这个听上去挺高深的词，说的就是一个函数或一种运算期望接收几个实参或操作数。一元运算符的元数是 1，二元运算符的元数是 2，依此类推。对函数来说，声明了几个形参，元数就是几。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">add</span>(<span class="i">a</span>, <span class="i">b</span>, <span class="i">c</span>) {
   <span class="k">print</span> <span class="i">a</span> + <span class="i">b</span> + <span class="i">c</span>;
 }
 </pre></div>
-<p>This function defines three parameters, <code>a</code>, <code>b</code>, and <code>c</code>, so its arity is
-three and it expects three arguments. So what if you try to call it like this:</p>
-<div class="codehilite"><pre><span class="i">add</span>(<span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>, <span class="n">4</span>); <span class="c">// Too many.</span>
-<span class="i">add</span>(<span class="n">1</span>, <span class="n">2</span>);       <span class="c">// Too few.</span>
+<p>这个函数定义了三个形参，分别是 <code>a</code>、<code>b</code> 和 <code>c</code>，所以元数是 3，调用时应该传三个实参。那么，要是像下面这样调用它呢？</p>
+<div class="codehilite"><pre><span class="i">add</span>(<span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>, <span class="n">4</span>); <span class="c">// 实参太多。</span>
+<span class="i">add</span>(<span class="n">1</span>, <span class="n">2</span>);       <span class="c">// 实参太少。</span>
 </pre></div>
-<p>Different languages take different approaches to this problem. Of course, most
-statically typed languages check this at compile time and refuse to compile the
-code if the argument count doesn&rsquo;t match the function&rsquo;s arity. JavaScript
-discards any extra arguments you pass. If you don&rsquo;t pass enough, it fills in the
-missing parameters with the magic sort-of-like-null-but-not-really value
-<code>undefined</code>. Python is stricter. It raises a runtime error if the argument list
-is too short or too long.</p>
-<p>I think the latter is a better approach. Passing the wrong number of arguments
-is almost always a bug, and it&rsquo;s a mistake I do make in practice. Given that,
-the sooner the implementation draws my attention to it, the better. So for Lox,
-we&rsquo;ll take Python&rsquo;s approach. Before invoking the callable, we check to see if
-the argument list&rsquo;s length matches the callable&rsquo;s arity.</p>
+<p>各门语言有不同的应对办法。大多数静态类型语言当然是在编译时检查，实参个数跟函数的元数对不上，编译就通不过。JavaScript 允许多传实参，多出来的没有对应的形参。实参给得不够，就用那个有点像 null 又不完全是 null 的神奇值 <code>undefined</code> 来填补空缺。Python 更严格，对这种固定参数的函数，实参太多或太少都会引发运行时错误。</p>
+<p>我觉得后一种办法更好。传错实参个数，十有八九是个 bug，何况我平时还真会犯这种错。既然如此，语言实现越早提醒我越好。所以 Lox 采用 Python 的做法。发起调用前，先检查实参列表的长度跟它的元数是不是一致。</p>
 <div class="codehilite"><pre class="insert-before">    LoxCallable function = (LoxCallable)callee;
 </pre><div class="source-file"><em>lox/Interpreter.java</em><br>
-in <em>visitCallExpr</em>()</div>
+在 <em>visitCallExpr</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">arguments</span>.<span class="i">size</span>() != <span class="i">function</span>.<span class="i">arity</span>()) {
       <span class="k">throw</span> <span class="k">new</span> <span class="t">RuntimeError</span>(<span class="i">expr</span>.<span class="i">paren</span>, <span class="s">&quot;Expected &quot;</span> +
           <span class="i">function</span>.<span class="i">arity</span>() + <span class="s">&quot; arguments but got &quot;</span> +
@@ -402,110 +291,56 @@ in <em>visitCallExpr</em>()</div>
 
 </pre><pre class="insert-after">    return function.call(this, arguments);
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, in <em>visitCallExpr</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，在 <em>visitCallExpr</em>() 中</div>
 
-<p>That requires a new method on the LoxCallable interface to ask it its arity.</p>
+<p>为此，得给 LoxCallable 接口添个方法，好让我们问问它的元数是多少。</p>
 <div class="codehilite"><pre class="insert-before">interface LoxCallable {
 </pre><div class="source-file"><em>lox/LoxCallable.java</em><br>
-in interface <em>LoxCallable</em></div>
+在接口 <em>LoxCallable</em> 中</div>
 <pre class="insert">  <span class="t">int</span> <span class="i">arity</span>();
 </pre><pre class="insert-after">  Object call(Interpreter interpreter, List&lt;Object&gt; arguments);
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxCallable.java</em>, in interface <em>LoxCallable</em></div>
+<div class="source-file-narrow"><em>lox/LoxCallable.java</em>，在接口 <em>LoxCallable</em> 中</div>
 
-<p>We <em>could</em> push the arity checking into the concrete implementation of <code>call()</code>.
-But, since we&rsquo;ll have multiple classes implementing LoxCallable, that would end
-up with redundant validation spread across a few classes. Hoisting it up into
-the visit method lets us do it in one place.</p>
-<h2><a href="#native-functions" id="native-functions"><small>10&#8202;.&#8202;2</small>Native Functions</a></h2>
-<p>We can theoretically call functions, but we have no functions to call yet.
-Before we get to user-defined functions, now is a good time to introduce a vital
-but often overlooked facet of language implementations<span class="em">&mdash;</span><span
-name="native"><strong>native functions</strong></span>. These are functions that the
-interpreter exposes to user code but that are implemented in the host language
-(in our case Java), not the language being implemented (Lox).</p>
-<p>Sometimes these are called <strong>primitives</strong>, <strong>external functions</strong>, or <strong>foreign
-functions</strong>. Since these functions can be called while the user&rsquo;s program is
-running, they form part of the implementation&rsquo;s runtime. A lot of programming
-language books gloss over these because they aren&rsquo;t conceptually interesting.
-They&rsquo;re mostly grunt work.</p>
+<p>我们<em>也可以</em>把元数检查推给 <code>call()</code> 的具体实现去做。可将来会有好几个类实现 LoxCallable，这么一来，同样的检查代码就得散落在好几个类里。把检查提到访问方法里，只写一遍就够了。</p>
+<h2><a href="#native-functions" id="native-functions"><small>10&#8202;.&#8202;2</small>原生函数</a></h2>
+<p>理论上已经能调用函数了，可我们手里一个能调的函数都没有。趁着还没开始实现用户自定义函数，正好介绍一下语言实现中至关重要、却常被忽视的一环——<span name="native"><strong>原生函数</strong></span>（native function）。解释器把这些函数提供给用户代码调用，而函数本身是用宿主语言（这里是 Java）写的，并不用我们正在实现的语言（Lox）来写。</p>
+<p>它们有时也叫<strong>原语</strong>（primitive）、<strong>外部函数</strong>（external function）或<strong>外来函数</strong>（foreign function）。用户程序运行时能调用它们，因此它们也是运行时系统的一部分。许多讲编程语言的书对此一笔带过，概念上没多少新鲜东西，大多是苦力活。</p>
 <aside name="native">
-<p>Curiously, two names for these functions<span class="em">&mdash;</span>&ldquo;native&rdquo; and &ldquo;foreign&rdquo;<span class="em">&mdash;</span>are
-antonyms. Maybe it depends on the perspective of the person choosing the term.
-If you think of yourself as &ldquo;living&rdquo; within the runtime&rsquo;s implementation (in our
-case, Java) then functions written in that are &ldquo;native&rdquo;. But if you have the
-mindset of a <em>user</em> of your language, then the runtime is implemented in some
-other &ldquo;foreign&rdquo; language.</p>
-<p>Or it may be that &ldquo;native&rdquo; refers to the machine code language of the underlying
-hardware. In Java, &ldquo;native&rdquo; methods are ones implemented in C or C++ and
-compiled to native machine code.</p><img src="image/functions/foreign.png" class="above" alt="All a matter of perspective." />
+<p>有趣的是，这些函数的两个称呼，“原生”和“外来”，意思正好相反。瞧图里那两位，隔着河，异口同声地指着对方喊“外来的！”看来全凭你站在哪一边。要是觉得自己“住”在实现运行时的语言里（这里是 Java），用它写的函数当然是“原生”的。可要是站在语言<em>用户</em>的立场上，运行时用的就是另一门“外来的”语言了。</p>
+<p>还有一种可能，“原生”指的是底层硬件的机器码。Java 里的 native 方法，就是用 C 或 C++ 等语言实现，再编译成本机代码的方法。</p><img src="image/functions/foreign.png" class="above" alt="河两岸的人指着对方，异口同声地喊“外来的！”全看你站在哪一边。" />
 </aside>
-<p>But when it comes to making your language actually good at doing useful stuff,
-the native functions your implementation provides are key. They provide access
-to the fundamental services that all programs are defined in terms of. If you
-don&rsquo;t provide native functions to access the file system, a user&rsquo;s going to have
-a hell of a time writing a program that reads and <span
-name="print">displays</span> a file.</p>
+<p>可一门语言能不能派上实际用场，很大程度上取决于它的实现提供了哪些原生函数。所有程序都建立在一些基本服务之上，原生函数正是通往这些服务的入口。要是没有提供访问文件系统的原生函数，用户想写个读出并<span name="print">显示</span>文件内容的程序，可就得费老大劲了。</p>
 <aside name="print">
-<p>A classic native function almost every language provides is one to print text to
-stdout. In Lox, I made <code>print</code> a built-in statement so that we could get stuff
-on screen in the chapters before this one.</p>
-<p>Once we have functions, we could simplify the language by tearing out the old
-print syntax and replacing it with a native function. But that would mean that
-examples early in the book wouldn&rsquo;t run on the interpreter from later chapters
-and vice versa. So, for the book, I&rsquo;ll leave it alone.</p>
-<p>If you&rsquo;re building an interpreter for your <em>own</em> language, though, you may want
-to consider it.</p>
+<p>几乎每门语言都有一个很典型的原生函数，用来把文字打印到标准输出流。Lox 把 <code>print</code> 做成了内置语句，这样，不用等到这一章，我们就能在屏幕上看到东西了。</p>
+<p>有了函数之后，其实可以把原来的打印语法拆掉，换成一个原生函数，让语言再精简一点。不过这样一来，书前面的示例就没法在后面几章的解释器上跑了，反过来也一样。所以，在这本书里我就不动它了。</p>
+<p>要是你在给<em>自己的</em>语言写解释器，倒不妨考虑一下。</p>
 </aside>
-<p>Many languages also allow users to provide their own native functions. The
-mechanism for doing so is called a <strong>foreign function interface</strong> (<strong>FFI</strong>),
-<strong>native extension</strong>, <strong>native interface</strong>, or something along those lines.
-These are nice because they free the language implementer from providing access
-to every single capability the underlying platform supports. We won&rsquo;t define an
-FFI for jlox, but we will add one native function to give you an idea of what it
-looks like.</p>
-<h3><a href="#telling-time" id="telling-time"><small>10&#8202;.&#8202;2&#8202;.&#8202;1</small>Telling time</a></h3>
-<p>When we get to <a href="a-bytecode-virtual-machine.html">Part III</a> and start working on a much more efficient
-implementation of Lox, we&rsquo;re going to care deeply about performance. Performance
-work requires measurement, and that in turn means <strong>benchmarks</strong>. These are
-programs that measure the time it takes to exercise some corner of the
-interpreter.</p>
-<p>We could measure the time it takes to start up the interpreter, run the
-benchmark, and exit, but that adds a lot of overhead<span class="em">&mdash;</span>JVM startup time, OS
-shenanigans, etc. That stuff does matter, of course, but if you&rsquo;re just trying
-to validate an optimization to some piece of the interpreter, you don&rsquo;t want
-that overhead obscuring your results.</p>
-<p>A nicer solution is to have the benchmark script itself measure the time elapsed
-between two points in the code. To do that, a Lox program needs to be able to
-tell time. There&rsquo;s no way to do that now<span class="em">&mdash;</span>you can&rsquo;t implement a useful clock
-&ldquo;from scratch&rdquo; without access to the underlying clock on the computer.</p>
-<p>So we&rsquo;ll add <code>clock()</code>, a native function that returns the number of seconds
-that have passed since some fixed point in time. The difference between two
-successive invocations tells you how much time elapsed between the two calls.
-This function is defined in the global scope, so let&rsquo;s ensure the interpreter
-has access to that.</p>
+<p>许多语言还允许用户提供自己的原生函数。支持这种做法的机制，有的叫<strong>外部函数接口</strong>（foreign function interface，简称 <strong>FFI</strong>），有的叫<strong>原生扩展</strong>、<strong>原生接口</strong>，还有些类似的叫法。好处是，语言实现者不必为底层平台支持的每一项功能都亲自提供访问途径。我们不会给 jlox 设计一套 FFI，不过会加一个原生函数，让你看看它是怎么回事。</p>
+<h3><a href="#telling-time" id="telling-time"><small>10&#8202;.&#8202;2&#8202;.&#8202;1</small>看看时间</a></h3>
+<p>等到<a href="a-bytecode-virtual-machine.html">第三部分</a>动手编写效率更高的 Lox 实现时，性能就会成为我们十分关心的问题。要做性能优化，先要能测量，这就用得上<strong>基准测试</strong>（benchmark）了。基准测试程序会集中用到解释器的某一部分，让我们能测量这部分代码运行起来要花多长时间。</p>
+<p>可以从启动解释器一直计时到跑完基准测试、退出程序。可这样会算进一大堆额外开销，比如 JVM 的启动时间、操作系统折腾这折腾那花掉的时间，等等。这些当然也很重要，可要是只想验证解释器里某一处优化是否奏效，你可不希望这些开销把真正的效果给淹没了。</p>
+<p>更好的办法是让基准测试脚本自己测量从一处代码运行到另一处花了多少时间。为此，Lox 程序得能看时间。现在还办不到。连计算机底层的时钟都接触不到，光靠“白手起家”可造不出一只能用的钟。</p>
+<p>所以，我们要添加一个原生函数 <code>clock()</code>，返回从某个固定起点算起经过的秒数。先后两次调用，读数相减，就知道两次调用之间过了多久。这个函数定义在全局作用域里，先保证解释器随时能访问到它。</p>
 <div class="codehilite"><pre class="insert-before">class Interpreter implements Expr.Visitor&lt;Object&gt;,
                              Stmt.Visitor&lt;Void&gt; {
 </pre><div class="source-file"><em>lox/Interpreter.java</em><br>
-in class <em>Interpreter</em><br>
-replace 1 line</div>
+在类 <em>Interpreter</em> 中<br>
+替换 1 行</div>
 <pre class="insert">  <span class="k">final</span> <span class="t">Environment</span> <span class="i">globals</span> = <span class="k">new</span> <span class="t">Environment</span>();
   <span class="k">private</span> <span class="t">Environment</span> <span class="i">environment</span> = <span class="i">globals</span>;
 </pre><pre class="insert-after">
 
   void interpret(List&lt;Stmt&gt; statements) {
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, in class <em>Interpreter</em>, replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，在类 <em>Interpreter</em> 中，替换 1 行</div>
 
-<p>The <code>environment</code> field in the interpreter changes as we enter and exit local
-scopes. It tracks the <em>current</em> environment. This new <code>globals</code> field holds a
-fixed reference to the outermost global environment.</p>
-<p>When we instantiate an Interpreter, we stuff the native function in that global
-scope.</p>
+<p>每当进入或退出局部作用域，解释器的 <code>environment</code> 字段都会变化。它跟踪的是<em>当前</em>环境。新增的 <code>globals</code> 字段则始终指向最外层的全局环境。</p>
+<p>创建 Interpreter 实例时，把这个原生函数放进全局作用域。</p>
 <div class="codehilite"><pre class="insert-before">  private Environment environment = globals;
 
 </pre><div class="source-file"><em>lox/Interpreter.java</em><br>
-in class <em>Interpreter</em></div>
+在类 <em>Interpreter</em> 中</div>
 <pre class="insert">  <span class="t">Interpreter</span>() {
     <span class="i">globals</span>.<span class="i">define</span>(<span class="s">&quot;clock&quot;</span>, <span class="k">new</span> <span class="t">LoxCallable</span>() {
       <span class="a">@Override</span>
@@ -524,115 +359,77 @@ in class <em>Interpreter</em></div>
 
 </pre><pre class="insert-after">  void interpret(List&lt;Stmt&gt; statements) {
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, in class <em>Interpreter</em></div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，在类 <em>Interpreter</em> 中</div>
 
-<p>This defines a <span name="lisp-1">variable</span> named &ldquo;clock&rdquo;. Its value is a
-Java anonymous class that implements LoxCallable. The <code>clock()</code> function takes
-no arguments, so its arity is zero. The implementation of <code>call()</code> calls the
-corresponding Java function and converts the result to a double value in
-seconds.</p>
+<p>这段代码定义了一个名为“clock”的<span name="lisp-1">变量</span>，值是一个实现了 LoxCallable 接口的 Java 匿名类的实例。<code>clock()</code> 函数不接收实参，所以元数为零。<code>call()</code> 的实现调用了相应的 Java 函数，并把结果转换成以秒为单位的双精度浮点数。</p>
 <aside name="lisp-1">
-<p>In Lox, functions and variables occupy the same namespace. In Common Lisp, the
-two live in their own worlds. A function and variable with the same name don&rsquo;t
-collide. If you call the name, it looks up the function. If you refer to it, it
-looks up the variable. This does require jumping through some hoops when you do
-want to refer to a function as a first-class value.</p>
-<p>Richard P. Gabriel and Kent Pitman coined the terms &ldquo;Lisp-1&rdquo; to refer to
-languages like Scheme that put functions and variables in the same namespace,
-and &ldquo;Lisp-2&rdquo; for languages like Common Lisp that partition them. Despite being
-totally opaque, those names have since stuck. Lox is a Lisp-1.</p>
+<p>在 Lox 里，函数和变量共用一个命名空间。在 Common Lisp 里，两者却各有各的天地。函数和变量可以同名，互不干扰。用这个名字发起调用，找到的就是函数。直接引用这个名字，找到的就是变量。当然，真想把函数当作一等值来引用，就得多绕几个弯了。</p>
+<p>理查德·P. 加布里埃尔（Richard P. Gabriel）和肯特·皮特曼（Kent Pitman）创造了两个术语。像 Scheme 这样把函数和变量放在同一个命名空间里的语言，叫作“Lisp-1”。像 Common Lisp 这样把两者分开的语言，叫作“Lisp-2”。光看名字压根儿猜不出是什么意思，可这两个叫法居然就这么流传下来了。按这种分法，Lox 属于 Lisp-1。</p>
 </aside>
-<p>If we wanted to add other native functions<span class="em">&mdash;</span>reading input from the user,
-working with files, etc.<span class="em">&mdash;</span>we could add them each as their own anonymous class
-that implements LoxCallable. But for the book, this one is really all we need.</p>
-<p>Let&rsquo;s get ourselves out of the function-defining business and let our users
-take over<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.&nbsp;</span></p>
-<h2><a href="#function-declarations" id="function-declarations"><small>10&#8202;.&#8202;3</small>Function Declarations</a></h2>
-<p>We finally get to add a new production to the <code>declaration</code> rule we introduced
-back when we added variables. Function declarations, like variables, bind a new
-<span name="name">name</span>. That means they are allowed only in places where
-a declaration is permitted.</p>
+<p>如果想再加几个原生函数，譬如读取用户输入、操作文件，给每个函数各写一个实现了 LoxCallable 的匿名类就行。不过，就这本书而言，有这一个函数就够了。</p>
+<p>替用户定义函数的活儿，咱们就干到这里。接下来，让用户自己动手吧……</p>
+<h2><a href="#function-declarations" id="function-declarations"><small>10&#8202;.&#8202;3</small>函数声明</a></h2>
+<p>还记得添加变量时引入的 <code>declaration</code> 规则吗？终于轮到给它添一条产生式了。声明函数跟声明变量一样，要绑定一个新<span name="name">名字</span>。所以，只有允许出现声明的地方，才可以声明函数。</p>
 <aside name="name">
-<p>A named function declaration isn&rsquo;t really a single primitive operation. It&rsquo;s
-syntactic sugar for two distinct steps: (1) creating a new function object, and
-(2) binding a new variable to it. If Lox had syntax for anonymous functions, we
-wouldn&rsquo;t need function declaration statements. You could just do:</p>
+<p>声明一个有名字的函数，其实并非一步就能完成的基本操作。这是一种语法糖，把两个独立的步骤合在了一起。第一步，创建一个新的函数对象。第二步，把一个新变量绑定到这个对象上。如果 Lox 有匿名函数的语法，连函数声明语句都可以省掉，直接这么写就行。</p>
 <div class="codehilite"><pre><span class="k">var</span> <span class="i">add</span> = <span class="k">fun</span> (<span class="i">a</span>, <span class="i">b</span>) {
   <span class="k">print</span> <span class="i">a</span> + <span class="i">b</span>;
 };
 </pre></div>
-<p>However, since named functions are the common case, I went ahead and gave Lox
-nice syntax for them.</p>
+<p>不过，大多数时候我们都要给函数起个名字，所以我还是给 Lox 加了一套顺手的语法。</p>
 </aside>
 <div class="codehilite"><pre><span class="i">declaration</span>    → <span class="i">funDecl</span>
                | <span class="i">varDecl</span>
                | <span class="i">statement</span> ;
 </pre></div>
-<p>The updated <code>declaration</code> rule references this new rule:</p>
+<p>更新后的 <code>declaration</code> 规则引用了下面的新规则。</p>
 <div class="codehilite"><pre><span class="i">funDecl</span>        → <span class="s">&quot;fun&quot;</span> <span class="i">function</span> ;
 <span class="i">function</span>       → <span class="t">IDENTIFIER</span> <span class="s">&quot;(&quot;</span> <span class="i">parameters</span>? <span class="s">&quot;)&quot;</span> <span class="i">block</span> ;
 </pre></div>
-<p>The main <code>funDecl</code> rule uses a separate helper rule <code>function</code>. A function
-<em>declaration statement</em> is the <code>fun</code> keyword followed by the actual function-y
-stuff. When we get to classes, we&rsquo;ll reuse that <code>function</code> rule for declaring
-methods. Those look similar to function declarations, but aren&rsquo;t preceded by
-<span name="fun"><code>fun</code></span>.</p>
+<p>主规则 <code>funDecl</code> 用到了一条单独的辅助规则 <code>function</code>。函数的<em>声明语句</em>由关键字 <code>fun</code> 和后面真正描述函数的那部分组成。等讲到类时，我们还会复用 <code>function</code> 规则来声明方法。方法声明跟函数声明很像，只是前面没有 <span name="fun"><code>fun</code></span>。</p>
 <aside name="fun">
-<p>Methods are too classy to have fun.</p>
+<p>方法都进了“类”（class），得有点儿格调（class），哪还能只顾着玩（fun）？</p>
 </aside>
-<p>The function itself is a name followed by the parenthesized parameter list and
-the body. The body is always a braced block, using the same grammar rule that
-block statements use. The parameter list uses this rule:</p>
+<p>函数本身由三部分组成，依次是名字、用圆括号括起来的形参列表和函数体。函数体一律是用花括号括起来的块，跟块语句共用一条文法规则。形参列表的规则如下。</p>
 <div class="codehilite"><pre><span class="i">parameters</span>     → <span class="t">IDENTIFIER</span> ( <span class="s">&quot;,&quot;</span> <span class="t">IDENTIFIER</span> )* ;
 </pre></div>
-<p>It&rsquo;s like the earlier <code>arguments</code> rule, except that each parameter is an
-identifier, not an expression. That&rsquo;s a lot of new syntax for the parser to chew
-through, but the resulting AST <span name="fun-ast">node</span> isn&rsquo;t too bad.</p>
+<p>这跟前面的 <code>arguments</code> 规则很像，只不过每个形参都必须是标识符，实参则可以是表达式。一下子有这么多新语法要交给语法分析器处理，好在对应的 AST <span name="fun-ast">节点</span>还算简单。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Expression : Expr expression&quot;,
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()</div>
+在 <em>main</em>() 中</div>
 <pre class="insert">      <span class="s">&quot;Function   : Token name, List&lt;Token&gt; params,&quot;</span> +
                   <span class="s">&quot; List&lt;Stmt&gt; body&quot;</span>,
 </pre><pre class="insert-after">      &quot;If         : Expr condition, Stmt thenBranch,&quot; +
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>()</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中</div>
 
 <aside name="fun-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#function-statement">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#function-statement">附录二</a>。</p>
 </aside>
-<p>A function node has a name, a list of parameters (their names), and then the
-body. We store the body as the list of statements contained inside the curly
-braces.</p>
-<p>Over in the parser, we weave in the new declaration.</p>
+<p>函数节点里有函数名、形参列表（也就是各个形参的名字），以及函数体。存放函数体时，我们只需要保存花括号里的语句列表。</p>
+<p>回到语法分析器，把新的声明接进来。</p>
 <div class="codehilite"><pre class="insert-before">    try {
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>declaration</em>()</div>
+在 <em>declaration</em>() 中</div>
 <pre class="insert">      <span class="k">if</span> (<span class="i">match</span>(<span class="i">FUN</span>)) <span class="k">return</span> <span class="i">function</span>(<span class="s">&quot;function&quot;</span>);
 </pre><pre class="insert-after">      if (match(VAR)) return varDeclaration();
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>declaration</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>declaration</em>() 中</div>
 
-<p>Like other statements, a function is recognized by the leading keyword. When we
-encounter <code>fun</code>, we call <code>function</code>. That corresponds to the <code>function</code> grammar
-rule since we already matched and consumed the <code>fun</code> keyword. We&rsquo;ll build the
-method up a piece at a time, starting with this:</p>
+<p>跟其他语句一样，我们也靠开头的关键字来识别函数声明。遇到 <code>fun</code>，就调用 <code>function()</code>。这个方法对应的是文法里的 <code>function</code> 规则，因为关键字 <code>fun</code> 已经匹配并读掉了。我们分几步来写这个方法，先看开头。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>expressionStatement</em>()</div>
+添加到 <em>expressionStatement</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Stmt</span>.<span class="t">Function</span> <span class="i">function</span>(<span class="t">String</span> <span class="i">kind</span>) {
     <span class="t">Token</span> <span class="i">name</span> = <span class="i">consume</span>(<span class="i">IDENTIFIER</span>, <span class="s">&quot;Expect &quot;</span> + <span class="i">kind</span> + <span class="s">&quot; name.&quot;</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>expressionStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>expressionStatement</em>() 之后</div>
 
-<p>Right now, it only consumes the identifier token for the function&rsquo;s name. You
-might be wondering about that funny little <code>kind</code> parameter. Just like we reuse
-the grammar rule, we&rsquo;ll reuse the <code>function()</code> method later to parse methods
-inside classes. When we do that, we&rsquo;ll pass in &ldquo;method&rdquo; for <code>kind</code> so that the
-error messages are specific to the kind of declaration being parsed.</p>
-<p>Next, we parse the parameter list and the pair of parentheses wrapped around it.</p>
+<p>目前，它只读掉一个标识符词法单元，也就是函数名。你可能在琢磨，那个有点儿古怪的 <code>kind</code> 形参是干什么用的？还记得我们要复用文法规则吗？以后分析类里的方法声明时，也会复用这个 <code>function()</code> 方法。到时候，我们会给 <code>kind</code> 传入“method”，这样报错信息就能指明当前分析的是哪种声明。</p>
+<p>接下来，分析形参列表和包在它两边的圆括号。</p>
 <div class="codehilite"><pre class="insert-before">    Token name = consume(IDENTIFIER, &quot;Expect &quot; + kind + &quot; name.&quot;);
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>function</em>()</div>
+在 <em>function</em>() 中</div>
 <pre class="insert">    <span class="i">consume</span>(<span class="i">LEFT_PAREN</span>, <span class="s">&quot;Expect &#39;(&#39; after &quot;</span> + <span class="i">kind</span> + <span class="s">&quot; name.&quot;</span>);
     <span class="t">List</span>&lt;<span class="t">Token</span>&gt; <span class="i">parameters</span> = <span class="k">new</span> <span class="t">ArrayList</span>&lt;&gt;();
     <span class="k">if</span> (!<span class="i">check</span>(<span class="i">RIGHT_PAREN</span>)) {
@@ -648,19 +445,14 @@ in <em>function</em>()</div>
     <span class="i">consume</span>(<span class="i">RIGHT_PAREN</span>, <span class="s">&quot;Expect &#39;)&#39; after parameters.&quot;</span>);
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>function</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>function</em>() 中</div>
 
-<p>This is like the code for handling arguments in a call, except not split out
-into a helper method. The outer <code>if</code> statement handles the zero parameter case,
-and the inner <code>while</code> loop parses parameters as long as we find commas to
-separate them. The result is the list of tokens for each parameter&rsquo;s name.</p>
-<p>Just like we do with arguments to function calls, we validate at parse time
-that you don&rsquo;t exceed the maximum number of parameters a function is allowed to
-have.</p>
-<p>Finally, we parse the body and wrap it all up in a function node.</p>
+<p>这段代码跟处理调用实参的代码很像，只是没有单独抽出一个辅助方法。外层 <code>if</code> 语句用来应对没有形参的情况。内层 <code>do-while</code> 循环负责分析形参，只要还能找到分隔形参的逗号，就继续往下读。最后得到一个词法单元列表，每个词法单元代表一个形参名。</p>
+<p>跟分析函数调用的实参时一样，我们会在语法分析阶段检查形参数量有没有超过上限。</p>
+<p>最后，分析函数体，把所有这些信息打包成一个函数节点。</p>
 <div class="codehilite"><pre class="insert-before">    consume(RIGHT_PAREN, &quot;Expect ')' after parameters.&quot;);
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>function</em>()</div>
+在 <em>function</em>() 中</div>
 <pre class="insert">
 
     <span class="i">consume</span>(<span class="i">LEFT_BRACE</span>, <span class="s">&quot;Expect &#39;{&#39; before &quot;</span> + <span class="i">kind</span> + <span class="s">&quot; body.&quot;</span>);
@@ -668,25 +460,14 @@ in <em>function</em>()</div>
     <span class="k">return</span> <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">Function</span>(<span class="i">name</span>, <span class="i">parameters</span>, <span class="i">body</span>);
 </pre><pre class="insert-after">  }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>function</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>function</em>() 中</div>
 
-<p>Note that we consume the <code>{</code> at the beginning of the body here before calling
-<code>block()</code>. That&rsquo;s because <code>block()</code> assumes the brace token has already been
-matched. Consuming it here lets us report a more precise error message if the
-<code>{</code> isn&rsquo;t found since we know it&rsquo;s in the context of a function declaration.</p>
-<h2><a href="#function-objects" id="function-objects"><small>10&#8202;.&#8202;4</small>Function Objects</a></h2>
-<p>We&rsquo;ve got some syntax parsed so usually we&rsquo;re ready to interpret, but first we
-need to think about how to represent a Lox function in Java. We need to keep
-track of the parameters so that we can bind them to argument values when the
-function is called. And, of course, we need to keep the code for the body of the
-function so that we can execute it.</p>
-<p>That&rsquo;s basically what the Stmt.Function class is. Could we just use that?
-Almost, but not quite. We also need a class that implements LoxCallable so that
-we can call it. We don&rsquo;t want the runtime phase of the interpreter to bleed into
-the front end&rsquo;s syntax classes so we don&rsquo;t want Stmt.Function itself to
-implement that. Instead, we wrap it in a new class.</p>
+<p>注意，我们先在这里读掉函数体开头的 <code>{</code>，然后才调用 <code>block()</code>。因为 <code>block()</code> 假定左花括号已经匹配过了。在这里读还有个好处。万一没找到 <code>{</code>，我们知道当前正在分析函数声明，就能给出更有针对性的错误提示。</p>
+<h2><a href="#function-objects" id="function-objects"><small>10&#8202;.&#8202;4</small>函数对象</a></h2>
+<p>一段新语法分析完，照惯例该动手解释执行了。不过，这回得先想想如何用 Java 表示一个 Lox 函数。我们要记住它的形参，好在调用时把形参绑定到实参的值上。当然，还得保存函数体的代码，才能执行它。</p>
+<p>这不就是 Stmt.Function 类里存的东西吗？直接用它行不行？还差一点儿。要能调用这个对象，它所属的类还得实现 LoxCallable。我们希望前端的语法类能独立于解释器运行时的逻辑，所以不打算让 Stmt.Function 本身去实现这个接口。另写一个类，把它包起来就行。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxFunction.java</em><br>
-create new file</div>
+新建文件</div>
 <pre><span class="k">package</span> <span class="i">com</span>.<span class="i">craftinginterpreters</span>.<span class="i">lox</span>;
 
 <span class="k">import</span> <span class="i">java</span>.<span class="i">util</span>.<span class="t">List</span>;
@@ -698,11 +479,11 @@ create new file</div>
   }
 }
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, create new file</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，新建文件</div>
 
-<p>We implement the <code>call()</code> of LoxCallable like so:</p>
+<p>LoxCallable 接口里的 <code>call()</code> 方法这样实现。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxFunction.java</em><br>
-add after <em>LoxFunction</em>()</div>
+添加到 <em>LoxFunction</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Object</span> <span class="i">call</span>(<span class="t">Interpreter</span> <span class="i">interpreter</span>,
                      <span class="t">List</span>&lt;<span class="t">Object</span>&gt; <span class="i">arguments</span>) {
@@ -716,24 +497,15 @@ add after <em>LoxFunction</em>()</div>
     <span class="k">return</span> <span class="k">null</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, add after <em>LoxFunction</em>()</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，添加到 <em>LoxFunction</em>() 之后</div>
 
-<p>This handful of lines of code is one of the most fundamental, powerful pieces of
-our interpreter. As we saw in <a href="statements-and-state.html">the chapter on statements and <span
-name="env">state</span></a>, managing name environments is a core part
-of a language implementation. Functions are deeply tied to that.</p>
+<p>这短短几行代码，是整个解释器里最基础、也最有威力的部分之一。我们在<a href="statements-and-state.html">《语句与<span name="env">状态</span>》一章</a>见过，管理名字所在的环境，是实现一门语言的核心工作。函数跟这件事有着千丝万缕的联系。</p>
 <aside name="env">
-<p>We&rsquo;ll dig even deeper into environments in the <a href="resolving-and-binding.html">next chapter</a>.</p>
+<p><a href="resolving-and-binding.html">下一章</a>我们还要更深入地研究环境。</p>
 </aside>
-<p>Parameters are core to functions, especially the fact that a function
-<em>encapsulates</em> its parameters<span class="em">&mdash;</span>no other code outside of the function can see
-them. This means each function gets its own environment where it stores those
-variables.</p>
-<p>Further, this environment must be created dynamically. Each function <em>call</em> gets
-its own environment. Otherwise, recursion would break. If there are multiple
-calls to the same function in play at the same time, each needs its <em>own</em>
-environment, even though they are all calls to the same function.</p>
-<p>For example, here&rsquo;s a convoluted way to count to three:</p>
+<p>形参是函数的核心。其中尤为关键的一点是，函数把形参<em>封装</em>在自己内部，函数外的其他代码都看不到它们。这就意味着，每个函数都得有自己的环境来存放这些变量。</p>
+<p>而且，这个环境必须动态创建。每<em>调用</em>一次函数，都得有一个独立的环境，否则递归就行不通了。同一个函数可能同时有好几次调用都还没结束。即使调用的都是它，每次调用也得有<em>自己</em>的环境。</p>
+<p>举个例子，下面这个程序绕了好大一个弯子，就为了从一数到三。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">count</span>(<span class="i">n</span>) {
   <span class="k">if</span> (<span class="i">n</span> &gt; <span class="n">1</span>) <span class="i">count</span>(<span class="i">n</span> - <span class="n">1</span>);
   <span class="k">print</span> <span class="i">n</span>;
@@ -741,77 +513,51 @@ environment, even though they are all calls to the same function.</p>
 
 <span class="i">count</span>(<span class="n">3</span>);
 </pre></div>
-<p>Imagine we pause the interpreter right at the point where it&rsquo;s about to print 1
-in the innermost nested call. The outer calls to print 2 and 3 haven&rsquo;t printed
-their values yet, so there must be environments somewhere in memory that still
-store the fact that <code>n</code> is bound to 3 in one context, 2 in another, and 1 in the
-innermost, like:</p><img src="image/functions/recursion.png" alt="A separate environment for each recursive call." />
-<p>That&rsquo;s why we create a new environment at each <em>call</em>, not at the function
-<em>declaration</em>. The <code>call()</code> method we saw earlier does that. At the beginning of
-the call, it creates a new environment. Then it walks the parameter and argument
-lists in lockstep. For each pair, it creates a new variable with the parameter&rsquo;s
-name and binds it to the argument&rsquo;s value.</p>
-<p>So, for a program like this:</p>
+<p>想象一下，在最里层的调用即将打印 1 时，我们暂停了解释器。外面两层调用还等着打印 2 和 3 呢。所以，内存里一定有几个环境，分别记着 <code>n</code> 在最外层绑定到 3，在中间那层绑定到 2，在最里层绑定到 1。就像这样。</p><img src="image/functions/recursion.png" alt="递归调用 count(3)、count(2)、count(1) 时，各自的环境把 n 分别绑定到 3、2、1。" />
+<p>这就是为什么要在每次<em>调用</em>时创建新环境。只在<em>声明</em>函数时创建一次可不行。前面看到的 <code>call()</code> 方法就是这么做的。调用刚开始，它就创建一个新环境，然后同步遍历形参列表和实参列表。每取出一对，就用形参的名字创建一个新变量，并把它绑定到实参的值上。</p>
+<p>比如，来看这段程序。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">add</span>(<span class="i">a</span>, <span class="i">b</span>, <span class="i">c</span>) {
   <span class="k">print</span> <span class="i">a</span> + <span class="i">b</span> + <span class="i">c</span>;
 }
 
 <span class="i">add</span>(<span class="n">1</span>, <span class="n">2</span>, <span class="n">3</span>);
 </pre></div>
-<p>At the point of the call to <code>add()</code>, the interpreter creates something like
-this:</p><img src="image/functions/binding.png" alt="Binding arguments to their parameters." />
-<p>Then <code>call()</code> tells the interpreter to execute the body of the function in this
-new function-local environment. Up until now, the current environment was the
-environment where the function was being called. Now, we teleport from there
-inside the new parameter space we&rsquo;ve created for the function.</p>
-<p>This is all that&rsquo;s required to pass data into the function. By using different
-environments when we execute the body, calls to the same function with the
-same code can produce different results.</p>
-<p>Once the body of the function has finished executing, <code>executeBlock()</code> discards
-that function-local environment and restores the previous one that was active
-back at the callsite. Finally, <code>call()</code> returns <code>null</code>, which returns <code>nil</code> to
-the caller. (We&rsquo;ll add return values later.)</p>
-<p>Mechanically, the code is pretty simple. Walk a couple of lists. Bind some new
-variables. Call a method. But this is where the crystalline <em>code</em> of the
-function declaration becomes a living, breathing <em>invocation</em>. This is one of my
-favorite snippets in this entire book. Feel free to take a moment to meditate on
-it if you&rsquo;re so inclined.</p>
-<p>Done? OK. Note when we bind the parameters, we assume the parameter and argument
-lists have the same length. This is safe because <code>visitCallExpr()</code> checks the
-arity before calling <code>call()</code>. It relies on the function reporting its arity to
-do that.</p>
+<p>在调用 <code>add()</code> 的那一刻，解释器创建的环境大致如下。</p><img src="image/functions/binding.png" alt="调用 add(1, 2, 3)，形参 a、b、c 分别绑定到实参值 1、2、3。" />
+<p>然后，<code>call()</code> 让解释器在这个新的函数局部环境里执行函数体。就在刚才，我们还身处调用者的环境。这一跃，就跳进了刚刚为被调用函数的形参开辟的新天地。</p>
+<p>把数据传进函数所需的工作，就这么多。执行函数体时用的环境不同，哪怕调用的是同一个函数，运行的是同一段代码，也能得到不同的结果。</p>
+<p>函数体执行完毕后，<code>executeBlock()</code> 就丢掉这个函数的局部环境，恢复调用处原先的环境。最后，<code>call()</code> 返回 <code>null</code>，调用者拿到的就是 <code>nil</code>。（稍后我们再支持指定返回值。）</p>
+<p>单看操作，代码很简单。遍历两个列表，绑定几个新变量，调用一个方法。可正是在这里，函数声明里凝固的<em>代码</em>活了过来，变成了一次实实在在的<em>调用</em>。这是整本书里我最喜欢的几段代码之一。你要是愿意，不妨停下来，细细品味一下。</p>
+<p>品完了？好。注意，绑定形参时，我们直接假定形参列表和实参列表一样长。这么做很安全，因为在调用 <code>call()</code> 之前，<code>visitCallExpr()</code> 已经检查过元数了。为此，函数得能报出自己的元数。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxFunction.java</em><br>
-add after <em>LoxFunction</em>()</div>
+添加到 <em>LoxFunction</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">int</span> <span class="i">arity</span>() {
     <span class="k">return</span> <span class="i">declaration</span>.<span class="i">params</span>.<span class="i">size</span>();
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, add after <em>LoxFunction</em>()</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，添加到 <em>LoxFunction</em>() 之后</div>
 
-<p>That&rsquo;s most of our object representation. While we&rsquo;re in here, we may as well
-implement <code>toString()</code>.</p>
+<p>至此，函数对象的表示差不多就齐了。既然还在这个类里，不妨顺手实现一下 <code>toString()</code>。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxFunction.java</em><br>
-add after <em>LoxFunction</em>()</div>
+添加到 <em>LoxFunction</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">String</span> <span class="i">toString</span>() {
     <span class="k">return</span> <span class="s">&quot;&lt;fn &quot;</span> + <span class="i">declaration</span>.<span class="i">name</span>.<span class="i">lexeme</span> + <span class="s">&quot;&gt;&quot;</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, add after <em>LoxFunction</em>()</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，添加到 <em>LoxFunction</em>() 之后</div>
 
-<p>This gives nicer output if a user decides to print a function value.</p>
+<p>这样一来，用户要是打算打印一个函数值，看到的结果就顺眼多了。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">add</span>(<span class="i">a</span>, <span class="i">b</span>) {
   <span class="k">print</span> <span class="i">a</span> + <span class="i">b</span>;
 }
 
-<span class="k">print</span> <span class="i">add</span>; <span class="c">// &quot;&lt;fn add&gt;&quot;.</span>
+<span class="k">print</span> <span class="i">add</span>; <span class="c">// 打印 &quot;&lt;fn add&gt;&quot;。</span>
 </pre></div>
-<h3><a href="#interpreting-function-declarations" id="interpreting-function-declarations"><small>10&#8202;.&#8202;4&#8202;.&#8202;1</small>Interpreting function declarations</a></h3>
-<p>We&rsquo;ll come back and refine LoxFunction soon, but that&rsquo;s enough to get started.
-Now we can visit a function declaration.</p>
+<h3><a href="#interpreting-function-declarations" id="interpreting-function-declarations"><small>10&#8202;.&#8202;4&#8202;.&#8202;1</small>解释函数声明</a></h3>
+<p>我们很快还会回头改进 LoxFunction，不过眼下已经够用了。现在可以来访问函数声明了。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitExpressionStmt</em>()</div>
+添加到 <em>visitExpressionStmt</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Void</span> <span class="i">visitFunctionStmt</span>(<span class="t">Stmt</span>.<span class="t">Function</span> <span class="i">stmt</span>) {
     <span class="t">LoxFunction</span> <span class="i">function</span> = <span class="k">new</span> <span class="t">LoxFunction</span>(<span class="i">stmt</span>);
@@ -819,36 +565,22 @@ add after <em>visitExpressionStmt</em>()</div>
     <span class="k">return</span> <span class="k">null</span>;
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitExpressionStmt</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitExpressionStmt</em>() 之后</div>
 
-<p>This is similar to how we interpret other literal expressions. We take a
-function <em>syntax node</em><span class="em">&mdash;</span>a compile-time representation of the function<span class="em">&mdash;</span>and
-convert it to its runtime representation. Here, that&rsquo;s a LoxFunction that wraps
-the syntax node.</p>
-<p>Function declarations are different from other literal nodes in that the
-declaration <em>also</em> binds the resulting object to a new variable. So, after
-creating the LoxFunction, we create a new binding in the current environment and
-store a reference to it there.</p>
-<p>With that, we can define and call our own functions all within Lox. Give it a
-try:</p>
+<p>这跟解释其他字面量表达式有些像。我们拿到函数的<em>语法节点</em>，也就是函数在编译时的表示，把它转换成运行时的表示。在这里，运行时的表示就是包着那个语法节点的 LoxFunction 对象。</p>
+<p>函数声明还有一点特别之处。它<em>还要</em>把一个新变量绑定到刚得到的对象上。所以，创建好 LoxFunction 之后，我们又在当前环境里建立了一个新绑定，存入指向该对象的引用。</p>
+<p>这下，光用 Lox 就能定义并调用自己的函数了。试试看。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">sayHi</span>(<span class="i">first</span>, <span class="i">last</span>) {
   <span class="k">print</span> <span class="s">&quot;Hi, &quot;</span> + <span class="i">first</span> + <span class="s">&quot; &quot;</span> + <span class="i">last</span> + <span class="s">&quot;!&quot;</span>;
 }
 
 <span class="i">sayHi</span>(<span class="s">&quot;Dear&quot;</span>, <span class="s">&quot;Reader&quot;</span>);
 </pre></div>
-<p>I don&rsquo;t know about you, but that looks like an honest-to-God programming
-language to me.</p>
-<h2><a href="#return-statements" id="return-statements"><small>10&#8202;.&#8202;5</small>Return Statements</a></h2>
-<p>We can get data into functions by passing parameters, but we&rsquo;ve got no way to
-get results back <span name="hotel"><em>out</em></span>. If Lox were an
-expression-oriented language like Ruby or Scheme, the body would be an
-expression whose value is implicitly the function&rsquo;s result. But in Lox, the body
-of a function is a list of statements which don&rsquo;t produce values, so we need
-dedicated syntax for emitting a result. In other words, <code>return</code> statements. I&rsquo;m
-sure you can guess the grammar already.</p>
+<p>你怎么想我不知道，反正在我眼里，这已经是一门如假包换的编程语言了。</p>
+<h2><a href="#return-statements" id="return-statements"><small>10&#8202;.&#8202;5</small>返回语句</a></h2>
+<p>借助参数，我们能把数据送进函数，却没法让结果从里面<span name="hotel"><em>出来</em></span>。如果 Lox 像 Ruby 或 Scheme 一样以表达式为中心，函数体本身就会是一个表达式，它的值自然成了函数的返回值。可在 Lox 里，函数体是一串语句，语句不产生值。要把结果送出来，就得有专门的语法。换句话说，我们需要 <code>return</code> 语句。文法怎么写，想必你已经猜到了。</p>
 <aside name="hotel">
-<p>The Hotel California of data.</p>
+<p>简直是数据的“加州旅馆”，进得去，出不来。</p>
 </aside>
 <div class="codehilite"><pre><span class="i">statement</span>      → <span class="i">exprStmt</span>
                | <span class="i">forStmt</span>
@@ -860,15 +592,8 @@ sure you can guess the grammar already.</p>
 
 <span class="i">returnStmt</span>     → <span class="s">&quot;return&quot;</span> <span class="i">expression</span>? <span class="s">&quot;;&quot;</span> ;
 </pre></div>
-<p>We&rsquo;ve got one more<span class="em">&mdash;</span>the final, in fact<span class="em">&mdash;</span>production under the venerable
-<code>statement</code> rule. A <code>return</code> statement is the <code>return</code> keyword followed by an
-optional expression and terminated with a semicolon.</p>
-<p>The return value is optional to support exiting early from a function that
-doesn&rsquo;t return a useful value. In statically typed languages, &ldquo;void&rdquo; functions
-don&rsquo;t return a value and non-void ones do. Since Lox is dynamically typed, there
-are no true void functions. The compiler has no way of preventing you from
-taking the result value of a call to a function that doesn&rsquo;t contain a <code>return</code>
-statement.</p>
+<p>老朋友 <code>statement</code> 规则又多了一条产生式。这也是我们给它加的最后一条。<code>return</code> 语句以关键字 <code>return</code> 开头，中间可以有一个表达式，末尾是分号。</p>
+<p>为什么可以省略返回值？有些函数没什么有用的结果可返回，但我们也想能提前退出这样的函数。在 Java 这样的静态类型语言中，返回类型为 void 的函数不返回值，非 void 函数正常返回时则要交出一个值。Lox 采用动态类型，没有真正意义上的 void 函数。即便某个函数压根儿就没有 <code>return</code> 语句，编译器也没法阻止你取用调用它的结果。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">procedure</span>() {
   <span class="k">print</span> <span class="s">&quot;don&#39;t return anything&quot;</span>;
 }
@@ -876,38 +601,33 @@ statement.</p>
 <span class="k">var</span> <span class="i">result</span> = <span class="i">procedure</span>();
 <span class="k">print</span> <span class="i">result</span>; <span class="c">// ?</span>
 </pre></div>
-<p>This means every Lox function must return <em>something</em>, even if it contains no
-<code>return</code> statements at all. We use <code>nil</code> for this, which is why LoxFunction&rsquo;s
-implementation of <code>call()</code> returns <code>null</code> at the end. In that same vein, if you
-omit the value in a <code>return</code> statement, we simply treat it as equivalent to:</p>
+<p>这意味着，每个 Lox 函数都得返回<em>某个值</em>，即使里面一条 <code>return</code> 语句也没有。我们选用 <code>nil</code> 作为默认值。这就是为什么 LoxFunction 的 <code>call()</code> 方法最后会返回 <code>null</code>。同理，如果你在 <code>return</code> 语句里省略了返回值，我们就把它当成下面这条语句。</p>
 <div class="codehilite"><pre><span class="k">return</span> <span class="k">nil</span>;
 </pre></div>
-<p>Over in our AST generator, we add a <span name="return-ast">new node</span>.</p>
+<p>到 AST 生成器里添加一个<span name="return-ast">新节点</span>。</p>
 <div class="codehilite"><pre class="insert-before">      &quot;Print      : Expr expression&quot;,
 </pre><div class="source-file"><em>tool/GenerateAst.java</em><br>
-in <em>main</em>()</div>
+在 <em>main</em>() 中</div>
 <pre class="insert">      <span class="s">&quot;Return     : Token keyword, Expr value&quot;</span>,
 </pre><pre class="insert-after">      &quot;Var        : Token name, Expr initializer&quot;,
 </pre></div>
-<div class="source-file-narrow"><em>tool/GenerateAst.java</em>, in <em>main</em>()</div>
+<div class="source-file-narrow"><em>tool/GenerateAst.java</em>，在 <em>main</em>() 中</div>
 
 <aside name="return-ast">
-<p>The generated code for the new node is in <a href="appendix-ii.html#return-statement">Appendix II</a>.</p>
+<p>新节点的生成代码见<a href="appendix-ii.html#return-statement">附录二</a>。</p>
 </aside>
-<p>It keeps the <code>return</code> keyword token so we can use its location for error
-reporting, and the value being returned, if any. We parse it like other
-statements, first by recognizing the initial keyword.</p>
+<p>它保存着关键字 <code>return</code> 对应的词法单元，方便我们报错时取用它的位置。如果指定了返回值，还会保存相应的表达式。语法分析的步骤跟其他语句一样，先认出开头的关键字。</p>
 <div class="codehilite"><pre class="insert-before">    if (match(PRINT)) return printStatement();
 </pre><div class="source-file"><em>lox/Parser.java</em><br>
-in <em>statement</em>()</div>
+在 <em>statement</em>() 中</div>
 <pre class="insert">    <span class="k">if</span> (<span class="i">match</span>(<span class="i">RETURN</span>)) <span class="k">return</span> <span class="i">returnStatement</span>();
 </pre><pre class="insert-after">    if (match(WHILE)) return whileStatement();
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, in <em>statement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，在 <em>statement</em>() 中</div>
 
-<p>That branches out to:</p>
+<p>接着转到这里。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Parser.java</em><br>
-add after <em>printStatement</em>()</div>
+添加到 <em>printStatement</em>() 之后</div>
 <pre>  <span class="k">private</span> <span class="t">Stmt</span> <span class="i">returnStatement</span>() {
     <span class="t">Token</span> <span class="i">keyword</span> = <span class="i">previous</span>();
     <span class="t">Expr</span> <span class="i">value</span> = <span class="k">null</span>;
@@ -919,21 +639,12 @@ add after <em>printStatement</em>()</div>
     <span class="k">return</span> <span class="k">new</span> <span class="t">Stmt</span>.<span class="t">Return</span>(<span class="i">keyword</span>, <span class="i">value</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Parser.java</em>, add after <em>printStatement</em>()</div>
+<div class="source-file-narrow"><em>lox/Parser.java</em>，添加到 <em>printStatement</em>() 之后</div>
 
-<p>After snagging the previously consumed <code>return</code> keyword, we look for a value
-expression. Since many different tokens can potentially start an expression,
-it&rsquo;s hard to tell if a return value is <em>present</em>. Instead, we check if it&rsquo;s
-<em>absent</em>. Since a semicolon can&rsquo;t begin an expression, if the next token is
-that, we know there must not be a value.</p>
-<h3><a href="#returning-from-calls" id="returning-from-calls"><small>10&#8202;.&#8202;5&#8202;.&#8202;1</small>Returning from calls</a></h3>
-<p>Interpreting a <code>return</code> statement is tricky. You can return from anywhere within
-the body of a function, even deeply nested inside other statements. When the
-return is executed, the interpreter needs to jump all the way out of whatever
-context it&rsquo;s currently in and cause the function call to complete, like some
-kind of jacked up control flow construct.</p>
-<p>For example, say we&rsquo;re running this program and we&rsquo;re about to execute the
-<code>return</code> statement:</p>
+<p>先取回刚刚读掉的关键字 <code>return</code>，然后看看有没有表示返回值的表达式。能作为表达式开头的词法单元有很多种，直接判断<em>有没有</em>返回值表达式不太方便。我们反过来，看看能不能断定<em>没有</em>这个表达式。分号不可能出现在表达式开头，所以下一个词法单元要是分号，就知道这里省略了返回值表达式。</p>
+<h3><a href="#returning-from-calls" id="returning-from-calls"><small>10&#8202;.&#8202;5&#8202;.&#8202;1</small>从调用中返回</a></h3>
+<p>解释 <code>return</code> 语句有点儿棘手。在函数体里，哪怕嵌在其他语句的最深处，也能随时返回。一旦执行到返回语句，无论解释器当时身处何处，都得一口气跳出去，结束这次函数调用。这简直是个威力加强版的控制流结构。</p>
+<p>比如，假设我们正在运行下面的程序，马上就要执行箭头所指的 <code>return</code> 语句了。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">count</span>(<span class="i">n</span>) {
   <span class="k">while</span> (<span class="i">n</span> &lt; <span class="n">100</span>) {
     <span class="k">if</span> (<span class="i">n</span> == <span class="n">3</span>) <span class="k">return</span> <span class="i">n</span>; <span class="c">// &lt;--</span>
@@ -944,7 +655,7 @@ kind of jacked up control flow construct.</p>
 
 <span class="i">count</span>(<span class="n">1</span>);
 </pre></div>
-<p>The Java call stack currently looks roughly like this:</p>
+<p>此刻，Java 的调用栈大致是这样的。</p>
 <div class="codehilite"><pre>Interpreter.visitReturnStmt()
 Interpreter.visitIfStmt()
 Interpreter.executeBlock()
@@ -954,14 +665,10 @@ Interpreter.executeBlock()
 LoxFunction.call()
 Interpreter.visitCallExpr()
 </pre></div>
-<p>We need to get from the top of the stack all the way back to <code>call()</code>. I don&rsquo;t
-know about you, but to me that sounds like exceptions. When we execute a
-<code>return</code> statement, we&rsquo;ll use an exception to unwind the interpreter past the
-visit methods of all of the containing statements back to the code that began
-executing the body.</p>
-<p>The visit method for our new AST node looks like this:</p>
+<p>我们得从栈顶一路退回 <code>call()</code>。不知道你想到了什么，我反正立刻想到了异常。执行 <code>return</code> 语句时，我们就用一个异常来展开调用栈，一路退出包围这条语句的各层访问方法，回到开始执行函数体的那段代码。</p>
+<p>新 AST 节点的访问方法如下。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Interpreter.java</em><br>
-add after <em>visitPrintStmt</em>()</div>
+添加到 <em>visitPrintStmt</em>() 之后</div>
 <pre>  <span class="a">@Override</span>
   <span class="k">public</span> <span class="t">Void</span> <span class="i">visitReturnStmt</span>(<span class="t">Stmt</span>.<span class="t">Return</span> <span class="i">stmt</span>) {
     <span class="t">Object</span> <span class="i">value</span> = <span class="k">null</span>;
@@ -970,12 +677,11 @@ add after <em>visitPrintStmt</em>()</div>
     <span class="k">throw</span> <span class="k">new</span> <span class="t">Return</span>(<span class="i">value</span>);
   }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, add after <em>visitPrintStmt</em>()</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，添加到 <em>visitPrintStmt</em>() 之后</div>
 
-<p>If we have a return value, we evaluate it, otherwise, we use <code>nil</code>. Then we take
-that value and wrap it in a custom exception class and throw it.</p>
+<p>如果有返回值表达式，就对它求值，否则就用 <code>nil</code>。接着，把这个值装进一个自定义异常里，抛出去。</p>
 <div class="codehilite"><div class="source-file"><em>lox/Return.java</em><br>
-create new file</div>
+新建文件</div>
 <pre><span class="k">package</span> <span class="i">com</span>.<span class="i">craftinginterpreters</span>.<span class="i">lox</span>;
 
 <span class="k">class</span> <span class="t">Return</span> <span class="k">extends</span> <span class="t">RuntimeException</span> {
@@ -987,28 +693,19 @@ create new file</div>
   }
 }
 </pre></div>
-<div class="source-file-narrow"><em>lox/Return.java</em>, create new file</div>
+<div class="source-file-narrow"><em>lox/Return.java</em>，新建文件</div>
 
-<p>This class wraps the return value with the accoutrements Java requires for a
-runtime exception class. The weird super constructor call with those <code>null</code> and
-<code>false</code> arguments disables some JVM machinery that we don&rsquo;t need. Since we&rsquo;re
-using our exception class for <span name="exception">control flow</span> and not
-actual error handling, we don&rsquo;t need overhead like stack traces.</p>
+<p>除了存放返回值，这个类几乎什么都没做。调用超类构造器时传进去的 <code>null</code> 和 <code>false</code> 看着有点儿奇怪。前两个参数表示没有错误消息和致因异常，后两个参数分别关闭了异常抑制和栈跟踪。我们借助异常来实现<span name="exception">控制流</span>，这里并没有真的出错，没必要为收集这些信息付出额外开销。</p>
 <aside name="exception">
-<p>For the record, I&rsquo;m not generally a fan of using exceptions for control flow.
-But inside a heavily recursive tree-walk interpreter, it&rsquo;s the way to go. Since
-our own syntax tree evaluation is so heavily tied to the Java call stack, we&rsquo;re
-pressed to do some heavyweight call stack manipulation occasionally, and
-exceptions are a handy tool for that.</p>
+<p>先声明一下，平时我并不提倡拿异常来实现控制流。不过，在这样一个大量使用递归的树遍历解释器里，它再合适不过了。我们对语法树的求值跟 Java 调用栈绑得太紧，有时难免要对调用栈大动干戈，异常恰好是件趁手的工具。</p>
 </aside>
-<p>We want this to unwind all the way to where the function call began, the
-<code>call()</code> method in LoxFunction.</p>
+<p>我们希望调用栈一直展开到函数调用开始的地方，也就是 LoxFunction 的 <code>call()</code> 方法。</p>
 <div class="codehilite"><pre class="insert-before">          arguments.get(i));
     }
 
 </pre><div class="source-file"><em>lox/LoxFunction.java</em><br>
-in <em>call</em>()<br>
-replace 1 line</div>
+在 <em>call</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="k">try</span> {
       <span class="i">interpreter</span>.<span class="i">executeBlock</span>(<span class="i">declaration</span>.<span class="i">body</span>, <span class="i">environment</span>);
     } <span class="k">catch</span> (<span class="t">Return</span> <span class="i">returnValue</span>) {
@@ -1016,15 +713,10 @@ replace 1 line</div>
     }
 </pre><pre class="insert-after">    return null;
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, in <em>call</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，在 <em>call</em>() 中，替换 1 行</div>
 
-<p>We wrap the call to <code>executeBlock()</code> in a try-catch block. When it catches a
-return exception, it pulls out the value and makes that the return value from
-<code>call()</code>. If it never catches one of these exceptions, it means the function
-reached the end of its body without hitting a <code>return</code> statement. In that case,
-it implicitly returns <code>nil</code>.</p>
-<p>Let&rsquo;s try it out. We finally have enough power to support this classic
-example<span class="em">&mdash;</span>a recursive function to calculate Fibonacci numbers:</p>
+<p>用一个 try-catch 块包住对 <code>executeBlock()</code> 的调用。捕获到表示返回的异常时，就取出里面的值，作为 <code>call()</code> 的返回值。要是一直没捕获到这种异常，就说明函数走到了函数体末尾，途中没有执行过 <code>return</code> 语句。这时，函数隐式返回 <code>nil</code>。</p>
+<p>来试一试吧。我们的解释器终于有本事运行这个经典的例子了。下面用一个递归函数计算斐波那契数。</p>
 <p><span name="slow"></span></p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">fib</span>(<span class="i">n</span>) {
   <span class="k">if</span> (<span class="i">n</span> &lt;= <span class="n">1</span>) <span class="k">return</span> <span class="i">n</span>;
@@ -1035,33 +727,17 @@ example<span class="em">&mdash;</span>a recursive function to calculate Fibonacc
   <span class="k">print</span> <span class="i">fib</span>(<span class="i">i</span>);
 }
 </pre></div>
-<p>This tiny program exercises almost every language feature we have spent the past
-several chapters implementing<span class="em">&mdash;</span>expressions, arithmetic, branching, looping,
-variables, functions, function calls, parameter binding, and returns.</p>
+<p>别看程序短，过去几章里费心实现的语言特性，几乎都用上了。表达式、算术运算、分支、循环、变量、函数、函数调用、形参绑定，还有返回，一个都没落下。</p>
 <aside name="slow">
-<p>You might notice this is pretty slow. Obviously, recursion isn&rsquo;t the most
-efficient way to calculate Fibonacci numbers, but as a microbenchmark, it does
-a good job of stress testing how fast our interpreter implements function calls.</p>
-<p>As you can see, the answer is &ldquo;not very fast&rdquo;. That&rsquo;s OK. Our C interpreter will
-be faster.</p>
+<p>你可能发现了，这段程序跑得挺慢。像这样递归地计算斐波那契数，显然效率不高。不过，用它做微基准测试倒是很合适，正好给解释器施加足够的压力，看看函数调用到底有多快。</p>
+<p>结果你也看见了，“不怎么快”。没关系，我们用 C 写的解释器会快一些。</p>
 </aside>
-<h2><a href="#local-functions-and-closures" id="local-functions-and-closures"><small>10&#8202;.&#8202;6</small>Local Functions and Closures</a></h2>
-<p>Our functions are pretty full featured, but there is one hole to patch. In fact,
-it&rsquo;s a big enough gap that we&rsquo;ll spend most of the <a href="resolving-and-binding.html">next chapter</a> sealing it
-up, but we can get started here.</p>
-<p>LoxFunction&rsquo;s implementation of <code>call()</code> creates a new environment where it
-binds the function&rsquo;s parameters. When I showed you that code, I glossed over one
-important point: What is the <em>parent</em> of that environment?</p>
-<p>Right now, it is always <code>globals</code>, the top-level global environment. That way,
-if an identifier isn&rsquo;t defined inside the function body itself, the interpreter
-can look outside the function in the global scope to find it. In the Fibonacci
-example, that&rsquo;s how the interpreter is able to look up the recursive call to
-<code>fib</code> inside the function&rsquo;s own body<span class="em">&mdash;</span><code>fib</code> is a global variable.</p>
-<p>But recall that in Lox, function declarations are allowed <em>anywhere</em> a name can
-be bound. That includes the top level of a Lox script, but also the inside of
-blocks or other functions. Lox supports <strong>local functions</strong> that are defined
-inside another function, or nested inside a block.</p>
-<p>Consider this classic example:</p>
+<h2><a href="#local-functions-and-closures" id="local-functions-and-closures"><small>10&#8202;.&#8202;6</small>局部函数与闭包</a></h2>
+<p>我们的函数已经相当完备了，但还有个漏洞要补。这个漏洞还挺大，<a href="resolving-and-binding.html">下一章</a>大半章的篇幅都得花在它身上。不过，这里就可以先动手了。</p>
+<p>LoxFunction 的 <code>call()</code> 方法会创建一个新环境，在里面绑定函数的形参。刚才讲这段代码时，我对一个重要问题一带而过。这个环境的<em>父环境</em>是谁？</p>
+<p>目前，它一律是 <code>globals</code>，也就是最外层的全局环境。这样一来，函数体内没有定义的标识符，解释器就可以到函数外面的全局作用域里去找。斐波那契数那个例子中，函数体里递归调用的 <code>fib</code> 就是这么找到的，因为 <code>fib</code> 是个全局变量。</p>
+<p>不过，别忘了，在 Lox 里，凡是能绑定名字的地方，<em>都能</em>声明函数。既可以在 Lox 脚本的顶层声明，也可以在块里，甚至在另一个函数里声明。定义在另一个函数里或嵌套在块里的函数，叫作<strong>局部函数</strong>（local function）。Lox 支持这样的函数。</p>
+<p>来看看这个经典的例子。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">makeCounter</span>() {
   <span class="k">var</span> <span class="i">i</span> = <span class="n">0</span>;
   <span class="k">fun</span> <span class="i">count</span>() {
@@ -1073,115 +749,70 @@ inside another function, or nested inside a block.</p>
 }
 
 <span class="k">var</span> <span class="i">counter</span> = <span class="i">makeCounter</span>();
-<span class="i">counter</span>(); <span class="c">// &quot;1&quot;.</span>
-<span class="i">counter</span>(); <span class="c">// &quot;2&quot;.</span>
+<span class="i">counter</span>(); <span class="c">// 打印 &quot;1&quot;。</span>
+<span class="i">counter</span>(); <span class="c">// 打印 &quot;2&quot;。</span>
 </pre></div>
-<p>Here, <code>count()</code> uses <code>i</code>, which is declared outside of itself in the containing
-function <code>makeCounter()</code>. <code>makeCounter()</code> returns a reference to the <code>count()</code>
-function and then its own body finishes executing completely.</p>
-<p>Meanwhile, the top-level code invokes the returned <code>count()</code> function. That
-executes the body of <code>count()</code>, which assigns to and reads <code>i</code>, even though the
-function where <code>i</code> was defined has already exited.</p>
-<p>If you&rsquo;ve never encountered a language with nested functions before, this might
-seem crazy, but users do expect it to work. Alas, if you run it now, you get an
-undefined variable error in the call to <code>counter()</code> when the body of <code>count()</code>
-tries to look up <code>i</code>. That&rsquo;s because the environment chain in effect looks like
-this:</p><img src="image/functions/global.png" alt="The environment chain from count()'s body to the global scope." />
-<p>When we call <code>count()</code> (through the reference to it stored in <code>counter</code>), we
-create a new empty environment for the function body. The parent of that is the
-global environment. We lost the environment for <code>makeCounter()</code> where <code>i</code> is
-bound.</p>
-<p>Let&rsquo;s go back in time a bit. Here&rsquo;s what the environment chain looked like right
-when we declared <code>count()</code> inside the body of <code>makeCounter()</code>:</p><img src="image/functions/body.png" alt="The environment chain inside the body of makeCounter()." />
-<p>So at the point where the function is declared, we can see <code>i</code>. But when we
-return from <code>makeCounter()</code> and exit its body, the interpreter discards that
-environment. Since the interpreter doesn&rsquo;t keep the environment surrounding
-<code>count()</code> around, it&rsquo;s up to the function object itself to hang on to it.</p>
-<p>This data structure is called a <span name="closure"><strong>closure</strong></span> because
-it &ldquo;closes over&rdquo; and holds on to the surrounding variables where the function is
-declared. Closures have been around since the early Lisp days, and language
-hackers have come up with all manner of ways to implement them. For jlox, we&rsquo;ll
-do the simplest thing that works. In LoxFunction, we add a field to store an
-environment.</p>
+<p>这里，<code>count()</code> 用到了 <code>i</code>。这个变量在它外面声明，属于包围它的函数 <code>makeCounter()</code>。<code>makeCounter()</code> 返回一个指向 <code>count()</code> 函数的引用，至此，它自己的函数体就彻底执行完了。</p>
+<p>随后，顶层代码调用了返回的 <code>count()</code> 函数。执行 <code>count()</code> 的函数体时，既要给 <code>i</code> 赋值，又要读取它。可定义 <code>i</code> 的那个函数早就退出了。</p>
+<p>如果你以前没接触过支持嵌套函数的语言，这事儿听着可能有点儿离谱，可用户确实希望这段代码能正常工作。遗憾的是，现在运行它，调用 <code>counter()</code> 时就会碰到“变量未定义”的错误。错误发生在 <code>count()</code> 的函数体试图查找 <code>i</code> 的时候，因为当时的环境链是这样的。</p><img src="image/functions/global.png" alt="count() 函数体的空环境直接指向全局环境。两者都没有变量 i。" />
+<p>我们通过 <code>counter</code> 里保存的引用调用 <code>count()</code> 时，为函数体创建了一个新的空环境。它的父环境是全局环境。于是，<code>makeCounter()</code> 的环境丢了，偏偏 <code>i</code> 就绑定在那里。</p>
+<p>把时间往回拨一点儿，回到 <code>makeCounter()</code> 的函数体里，看看刚声明 <code>count()</code> 的那一刻。当时的环境链是这样的。</p><img src="image/functions/body.png" alt="makeCounter() 函数体的环境里有局部变量 i，值为 0。它的父环境是全局环境。" />
+<p>可见，在声明函数的地方，我们看得到 <code>i</code>。但一从 <code>makeCounter()</code> 返回，退出它的函数体，解释器就丢掉了那个环境。既然解释器不会替 <code>count()</code> 留住它外围的环境，就只能由函数对象自己把它保留下来了。</p>
+<p>把函数和它捕获的环境放在一起，得到的数据结构就叫作<span name="closure"><strong>闭包</strong></span>（closure）。之所以这么叫，是因为它把声明函数时周围的变量“封”在里面，一直保留着。早在 Lisp 诞生之初就有闭包了，这些年，折腾编程语言的人想出了五花八门的实现办法。对 jlox 来说，挑个最简单又管用的就好。在 LoxFunction 里加一个字段，用它来保存环境。</p>
 <aside name="closure">
-<p>&ldquo;Closure&rdquo; is yet another term coined by Peter J. Landin. I assume before he came
-along that computer scientists communicated with each other using only primitive
-grunts and pawing hand gestures.</p>
+<p>“闭包”又是彼得·J. 兰丁（Peter J. Landin）创造的术语。我猜在他出现之前，计算机科学家之间只能一边哼哼唧唧，一边连比带画地交流。</p>
 </aside>
 <div class="codehilite"><pre class="insert-before">  private final Stmt.Function declaration;
 </pre><div class="source-file"><em>lox/LoxFunction.java</em><br>
-in class <em>LoxFunction</em></div>
+在类 <em>LoxFunction</em> 中</div>
 <pre class="insert">  <span class="k">private</span> <span class="k">final</span> <span class="t">Environment</span> <span class="i">closure</span>;
 
 </pre><pre class="insert-after">  LoxFunction(Stmt.Function declaration) {
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, in class <em>LoxFunction</em></div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，在类 <em>LoxFunction</em> 中</div>
 
-<p>We initialize that in the constructor.</p>
+<p>在构造器里初始化这个字段。</p>
 <div class="codehilite"><div class="source-file"><em>lox/LoxFunction.java</em><br>
-constructor <em>LoxFunction</em>()<br>
-replace 1 line</div>
+构造方法 <em>LoxFunction</em>()<br>
+替换 1 行</div>
 <pre class="insert">  <span class="t">LoxFunction</span>(<span class="t">Stmt</span>.<span class="t">Function</span> <span class="i">declaration</span>, <span class="t">Environment</span> <span class="i">closure</span>) {
     <span class="k">this</span>.<span class="i">closure</span> = <span class="i">closure</span>;
 </pre><pre class="insert-after">    this.declaration = declaration;
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, constructor <em>LoxFunction</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，构造方法 <em>LoxFunction</em>()，替换 1 行</div>
 
-<p>When we create a LoxFunction, we capture the current environment.</p>
+<p>创建 LoxFunction 时，我们捕获当前环境。</p>
 <div class="codehilite"><pre class="insert-before">  public Void visitFunctionStmt(Stmt.Function stmt) {
 </pre><div class="source-file"><em>lox/Interpreter.java</em><br>
-in <em>visitFunctionStmt</em>()<br>
-replace 1 line</div>
+在 <em>visitFunctionStmt</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="t">LoxFunction</span> <span class="i">function</span> = <span class="k">new</span> <span class="t">LoxFunction</span>(<span class="i">stmt</span>, <span class="i">environment</span>);
 </pre><pre class="insert-after">    environment.define(stmt.name.lexeme, function);
 </pre></div>
-<div class="source-file-narrow"><em>lox/Interpreter.java</em>, in <em>visitFunctionStmt</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/Interpreter.java</em>，在 <em>visitFunctionStmt</em>() 中，替换 1 行</div>
 
-<p>This is the environment that is active when the function is <em>declared</em> not when
-it&rsquo;s <em>called</em>, which is what we want. It represents the lexical scope
-surrounding the function declaration. Finally, when we call the function, we use
-that environment as the call&rsquo;s parent instead of going straight to <code>globals</code>.</p>
+<p>捕获的是<em>声明</em>函数时的环境。等到<em>调用</em>函数时，当前环境很可能早就变了。我们要的恰好就是前者，因为它代表包围着函数声明的词法作用域。最后，调用函数时，让这次调用的环境以捕获到的环境为父环境，不再直接连到 <code>globals</code>。</p>
 <div class="codehilite"><pre class="insert-before">                     List&lt;Object&gt; arguments) {
 </pre><div class="source-file"><em>lox/LoxFunction.java</em><br>
-in <em>call</em>()<br>
-replace 1 line</div>
+在 <em>call</em>() 中<br>
+替换 1 行</div>
 <pre class="insert">    <span class="t">Environment</span> <span class="i">environment</span> = <span class="k">new</span> <span class="t">Environment</span>(<span class="i">closure</span>);
 </pre><pre class="insert-after">    for (int i = 0; i &lt; declaration.params.size(); i++) {
 </pre></div>
-<div class="source-file-narrow"><em>lox/LoxFunction.java</em>, in <em>call</em>(), replace 1 line</div>
+<div class="source-file-narrow"><em>lox/LoxFunction.java</em>，在 <em>call</em>() 中，替换 1 行</div>
 
-<p>This creates an environment chain that goes from the function&rsquo;s body out through
-the environments where the function is declared, all the way out to the global
-scope. The runtime environment chain matches the textual nesting of the source
-code like we want. The end result when we call that function looks like this:</p><img src="image/functions/closure.png" alt="The environment chain with the closure." />
-<p>Now, as you can see, the interpreter can still find <code>i</code> when it needs to because
-it&rsquo;s in the middle of the environment chain. Try running that <code>makeCounter()</code>
-example now. It works!</p>
-<p>Functions let us abstract over, reuse, and compose code. Lox is much more
-powerful than the rudimentary arithmetic calculator it used to be. Alas, in our
-rush to cram closures in, we have let a tiny bit of dynamic scoping leak into
-the interpreter. In the <a href="resolving-and-binding.html">next chapter</a>, we will explore deeper into lexical
-scope and close that hole.</p>
+<p>这样就得到了一条环境链。从函数体出发，依次穿过声明函数处的各层外围环境，最终到达全局作用域。现在，运行时的环境链终于跟源码里的嵌套关系对上了。调用刚才那个函数时，结果如下。</p><img src="image/functions/closure.png" alt="有了闭包，count() 的父环境就是 makeCounter() 的环境，里面保存着 i。再往上才是全局环境。" />
+<p>看，<code>i</code> 就在环境链的中间，解释器需要它时仍然找得到。现在再运行一次 <code>makeCounter()</code> 的例子。成功了！</p>
+<p>有了函数，我们就能对代码做抽象，能复用代码，还能把代码组合起来。跟当初那个简陋的算术计算器相比，Lox 强大多了。可惜，我们急着把闭包塞进去，一不留神，让一点儿动态作用域的行为溜进了解释器。<a href="resolving-and-binding.html">下一章</a>，我们会深入研究词法作用域，把这个漏洞补上。</p>
 <div class="challenges">
-<h2><a href="#challenges" id="challenges">Challenges</a></h2>
+<h2><a href="#challenges" id="challenges">挑战</a></h2>
 <ol>
 <li>
-<p>Our interpreter carefully checks that the number of arguments passed to a
-function matches the number of parameters it expects. Since this check is
-done at runtime on every call, it has a performance cost. Smalltalk
-implementations don&rsquo;t have that problem. Why not?</p>
+<p>解释器会仔细核对，传给函数的实参数量跟它要求的形参数量是否相等。每次调用都要在运行时检查一遍，自然会付出性能代价。Smalltalk 的实现却没有这个问题。为什么？</p>
 </li>
 <li>
-<p>Lox&rsquo;s function declaration syntax performs two independent operations. It
-creates a function and also binds it to a name. This improves usability for
-the common case where you do want to associate a name with the function.
-But in functional-styled code, you often want to create a function to
-immediately pass it to some other function or return it. In that case, it
-doesn&rsquo;t need a name.</p>
-<p>Languages that encourage a functional style usually support <strong>anonymous
-functions</strong> or <strong>lambdas</strong><span class="em">&mdash;</span>an expression syntax that creates a function
-without binding it to a name. Add anonymous function syntax to Lox so that
-this works:</p>
+<p>Lox 的函数声明语法完成了两件彼此独立的事。它创建一个函数，又把一个名字绑定到这个函数上。通常我们都想给函数起个名字，这样写很方便。不过，写函数式风格的代码时，我们常常想创建一个函数，马上把它传给另一个函数，或是直接把它返回。这时就用不着给它起名字了。</p>
+<p>鼓励函数式编程风格的语言，通常都支持<strong>匿名函数</strong>（anonymous function），也叫 <strong>lambda 表达式</strong>。这种表达式用来创建函数，无须给它绑定名字。给 Lox 增加匿名函数的语法，让下面这段代码能跑起来。</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">thrice</span>(<span class="i">fn</span>) {
   <span class="k">for</span> (<span class="k">var</span> <span class="i">i</span> = <span class="n">1</span>; <span class="i">i</span> &lt;= <span class="n">3</span>; <span class="i">i</span> = <span class="i">i</span> + <span class="n">1</span>) {
     <span class="i">fn</span>(<span class="i">i</span>);
@@ -1191,33 +822,30 @@ this works:</p>
 <span class="i">thrice</span>(<span class="k">fun</span> (<span class="i">a</span>) {
   <span class="k">print</span> <span class="i">a</span>;
 });
-<span class="c">// &quot;1&quot;.</span>
-<span class="c">// &quot;2&quot;.</span>
-<span class="c">// &quot;3&quot;.</span>
+<span class="c">// 打印 &quot;1&quot;。</span>
+<span class="c">// 打印 &quot;2&quot;。</span>
+<span class="c">// 打印 &quot;3&quot;。</span>
 </pre></div>
-<p>How do you handle the tricky case of an anonymous function expression
-occurring in an expression statement:</p>
+<p>还有个棘手的情况。要是匿名函数表达式出现在表达式语句的开头，像下面这样，你打算怎么处理？</p>
 <div class="codehilite"><pre><span class="k">fun</span> () {};
 </pre></div>
 </li>
 <li>
-<p>Is this program valid?</p>
+<p>下面这个程序合法吗？</p>
 <div class="codehilite"><pre><span class="k">fun</span> <span class="i">scope</span>(<span class="i">a</span>) {
   <span class="k">var</span> <span class="i">a</span> = <span class="s">&quot;local&quot;</span>;
 }
 </pre></div>
-<p>In other words, are a function&rsquo;s parameters in the <em>same</em> scope as its local
-variables, or in an outer scope? What does Lox do? What about other
-languages you are familiar with? What do you think a language <em>should</em> do?</p>
+<p>换句话说，函数的形参跟局部变量处在<em>同一个</em>作用域里，还是在外面一层？Lox 是怎么处理的？你熟悉的其他语言呢？你觉得一门语言<em>应该</em>怎么做？</p>
 </li>
 </ol>
 </div>
 
 <footer>
 <a href="resolving-and-binding.html" class="next">
-  Next Chapter: &ldquo;Resolving and Binding&rdquo; &rarr;
+  下一章《名称解析与绑定》 &rarr;
 </a>
-Handcrafted by Robert Nystrom&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
+罗伯特·尼斯特龙（Robert Nystrom）著&ensp;&mdash;&ensp;<a href="https://github.com/munificent/craftinginterpreters/blob/master/LICENSE" target="_blank">&copy; 2015&hairsp;&ndash;&hairsp;2021</a>
 </footer>
 </article>
 

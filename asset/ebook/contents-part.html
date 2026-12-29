@@ -1,23 +1,11 @@
 <h2>{{ part.number }}. <a href="{{ part.file }}.html" id="{{ part.file }}">{{ part.title }}</a></h2>
-{{ if !is_kindle }}
 <ul class="toc">
 {{ for chapter in part.chapters }}
-  <li>{{ chapter.number }}. <a href="{{ chapter.file }}.html">{{ chapter.title }}</a></li>
-  {{ if chapter.design_note }}
-  <li><a href="{{ chapter.file }}.html#design-note">Design Note: {{ chapter.design_note }}</a></li>
-  {{ end }}
-{{ end }}
-</ul>
-{{ end }}
-{{ if is_kindle }}
-<ol>
-{{ for chapter in part.chapters }}
-  <li value="{{ chapter.number }}"><a href="{{ chapter.file }}.html">{{ chapter.title }}</a>
+  <li><a href="{{ chapter.file }}.html">第 {{ chapter.number }} 章　{{ chapter.title }}</a>
   {{ if chapter.design_note }}
   <br />
-  <a href="{{ chapter.file }}.html#design-note">Design Note: {{ chapter.design_note }}</a>
+  <a href="{{ chapter.file }}.html#design-note">设计笔记：{{ chapter.design_note }}</a>
   {{ end }}
   </li>
 {{ end }}
-</ol>
-{{ end }}
+</ul>

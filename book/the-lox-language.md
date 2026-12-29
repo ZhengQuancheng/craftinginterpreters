@@ -1,247 +1,157 @@
-> What nicer thing can you do for somebody than make them breakfast?
+> 还有什么比亲手为一个人做顿早餐更贴心的呢？
 >
-> <cite>Anthony Bourdain</cite>
+> <cite>安东尼·波登</cite>
 
-We'll spend the rest of this book illuminating every dark and sundry corner of
-the Lox language, but it seems cruel to have you immediately start grinding out
-code for the interpreter without at least a glimpse of what we're going to end
-up with.
+这本书余下的篇幅，够我们把 Lox 语言的每个犄角旮旯都摸个透。可要是连成品是什么样子都不给你瞧上一眼，就催你埋头苦写解释器，未免太不近人情。
 
-At the same time, I don't want to drag you through reams of language lawyering
-and specification-ese before you get to touch your text <span
-name="home">editor</span>. So this will be a gentle, friendly introduction to
-Lox. It will leave out a lot of details and edge cases. We've got plenty of time
-for those later.
+话又说回来，我也不想让你连文本<span name="home">编辑器</span>都没摸着，就得先啃上大摞咬文嚼字的语言规范。所以，这一章咱们就轻轻松松地认识一下 Lox。许多细节和边界情形先略过，往后有的是时间慢慢讲。
 
 <aside name="home">
 
-A tutorial isn't very fun if you can't try the code out yourself. Alas, you
-don't have a Lox interpreter yet, since you haven't built one!
+读教程却不能亲手试试代码，那可太没劲了。可惜，你手里还没有 Lox 解释器，毕竟你还没写呢！
 
-Fear not. You can use [mine][repo].
+别怕，先用[我写的这个][repo]。
 
 [repo]: https://github.com/munificent/craftinginterpreters
 
 </aside>
 
-## Hello, Lox
+## 你好，Lox <!-- #hello-lox -->
 
-Here's your very first taste of <span name="salmon">Lox</span>:
+来，先尝一口 <span name="salmon">Lox</span>。
 
 <aside name="salmon">
 
-Your first taste of Lox, the language, that is. I don't know if you've ever had
-the cured, cold-smoked salmon before. If not, give it a try too.
+我是说，尝尝 Lox 这门语言。英语里的 lox 还指一种腌制过的冷熏三文鱼。不知道你吃过没有，没吃过的话，也值得尝尝。
 
 </aside>
 
 ```lox
-// Your first Lox program!
+// 你的第一个 Lox 程序！
 print "Hello, world!";
 ```
 
-As that `//` line comment and the trailing semicolon imply, Lox's syntax is a
-member of the C family. (There are no parentheses around the string because
-`print` is a built-in statement, and not a library function.)
+看见 `//` 开头的行注释和末尾的分号，你大概就猜到了，Lox 的语法属于 C 语言这一家子。（字符串外面没套圆括号，是因为 `print` 是条内置语句，并非库函数。）
 
-Now, I won't claim that <span name="c">C</span> has a *great* syntax. If we
-wanted something elegant, we'd probably mimic Pascal or Smalltalk. If we wanted
-to go full Scandinavian-furniture-minimalism, we'd do a Scheme. Those all have
-their virtues.
+我可不敢说 <span name="c">C</span> 的语法有多*出色*。真要追求优雅，我们大概会学 Pascal 或 Smalltalk。要是想走北欧家具那种极简路线，那就照着 Scheme 来。它们各有各的好。
 
 <aside name="c">
 
-I'm surely biased, but I think Lox's syntax is pretty clean. C's most egregious
-grammar problems are around types. Dennis Ritchie had this idea called
-"[declaration reflects use][use]", where variable declarations mirror the
-operations you would have to perform on the variable to get to a value of the
-base type. Clever idea, but I don't think it worked out great in practice.
+我当然有私心，不过我觉得 Lox 的语法还挺利落的。C 在语法上最叫人头疼的地方，大多跟类型有关。丹尼斯·里奇有个想法，叫作“[声明反映用法][use]”。想从一个变量里取出某个基本类型的值，用法怎么写，变量的声明就照着怎么写。点子很巧妙，可我觉得实际用起来效果不太好。
 
 [use]: http://softwareengineering.stackexchange.com/questions/117024/why-was-the-c-syntax-for-arrays-pointers-and-functions-designed-this-way
 
-Lox doesn't have static types, so we avoid that.
+Lox 没有静态类型，这个麻烦也就绕过去了。
 
 </aside>
 
-What C-like syntax has instead is something you'll often find more valuable
-in a language: *familiarity*. I know you are already comfortable with that style
-because the two languages we'll be using to *implement* Lox -- Java and C --
-also inherit it. Using a similar syntax for Lox gives you one less thing to
-learn.
+不过，类 C 语法有个优点，对一门语言来说往往比优雅还重要，那就是*熟悉感*。我知道你对这种风格已经很熟悉了，因为我们用来*实现* Lox 的两门语言，Java 和 C，都采用这套语法。让 Lox 也长得差不多，你就能少学一样东西。
 
-## A High-Level Language
+## 一门高级语言 <!-- #a-high-level-language -->
 
-While this book ended up bigger than I was hoping, it's still not big enough to
-fit a huge language like Java in it. In order to fit two complete
-implementations of Lox in these pages, Lox itself has to be pretty compact.
+这本书写着写着，已经比我原先预想的厚了不少，可还远远装不下 Java 那么庞大的一门语言。要在这些书页里塞进两套完整的 Lox 实现，Lox 本身就得小巧些。
 
-When I think of languages that are small but useful, what comes to mind are
-high-level "scripting" languages like <span name="js">JavaScript</span>, Scheme,
-and Lua. Of those three, Lox looks most like JavaScript, mainly because most
-C-syntax languages do. As we'll learn later, Lox's approach to scoping hews
-closely to Scheme. The C flavor of Lox we'll build in [Part III][] is heavily
-indebted to Lua's clean, efficient implementation.
+说到小巧实用的语言，我想到的是 <span name="js">JavaScript</span>、Scheme 和 Lua 这样的高级“脚本”语言。三者之中，Lox 长得最像 JavaScript，主要是因为采用 C 风格语法的语言大多长这样。等学到作用域，你会发现 Lox 的做法跟 Scheme 很接近。到了[第三部分][part iii]，我们要用 C 实现 Lox，届时会从 Lua 简洁高效的实现中借鉴不少东西。
 
 [part iii]: a-bytecode-virtual-machine.html
 
 <aside name="js">
 
-Now that JavaScript has taken over the world and is used to build ginormous
-applications, it's hard to think of it as a "little scripting language". But
-Brendan Eich hacked the first JS interpreter into Netscape Navigator in *ten
-days* to make buttons animate on web pages. JavaScript has grown up since then,
-but it was once a cute little language.
+如今 JavaScript 早已遍地开花，人们用它来构建规模大得惊人的应用，很难再把它看作一门“小脚本语言”了。可当初，布伦丹·艾克只花了*十天*，就把第一个 JS 解释器塞进了网景导航者浏览器，为的是让网页上的按钮能动起来。后来的 JavaScript 长大了，可它也曾是一门小巧可爱的语言。
 
-Because Eich slapped JS together with roughly the same raw materials and time as
-an episode of MacGyver, it has some weird semantic corners where the duct tape
-and paper clips show through. Things like variable hoisting, dynamically bound
-`this`, holes in arrays, and implicit conversions.
+美剧《百战天龙》里，主角麦盖先总能在一集的工夫里，用胶带、回形针之类的东西拼出救命的装置。艾克当年攒出 JS，手头的材料和时间跟他也差不多。所以，在 JS 语义的某些古怪角落，至今还能瞥见胶带和回形针的踪影。比如变量提升、动态绑定的 `this`、数组里的空洞，还有隐式类型转换。
 
-I had the luxury of taking my time on Lox, so it should be a little cleaner.
+我有的是时间慢慢打磨 Lox，应该能让它更利落些。
 
 </aside>
 
-Lox shares two other aspects with those three languages:
+Lox 和这三门语言还有两个共同点。
 
-### Dynamic typing
+### 动态类型 <!-- #dynamic-typing -->
 
-Lox is dynamically typed. Variables can store values of any type, and a single
-variable can even store values of different types at different times. If you try
-to perform an operation on values of the wrong type -- say, dividing a number by
-a string -- then the error is detected and reported at runtime.
+Lox 采用动态类型。变量能存放任何类型的值，同一个变量在不同时间甚至可以存放不同类型的值。如果你拿类型不对的值去做某个运算，比如拿一个数去除以一个字符串，这个错误要到运行时才会被发现并报告出来。
 
-There are plenty of reasons to like <span name="static">static</span> types, but
-they don't outweigh the pragmatic reasons to pick dynamic types for Lox. A
-static type system is a ton of work to learn and implement. Skipping it gives
-you a simpler language and a shorter book. We'll get our interpreter up and
-executing bits of code sooner if we defer our type checking to runtime.
+<span name="static">静态</span>类型有许多讨人喜欢的地方，不过，出于实际考虑，给 Lox 选用动态类型的理由更充分。静态类型系统学起来、实现起来都很费功夫。略过它，语言能简单些，书也能薄一些。把类型检查推迟到运行时，我们就能早点让解释器跑起来，开始执行几段代码。
 
 <aside name="static">
 
-After all, the two languages we'll be using to *implement* Lox are both
-statically typed.
+别忘了，我们用来*实现* Lox 的那两门语言可都是静态类型的。
 
 </aside>
 
-### Automatic memory management
+### 自动内存管理 <!-- #automatic-memory-management -->
 
-High-level languages exist to eliminate error-prone, low-level drudgery, and what
-could be more tedious than manually managing the allocation and freeing of
-storage? No one rises and greets the morning sun with, "I can't wait to figure
-out the correct place to call `free()` for every byte of memory I allocate
-today!"
+高级语言就是为了让人摆脱那些容易出错的底层苦差事才出现的。还有什么比手动分配和释放内存更烦琐呢？哪有人会一早起来，迎着朝阳欢呼：“今天分配的每一个字节，我都要弄清楚该在哪儿调用 `free()` 来释放它。我已经等不及啦！”
 
-There are two main <span name="gc">techniques</span> for managing memory:
-**reference counting** and **tracing garbage collection** (usually just called
-**garbage collection** or **GC**). Ref counters are much simpler to implement --
-I think that's why Perl, PHP, and Python all started out using them. But, over
-time, the limitations of ref counting become too troublesome. All of those
-languages eventually ended up adding a full tracing GC, or at least enough of
-one to clean up object cycles.
+自动管理内存主要有两种<span name="gc">办法</span>，**引用计数**和**追踪式垃圾回收**（通常简称**垃圾回收**或 **GC**）。引用计数实现起来简单得多，我猜这就是 Perl、PHP 和 Python 起初都选它的原因。可时间长了，引用计数的局限就会惹出太多麻烦。这几门语言后来都加上了完整的追踪式垃圾回收，或者至少实现了足以清理循环引用的那部分功能。
 
 <aside name="gc">
 
-In practice, ref counting and tracing are more ends of a continuum than
-opposing sides. Most ref counting systems end up doing some tracing to handle
-cycles, and the write barriers of a generational collector look a bit like
-retain calls if you squint.
+实际上，引用计数和追踪就像光谱的两端，中间还有许多过渡方案。大多数引用计数系统最后都得做些追踪来处理循环引用。反过来看，分代垃圾回收器的写屏障，乍一看跟增加引用计数的 retain 调用也有几分相像。
 
-For lots more on this, see "[A Unified Theory of Garbage Collection][gc]" (PDF).
+想深入了解，可以读读《[垃圾回收的统一理论][gc]》（PDF）。
 
 [gc]: https://researcher.watson.ibm.com/researcher/files/us-bacon/Bacon04Unified.pdf
 
 </aside>
 
-Tracing garbage collection has a fearsome reputation. It *is* a little harrowing
-working at the level of raw memory. Debugging a GC can sometimes leave you
-seeing hex dumps in your dreams. But, remember, this book is about dispelling
-magic and slaying those monsters, so we *are* going to write our own garbage
-collector. I think you'll find the algorithm is quite simple and a lot of fun to
-implement.
+追踪式垃圾回收向来令人望而生畏。直接跟原始内存打交道，*确实*有点惊心动魄。调试垃圾回收器，有时调得做梦都能看见一屏屏十六进制的内存转储。可别忘了，这本书就是要破除魔法、降伏怪兽的。所以，这个垃圾回收器，咱们还*非得*亲手写一个不可。到时候你会发现，算法挺简单，实现起来也很有意思。
 
-## Data Types
+## 数据类型 <!-- #data-types -->
 
-In Lox's little universe, the atoms that make up all matter are the built-in
-data types. There are only a few:
+在 Lox 这个小宇宙里，构成万物的原子就是内置数据类型。数来数去，只有这么几种。
 
-*   **<span name="bool">Booleans</span>.** You can't code without logic and you
-    can't logic without Boolean values. "True" and "false", the yin and yang of
-    software. Unlike some ancient languages that repurpose an existing type to
-    represent truth and falsehood, Lox has a dedicated Boolean type. We may
-    be roughing it on this expedition, but we aren't *savages*.
+*   <span name="bool">**布尔值**</span>。写代码离不开逻辑，讲逻辑离不开布尔值。“真”和“假”，恰如软件世界的阴阳两仪。有些古老的语言借用别的类型来表示真假，Lox 则有专门的布尔类型。这趟探险咱们是得因陋就简，可也不至于*茹毛饮血*吧。
 
     <aside name="bool">
 
-    Boolean variables are the only data type in Lox named after a person, George
-    Boole, which is why "Boolean" is capitalized. He died in 1864, nearly a
-    century before digital computers turned his algebra into electricity. I
-    wonder what he'd think to see his name all over billions of lines of Java
-    code.
+    布尔类型是 Lox 里唯一以人名命名的数据类型，得名于乔治·布尔（George Boole），所以英语里常把 Boolean 的首字母大写。他于 1864 年去世，过了将近一个世纪，数字计算机才把他的代数变成电路里的电信号。要是看见自己的名字散落在数十亿行 Java 代码里，不知道他会作何感想。
 
     </aside>
 
-    There are two Boolean values, obviously, and a literal for each one.
+    布尔值当然只有两个，各有一个对应的字面量。
 
     ```lox
-    true;  // Not false.
-    false; // Not *not* false.
+    true;  // 假取反。
+    false; // 假取反，再取反。
     ```
 
-*   **Numbers.** Lox has only one kind of number: double-precision floating
-    point. Since floating-point numbers can also represent a wide range of
-    integers, that covers a lot of territory, while keeping things simple.
+*   **数值**。Lox 只有一种数值类型，也就是双精度浮点数。在相当大的范围内，双精度浮点数也能精确表示每一个整数，所以这一种类型就能应付很多场合，语言也保持了简洁。
 
-    Full-featured languages have lots of syntax for numbers -- hexadecimal,
-    scientific notation, octal, all sorts of fun stuff. We'll settle for basic
-    integer and decimal literals.
+    功能完备的语言往往有许多表示数值的写法，十六进制、科学计数法、八进制，花样繁多。我们只取最基本的两种，整数字面量和小数字面量。
 
     ```lox
-    1234;  // An integer.
-    12.34; // A decimal number.
+    1234;  // 整数。
+    12.34; // 小数。
     ```
 
-*   **Strings.** We've already seen one string literal in the first example.
-    Like most languages, they are enclosed in double quotes.
+*   **字符串**。第一个例子里就出现过一个字符串字面量。跟大多数语言一样，Lox 用双引号把字符串括起来。
 
     ```lox
     "I am a string";
-    "";    // The empty string.
-    "123"; // This is a string, not a number.
+    "";    // 空字符串。
+    "123"; // 这是字符串，不是数值。
     ```
 
-    As we'll see when we get to implementing them, there is quite a lot of
-    complexity hiding in that innocuous sequence of <span
-    name="char">characters</span>.
+    等动手实现时你就会发现，这串看起来人畜无害的<span name="char">字符</span>背后，藏着不少麻烦。
 
     <aside name="char">
 
-    Even that word "character" is a trickster. Is it ASCII? Unicode? A
-    code point or a "grapheme cluster"? How are characters encoded? Is each
-    character a fixed size, or can they vary?
+    就连“字符”这个词也会骗人。指的是 ASCII 还是 Unicode？是一个码点，还是一个“字素簇”？字符怎么编码？每个字符占的空间一样大吗，还是有长有短？
 
     </aside>
 
-*   **Nil.** There's one last built-in value who's never invited to the party
-    but always seems to show up. It represents "no value". It's called "null" in
-    many other languages. In Lox we spell it `nil`. (When we get to implementing
-    it, that will help distinguish when we're talking about Lox's `nil` versus
-    Java or C's `null`.)
+*   **空值**。还有最后一个内置值，聚会从来没人请它，它却回回都到场。它表示“没有值”。许多别的语言管它叫 null，Lox 里则写作 `nil`。（等到编写解释器时，这样就很容易分清我们说的是 Lox 的 `nil`，还是实现语言中的空引用或空指针，比如 Java 的 `null` 和 C 的 NULL。）
 
-    There are good arguments for not having a null value in a language since
-    null pointer errors are the scourge of our industry. If we were doing a
-    statically typed language, it would be worth trying to ban it. In a
-    dynamically typed one, though, eliminating it is often more annoying
-    than having it.
+    主张语言里不该有空值的人，理由相当充分。毕竟，空指针错误可是咱们这一行的一大祸害。要是设计一门静态类型语言，倒值得试试彻底禁掉空值。可在动态类型语言里，去掉它带来的麻烦，往往比留着它还多。
 
-## Expressions
+## 表达式 <!-- #expressions -->
 
-If built-in data types and their literals are atoms, then **expressions** must
-be the molecules. Most of these will be familiar.
+如果说内置数据类型和它们的字面量是原子，那么**表达式**就是分子。下面这些表达式，你大多已经很熟悉了。
 
-### Arithmetic
+### 算术运算 <!-- #arithmetic -->
 
-Lox features the basic arithmetic operators you know and love from C and other
-languages:
+在 C 等语言里你早已用顺了手的基本算术运算符，Lox 也都有。
 
 ```lox
 add + me;
@@ -250,43 +160,31 @@ multiply * me;
 divide / me;
 ```
 
-The subexpressions on either side of the operator are **operands**. Because
-there are *two* of them, these are called **binary** operators. (It has nothing
-to do with the ones-and-zeroes use of "binary".) Because the operator is <span
-name="fixity">fixed</span> *in* the middle of the operands, these are also
-called **infix** operators (as opposed to **prefix** operators where the
-operator comes before the operands, and **postfix** where it comes after).
+运算符两侧的子表达式叫作**操作数**。因为操作数有*两个*，所以这些运算符叫作**二元**运算符。（英语里的 binary 既可以指“二元”，也可以指“二进制”，这里跟 0 和 1 没什么关系。）又因为运算符的<span name="fixity">位置</span>在两个操作数*中间*，它们也叫**中缀**运算符。相应地，放在操作数前面的叫**前缀**运算符，放在后面的叫**后缀**运算符。
 
 <aside name="fixity">
 
-There are some operators that have more than two operands and the operators are
-interleaved between them. The only one in wide usage is the "conditional" or
-"ternary" operator of C and friends:
+有些运算符不止有两个操作数，运算符自身也分成几段，穿插在操作数之间。广泛使用的只有一个，就是 C 及其近亲里的“条件运算符”，也叫“三元运算符”。
 
 ```c
 condition ? thenArm : elseArm;
 ```
 
-Some call these **mixfix** operators. A few languages let you define your own
-operators and control how they are positioned -- their "fixity".
+有人把这一类叫作**混缀**运算符（mixfix operator）。少数语言允许你自定义运算符，连运算符和操作数的相对位置（fixity）都能自己定。
 
 </aside>
 
-One arithmetic operator is actually *both* an infix and a prefix one. The `-`
-operator can also be used to negate a number.
+有一个算术运算符*既能*当中缀用，也能当前缀用。`-` 除了表示减法，还能给一个数取负。
 
 ```lox
 -negateMe;
 ```
 
-All of these operators work on numbers, and it's an error to pass any other
-types to them. The exception is the `+` operator -- you can also pass it two
-strings to concatenate them.
+这些运算符都作用于数值。传入其他类型的值就会出错，只有 `+` 是个例外。给它两个字符串，它还能把它们拼接起来。
 
-### Comparison and equality
+### 比较与判等 <!-- #comparison-and-equality -->
 
-Moving along, we have a few more operators that always return a Boolean result.
-We can compare numbers (and only numbers), using Ye Olde Comparison Operators.
+再往下看，还有几个运算符的结果一定是布尔值。用那几个老面孔就可以比较数值的大小（也只能比较数值）。
 
 ```lox
 less < than;
@@ -295,113 +193,87 @@ greater > than;
 greaterThan >= orEqual;
 ```
 
-We can test two values of any kind for equality or inequality.
+要判断两个值相等还是不相等，什么类型的值都可以拿来比。
 
 ```lox
-1 == 2;         // false.
-"cat" != "dog"; // true.
+1 == 2;         // 结果为 false。
+"cat" != "dog"; // 结果为 true。
 ```
 
-Even different types.
+连类型不同的值也可以。
 
 ```lox
-314 == "pi"; // false.
+314 == "pi"; // 结果为 false。
 ```
 
-Values of different types are *never* equivalent.
+不过，类型不同的值*永远*不相等。
 
 ```lox
-123 == "123"; // false.
+123 == "123"; // 结果为 false。
 ```
 
-I'm generally against implicit conversions.
+一般来说，我不赞成隐式类型转换。
 
-### Logical operators
+### 逻辑运算符 <!-- #logical-operators -->
 
-The not operator, a prefix `!`, returns `false` if its operand is true, and vice
-versa.
+逻辑非是个前缀运算符，写作 `!`。如果操作数被视为真，它就返回 `false`，反之亦然。
 
 ```lox
-!true;  // false.
-!false; // true.
+!true;  // 结果为 false。
+!false; // 结果为 true。
 ```
 
-The other two logical operators really are control flow constructs in the guise
-of expressions. An <span name="and">`and`</span> expression determines if two
-values are *both* true. It returns the left operand if it's false, or the
-right operand otherwise.
+另外两个逻辑运算符，实际上是披着表达式外衣的控制流结构。<span name="and">`and`</span> 表达式判断两个值是否*都*为真。左操作数为假时，它返回左操作数的值，否则返回右操作数的值。
 
 ```lox
-true and false; // false.
-true and true;  // true.
+true and false; // 结果为 false。
+true and true;  // 结果为 true。
 ```
 
-And an `or` expression determines if *either* of two values (or both) are true.
-It returns the left operand if it is true and the right operand otherwise.
+`or` 表达式则判断两个值中是否*至少有一个*为真，两个都为真也算。左操作数为真时，它返回左操作数的值，否则返回右操作数的值。
 
 ```lox
-false or false; // false.
-true or false;  // true.
+false or false; // 结果为 false。
+true or false;  // 结果为 true。
 ```
 
 <aside name="and">
 
-I used `and` and `or` for these instead of `&&` and `||` because Lox doesn't use
-`&` and `|` for bitwise operators. It felt weird to introduce the
-double-character forms without the single-character ones.
+我选了 `and` 和 `or`，没用 `&&` 和 `||`，因为 Lox 里没有用来做位运算的 `&` 和 `|`。单个字符都没用上，直接来一对，总觉得有点怪。
 
-I also kind of like using words for these since they are really control flow
-structures and not simple operators.
+再说，它们本来就是控制流结构，跟普通运算符不大一样。我还挺喜欢拿单词来写它们的。
 
 </aside>
 
-The reason `and` and `or` are like control flow structures is that they
-**short-circuit**. Not only does `and` return the left operand if it is false,
-it doesn't even *evaluate* the right one in that case. Conversely
-(contrapositively?), if the left operand of an `or` is true, the right is
-skipped.
+之所以说 `and` 和 `or` 像控制流结构，是因为它们会**短路**。如果左操作数为假，`and` 会直接返回它，根本不会对右操作数*求值*。反过来（还是该说“逆否”来着？），如果 `or` 的左操作数为真，也会跳过右操作数。
 
-### Precedence and grouping
+### 优先级与分组 <!-- #precedence-and-grouping -->
 
-All of these operators have the same precedence and associativity that you'd
-expect coming from C. (When we get to parsing, we'll get *way* more precise
-about that.) In cases where the precedence isn't what you want, you can use `()`
-to group stuff.
+如果你熟悉 C，这些运算符的优先级和结合性就跟你预想的一样。（等讲到语法分析，我们会把这些规矩讲得*极其*精确。）要是默认的优先级不合心意，可以用 `()` 给表达式分组。
 
 ```lox
 var average = (min + max) / 2;
 ```
 
-Since they aren't very technically interesting, I've cut the remainder of the
-typical operator menagerie out of our little language. No bitwise, shift,
-modulo, or conditional operators. I'm not grading you, but you will get bonus
-points in my heart if you augment your own implementation of Lox with them.
+至于常见运算符家族的其他成员，从实现技术上看没多大意思，我就统统从这门小语言里砍掉了。位运算、移位、取模、条件运算，一个都没有。我不给你打分，不过，要是你在自己的 Lox 实现里把它们加上了，我会默默给你加分。
 
-Those are the expression forms (except for a couple related to specific features
-that we'll get to later), so let's move up a level.
+除了几种跟特定功能有关、留待后面再讲的形式，表达式就这些了。我们再往上走一层。
 
-## Statements
+## 语句 <!-- #statements -->
 
-Now we're at statements. Where an expression's main job is to produce a *value*,
-a statement's job is to produce an *effect*. Since, by definition, statements
-don't evaluate to a value, to be useful they have to otherwise change the world
-in some way -- usually modifying some state, reading input, or producing output.
+现在轮到语句了。表达式的主要任务是产生一个*值*，语句的任务则是产生某种*效果*。按这里的定义，语句不会求出一个值来。要想派上用场，它就得以别的方式给世界带来一点变化，通常是修改某个状态、读取输入或产生输出。
 
-You've seen a couple of kinds of statements already. The first one was:
+你已经见过好几种语句了。头一种就是它。
 
 ```lox
 print "Hello, world!";
 ```
 
-A <span name="print">`print` statement</span> evaluates a single expression
-and displays the result to the user. You've also seen some statements like:
+<span name="print">`print` 语句</span>对一个表达式求值，把结果显示给用户。你还见过这样的语句。
 
 <aside name="print">
 
-Baking `print` into the language instead of just making it a core library
-function is a hack. But it's a *useful* hack for us: it means our in-progress
-interpreter can start producing output before we've implemented all of the
-machinery required to define functions, look them up by name, and call them.
+把 `print` 直接做进语言里，而不把它写成核心库里的一个函数，算是走了条捷径。不过，这条捷径对我们*很有用*。在实现函数定义、按名称查找函数、调用函数这一整套机制之前，半成品解释器就已经能输出东西了。
 
 </aside>
 
@@ -409,12 +281,9 @@ machinery required to define functions, look them up by name, and call them.
 "some expression";
 ```
 
-An expression followed by a semicolon (`;`) promotes the expression to
-statement-hood. This is called (imaginatively enough), an **expression
-statement**.
+在表达式后面加个分号（`;`），它就晋升为语句了。这种语句有个极富想象力的名字，叫**表达式语句**。
 
-If you want to pack a series of statements where a single one is expected, you
-can wrap them up in a **block**.
+要是在只容得下一条语句的地方放进一连串语句，可以把它们包在一个**块**（block）里。
 
 ```lox
 {
@@ -423,18 +292,15 @@ can wrap them up in a **block**.
 }
 ```
 
-Blocks also affect scoping, which leads us to the next section...
+块还会影响作用域，正好引出下一节的内容……
 
-## Variables
+## 变量 <!-- #variables -->
 
-You declare variables using `var` statements. If you <span
-name="omit">omit</span> the initializer, the variable's value defaults to `nil`.
+用 `var` 语句声明变量。如果<span name="omit">省略</span>初始化表达式，变量的默认值就是 `nil`。
 
 <aside name="omit">
 
-This is one of those cases where not having `nil` and forcing every variable to
-be initialized to some value would be more annoying than dealing with `nil`
-itself.
+这就是个好例子。如果去掉 `nil`，硬性规定每个变量都得用某个值来初始化，那可比应付 `nil` 本身还麻烦。
 
 </aside>
 
@@ -443,48 +309,38 @@ var imAVariable = "here is my value";
 var iAmNil;
 ```
 
-Once declared, you can, naturally, access and assign a variable using its name.
+变量一经声明，自然就可以通过名字读取它的值，也可以给它赋值。
 
 <span name="breakfast"></span>
 
 ```lox
 var breakfast = "bagels";
-print breakfast; // "bagels".
+print breakfast; // 打印 "bagels"。
 breakfast = "beignets";
-print breakfast; // "beignets".
+print breakfast; // 打印 "beignets"。
 ```
 
 <aside name="breakfast">
 
-Can you tell that I tend to work on this book in the morning before I've had
-anything to eat?
+刚把贝果（bagels）端上来，转眼又换成了贝涅饼（beignets）。看出来了吗？我常常一早起来，连饭都没顾上吃，就开始写这本书了。
 
 </aside>
 
-I won't get into the rules for variable scope here, because we're going to spend
-a surprising amount of time in later chapters mapping every square inch of the
-rules. In most cases, it works like you would expect coming from C or Java.
+变量作用域的规则这里先不细讲。要把这些规则的细节讲透，后面几章花的篇幅恐怕会多得让你吃惊。大多数时候，只要你熟悉 C 或 Java，结果就会跟你想的一样。
 
-## Control Flow
+## 控制流 <!-- #control-flow -->
 
-It's hard to write <span name="flow">useful</span> programs if you can't skip
-some code or execute some more than once. That means control flow. In addition
-to the logical operators we already covered, Lox lifts three statements straight
-from C.
+要是没法跳过一段代码，或是让一段代码多执行几次，就很难写出<span name="flow">有用的</span>程序。这就需要控制流。除了刚才介绍过的逻辑运算符，Lox 还从 C 原封不动地搬来了三种语句。
 
 <aside name="flow">
 
-We already have `and` and `or` for branching, and we *could* use recursion to
-repeat code, so that's theoretically sufficient. It would be pretty awkward to
-program that way in an imperative-styled language, though.
+我们已经有 `and` 和 `or` 可以实现分支，又*可以*用递归来反复执行代码，理论上这就够了。不过，在一门命令式风格的语言里，这样写程序未免太别扭。
 
-Scheme, on the other hand, has no built-in looping constructs. It *does* rely on
-recursion for repetition. Smalltalk has no built-in branching constructs, and
-relies on dynamic dispatch for selectively executing code.
+反观 Scheme，它的核心语言不需要专门的循环结构，重复执行*确实*可以交给递归来实现。Smalltalk 则没有内置的分支结构，靠动态分派来选择要执行的代码。
 
 </aside>
 
-An `if` statement executes one of two statements based on some condition.
+`if` 语句根据条件，在两条语句中挑一条执行。
 
 ```lox
 if (condition) {
@@ -494,8 +350,7 @@ if (condition) {
 }
 ```
 
-A `while` <span name="do">loop</span> executes the body repeatedly as long as
-the condition expression evaluates to true.
+在 `while` <span name="do">循环</span>中，只要条件表达式求出的值为真，循环体就会反复执行。
 
 ```lox
 var a = 1;
@@ -507,13 +362,11 @@ while (a < 10) {
 
 <aside name="do">
 
-I left `do while` loops out of Lox because they aren't that common and wouldn't
-teach you anything that you won't already learn from `while`. Go ahead and add
-it to your implementation if it makes you happy. It's your party.
+Lox 没有 `do while` 循环，一来是因为它不常用，二来是因为学过 `while` 之后，再讲它也学不到什么新东西。要是你喜欢，尽管把它加进自己的实现里。你的地盘你做主。
 
 </aside>
 
-Finally, we have `for` loops.
+最后还有 `for` 循环。
 
 ```lox
 for (var a = 1; a < 10; a = a + 1) {
@@ -521,46 +374,35 @@ for (var a = 1; a < 10; a = a + 1) {
 }
 ```
 
-This loop does the same thing as the previous `while` loop. Most modern
-languages also have some sort of <span name="foreach">`for-in`</span> or
-`foreach` loop for explicitly iterating over various sequence types. In a real
-language, that's nicer than the crude C-style `for` loop we got here. Lox keeps
-it basic.
+这个循环做的事跟上一个 `while` 循环完全一样。大多数现代语言还提供某种形式的 <span name="foreach">`for-in`</span> 或 `foreach` 循环，专门用来遍历各种序列。在实际使用的语言里，这比我们这里简陋的 C 风格 `for` 循环顺手多了。Lox 只保留最基本的形式。
 
 <aside name="foreach">
 
-This is a concession I made because of how the implementation is split across
-chapters. A `for-in` loop needs some sort of dynamic dispatch in the iterator
-protocol to handle different kinds of sequences, but we don't get that until
-after we're done with control flow. We could circle back and add `for-in` loops
-later, but I didn't think doing so would teach you anything super interesting.
+这是我为了按章安排实现步骤而做的让步。要让 `for-in` 循环能处理不同种类的序列，迭代器协议里得有某种动态分派机制。可等我们实现动态分派时，控制流那一章早就讲完了。以后倒也可以回头补上 `for-in` 循环，不过我觉得那样做没什么特别有趣的新知识可学。
 
 </aside>
 
-## Functions
+## 函数 <!-- #functions -->
 
-A function call expression looks the same as it does in C.
+函数调用表达式的写法和 C 一模一样。
 
 ```lox
 makeBreakfast(bacon, eggs, toast);
 ```
 
-You can also call a function without passing anything to it.
+调用函数时，也可以什么都不传。
 
 ```lox
 makeBreakfast();
 ```
 
-Unlike in, say, Ruby, the parentheses are mandatory in this case. If you leave them
-off, the name doesn't *call* the function, it just refers to it.
+即便如此，圆括号也不能省，这一点跟 Ruby 等语言不同。去掉括号，函数名就只是指代那个函数，并不会*调用*它。
 
-A language isn't very fun if you can't define your own functions. In Lox, you do
-that with <span name="fun">`fun`</span>.
+不能自己定义函数的语言多没意思。在 Lox 里，用 <span name="fun">`fun`</span> 就能定义函数。
 
 <aside name="fun">
 
-I've seen languages that use `fn`, `fun`, `func`, and `function`. I'm still
-hoping to discover a `funct`, `functi`, or `functio` somewhere.
+我见过的语言里，有的用 `fn`，有的用 `fun`、`func`，还有的用 `function`。我一直盼着哪天能在哪儿碰见 `funct`、`functi` 或者 `functio`。
 
 </aside>
 
@@ -570,34 +412,21 @@ fun printSum(a, b) {
 }
 ```
 
-Now's a good time to clarify some <span name="define">terminology</span>. Some
-people throw around "parameter" and "argument" like they are interchangeable
-and, to many, they are. We're going to spend a lot of time splitting the finest
-of downy hairs around semantics, so let's sharpen our words. From here on out:
+正好借这个机会，把几个<span name="define">术语</span>说清楚。parameter 和 argument 这两个词经常混用，在不少人看来，它们也确实是同义词。不过，我们接下来要花不少工夫辨析语义上极其细微的差别，措辞还是精确点好。从现在起，我们这样约定。
 
-*   An **argument** is an actual value you pass to a function when you call it.
-    So a function *call* has an *argument* list. Sometimes you hear **actual
-    parameter** used for these.
+*   **实参**（argument）是调用函数时实际传给函数的值。因此，函数*调用*带有一份*实参*列表。有时也称实参为**实际参数**（actual parameter）。
 
-*   A **parameter** is a variable that holds the value of the argument inside
-    the body of the function. Thus, a function *declaration* has a *parameter*
-    list. Others call these **formal parameters** or simply **formals**.
+*   **形参**（parameter）是函数体内用来存放实参值的变量。因此，函数*声明*带有一份*形参*列表。它的全称是**形式参数**（formal parameter），英语里也常简称为 **formal**。
 
 <aside name="define">
 
-Speaking of terminology, some statically typed languages like C make a
-distinction between *declaring* a function and *defining* it. A declaration
-binds the function's type to its name so that calls can be type-checked but does
-not provide a body. A definition declares the function and also fills in the
-body so that the function can be compiled.
+说到术语，有些静态类型语言，比如 C，区分函数的*声明*和*定义*。声明把函数的类型和名字绑定起来，让编译器能对调用做类型检查，但不提供函数体。定义在声明函数的同时还给出了函数体，这样编译器就能编译这个函数了。
 
-Since Lox is dynamically typed, this distinction isn't meaningful. A function
-declaration fully specifies the function including its body.
+Lox 采用动态类型，在这里做这种区分没什么意义。一条函数声明就把函数的方方面面都交代清楚了，函数体也在其中。
 
 </aside>
 
-The body of a function is always a block. Inside it, you can return a value
-using a `return` statement.
+函数体一定是一个块。在函数体里，可以用 `return` 语句返回一个值。
 
 ```lox
 fun returnSum(a, b) {
@@ -605,19 +434,17 @@ fun returnSum(a, b) {
 }
 ```
 
-If execution reaches the end of the block without hitting a `return`, it
-<span name="sneaky">implicitly</span> returns `nil`.
+如果一路执行到块的末尾也没碰上 `return`，函数就会<span name="sneaky">隐式地</span>返回 `nil`。
 
 <aside name="sneaky">
 
-See, I told you `nil` would sneak in when we weren't looking.
+瞧，我早说过，`nil` 会趁我们不注意偷偷溜进来的。
 
 </aside>
 
-### Closures
+### 闭包 <!-- #closures -->
 
-Functions are *first class* in Lox, which just means they are real values that
-you can get a reference to, store in variables, pass around, etc. This works:
+在 Lox 里，函数是*一等公民*。说白了，函数是实实在在的值，你可以取得它的引用，把它存进变量，传来传去，等等。下面这段代码就能正常运行。
 
 ```lox
 fun addPair(a, b) {
@@ -628,11 +455,10 @@ fun identity(a) {
   return a;
 }
 
-print identity(addPair)(1, 2); // Prints "3".
+print identity(addPair)(1, 2); // 打印 "3"。
 ```
 
-Since function declarations are statements, you can declare local functions
-inside another function.
+既然函数声明也是语句，那你就能在一个函数里声明另一个局部函数。
 
 ```lox
 fun outerFunction() {
@@ -644,8 +470,7 @@ fun outerFunction() {
 }
 ```
 
-If you combine local functions, first-class functions, and block scope, you run
-into this interesting situation:
+把局部函数、一等函数和块作用域凑到一起，就会碰上这么个有趣的情形。
 
 ```lox
 fun returnFunction() {
@@ -662,166 +487,98 @@ var fn = returnFunction();
 fn();
 ```
 
-Here, `inner()` accesses a local variable declared outside of its body in the
-surrounding function. Is this kosher? Now that lots of languages have borrowed
-this feature from Lisp, you probably know the answer is yes.
+这里，`inner()` 访问了一个局部变量。这个变量是在外层函数中声明的，并不在它自己的函数体里。这样行吗？如今已有许多语言从 Lisp 借来了这项特性，你大概知道答案是肯定的。
 
-For that to work, `inner()` has to "hold on" to references to any surrounding
-variables that it uses so that they stay around even after the outer function
-has returned. We call functions that do this <span
-name="closure">**closures**</span>. These days, the term is often used for *any*
-first-class function, though it's sort of a misnomer if the function doesn't
-happen to close over any variables.
+要让这段代码正常工作，`inner()` 就得“抓牢”它用到的那些外层变量的引用。这样，即使外层函数已经返回，这些变量也依然存在。这样的函数叫作<span name="closure">**闭包**</span>（closure）。如今，人们常常把*任何*一等函数都叫作闭包。不过，要是函数压根儿没捕获任何变量，这个称呼就有点名不副实了。
 
 <aside name="closure">
 
-Peter J. Landin coined the term "closure". Yes, he invented damn near half the
-terms in programming languages. Most of them came out of one incredible paper,
-"[The Next 700 Programming Languages][svh]".
+“闭包”这个词是彼得·J. 兰丁造的。没错，编程语言领域的术语，简直有一半都是他发明的。其中大部分出自一篇非同凡响的论文《[接下来的 700 种编程语言][svh]》。
 
 [svh]: https://homepages.inf.ed.ac.uk/wadler/papers/papers-we-love/landin-next-700.pdf
 
-In order to implement these kind of functions, you need to create a data
-structure that bundles together the function's code and the surrounding
-variables it needs. He called this a "closure" because it *closes over* and
-holds on to the variables it needs.
+要实现这种函数，就得创建一种数据结构，把函数的代码和它所需的外层变量打包放在一起。兰丁把它叫作“闭包”，因为它把需要用到的变量*包在里面*（close over），紧紧抓住不放。
 
 </aside>
 
-As you can imagine, implementing these adds some complexity because we can no
-longer assume variable scope works strictly like a stack where local variables
-evaporate the moment the function returns. We're going to have a fun time
-learning how to make these work correctly and efficiently.
+不难想象，这会给实现添些麻烦。我们不能再假定局部变量的生存期严格遵循栈的进出顺序，函数一返回，局部变量就立刻烟消云散。要让闭包既正确又高效地工作，接下来可有不少好玩的东西要学。
 
-## Classes
+## 类 <!-- #classes -->
 
-Since Lox has dynamic typing, lexical (roughly, "block") scope, and closures,
-it's about halfway to being a functional language. But as you'll see, it's
-*also* about halfway to being an object-oriented language. Both paradigms have a
-lot going for them, so I thought it was worth covering some of each.
+Lox 有动态类型、词法作用域（大致可以理解为“块作用域”），还有闭包，算是半只脚踏进了函数式语言的大门。不过，马上你就会发现，它*也*有半只脚踏进了面向对象语言的大门。这两种编程范式各有不少长处，我觉得都值得讲一讲。
 
-Since classes have come under fire for not living up to their hype, let me first
-explain why I put them into Lox and this book. There are really two questions:
+这些年，类没能兑现当初宣传的种种好处，挨了不少批评。既然如此，我得先解释一下，为什么还要把类放进 Lox、写进这本书。这里其实有两个问题。
 
-### Why might any language want to be object oriented?
+### 一门语言为什么要面向对象？ <!-- #why-might-any-language-want-to-be-object-oriented -->
 
-Now that object-oriented languages like Java have sold out and only play arena
-shows, it's not cool to like them anymore. Why would anyone make a *new*
-language with objects? Isn't that like releasing music on 8-track?
+Java 这样的面向对象语言，好比当年的地下乐队，如今红透半边天，演出只挑大体育场，喜欢它们早就不酷了。谁还会在一门*新*语言里引入对象啊？这不就跟拿老式八轨磁带发行新专辑一样吗？
 
-It is true that the "all inheritance all the time" binge of the '90s produced
-some monstrous class hierarchies, but **object-oriented programming** (**OOP**)
-is still pretty rad. Billions of lines of successful code have been written in
-OOP languages, shipping millions of apps to happy users. Likely a majority of
-working programmers today are using an object-oriented language. They can't all
-be *that* wrong.
+没错，90 年代那阵子，大家逮着什么都要搞继承，造出了一些怪物般的类层次结构。可**面向对象编程**（object-oriented programming，简称 **OOP**）依然很棒。人们用面向对象语言写下了数十亿行经得起考验的代码，交付了数百万个让用户满意的应用。如今靠写程序吃饭的人里，用面向对象语言的很可能占大多数。总不至于大家全都错得*那么*离谱吧。
 
-In particular, for a dynamically typed language, objects are pretty handy. We
-need *some* way of defining compound data types to bundle blobs of stuff
-together.
+尤其在动态类型语言里，对象很实用。我们总归得有个办法来定义复合数据类型，把零零散散的东西捆在一起。
 
-If we can also hang methods off of those, then we avoid the need to prefix all
-of our functions with the name of the data type they operate on to avoid
-colliding with similar functions for different types. In, say, Racket, you end
-up having to name your functions like `hash-copy` (to copy a hash table) and
-`vector-copy` (to copy a vector) so that they don't step on each other. Methods
-are scoped to the object, so that problem goes away.
+要是还能给这些数据配上方法，不同类型就能用同一个名字表示同一种操作，用不着在函数名前加上类型名来避免冲突。比如在 Racket 里，要复制哈希表就得管函数叫 `hash-copy`，要复制向量就得叫 `vector-copy`，这样两个函数才不会撞名。方法的名字有对象来限定，自然就没了这个烦恼。
 
-### Why is Lox object oriented?
+### Lox 为什么要面向对象？ <!-- #why-is-lox-object-oriented -->
 
-I could claim objects are groovy but still out of scope for the book. Most
-programming language books, especially ones that try to implement a whole
-language, leave objects out. To me, that means the topic isn't well covered.
-With such a widespread paradigm, that omission makes me sad.
+我完全可以一边夸对象好，一边说这个话题超出了本书的范围。讲编程语言的书，尤其是那些打算实现一门完整语言的书，大多会略过对象。照我看，这恰恰说明这个话题还没被讲透。如此普及的一种编程范式就这样被略过了，我挺遗憾的。
 
-Given how many of us spend all day *using* OOP languages, it seems like the
-world could use a little documentation on how to *make* one. As you'll see, it
-turns out to be pretty interesting. Not as hard as you might fear, but not as
-simple as you might presume, either.
+我们当中有这么多人整天在*用*面向对象语言，想来这世上也该多些资料讲讲怎样*造*一门出来。你会发现，这件事还真挺有意思。没你担心的那么难，也没你猜的那么简单。
 
-### Classes or prototypes
+### 类，还是原型？ <!-- #classes-or-prototypes -->
 
-When it comes to objects, there are actually two approaches to them, [classes][]
-and [prototypes][]. Classes came first, and are more common thanks to C++, Java,
-C#, and friends. Prototypes were a virtually forgotten offshoot until JavaScript
-accidentally took over the world.
+说到对象，其实有两条路可走，一条基于[类][classes]，另一条基于[原型][prototypes]。类出现得更早，借着 C++、Java、C# 等语言的东风，也更常见。原型原本是一条几乎被遗忘的支流，直到 JavaScript 阴差阳错地席卷了世界。
 
 [classes]: https://en.wikipedia.org/wiki/Class-based_programming
 [prototypes]: https://en.wikipedia.org/wiki/Prototype-based_programming
 
-In class-based languages, there are two core concepts: instances and classes.
-Instances store the state for each object and have a reference to the instance's
-class. Classes contain the methods and inheritance chain. To call a method on an
-instance, there is always a level of indirection. You <span
-name="dispatch">look</span> up the instance's class and then you find the method
-*there*:
+在基于类的语言中，有两个核心概念，分别是实例和类。实例保存每个对象自己的状态，并持有指向所属类的引用。类里则存放着方法和继承关系。在实例上调用方法，总要绕一层。先<span name="dispatch">查到</span>实例所属的类，再*到类里*去找方法。
 
 <aside name="dispatch">
 
-In a statically typed language like C++, method lookup typically happens at
-compile time based on the *static* type of the instance, giving you **static
-dispatch**. In contrast, **dynamic dispatch** looks up the class of the actual
-instance object at runtime. This is how virtual methods in statically typed
-languages and all methods in a dynamically typed language like Lox work.
+在 C++ 这样的静态类型语言里，通常可以在编译时根据实例的*静态*类型来查找方法，这叫作**静态分派**。而**动态分派**要到运行时才去查看实际对象所属的类。静态类型语言中的虚方法，以及 Lox 这类动态类型语言中的所有方法，都采用动态分派。
 
 </aside>
 
-<img src="image/the-lox-language/class-lookup.png" alt="How fields and methods are looked up on classes and instances" />
+<img src="image/the-lox-language/class-lookup.png" alt="实例 benedict 保存着 meat 和 bread 两个字段。它所属的 Brunch 类定义了 drink()，又从 Breakfast 类继承了 serve()。" />
 
-Prototype-based languages <span name="blurry">merge</span> these two concepts.
-There are only objects -- no classes -- and each individual object may contain
-state and methods. Objects can directly inherit from each other (or "delegate
-to" in prototypal lingo):
+<div class="figure-caption">沿箭头看，班尼迪克蛋（benedict）是早午餐（Brunch）的一个实例，而早午餐又继承自早餐（Breakfast）。</div>
+
+基于原型的语言把这两个概念<span name="blurry">合二为一</span>。这里只有对象，没有类，每个对象自身都可以包含状态和方法。对象之间可以直接继承，用原型体系的行话说，就是一个对象可以“委托给”另一个对象。
 
 <aside name="blurry">
 
-In practice the line between class-based and prototype-based languages blurs.
-JavaScript's "constructor function" notion [pushes you pretty hard][js new]
-towards defining class-like objects. Meanwhile, class-based Ruby is perfectly
-happy to let you attach methods to individual instances.
+在实践中，基于类和基于原型的语言之间，界线有些模糊。JavaScript 的“构造函数”这个概念[几乎是推着你][js new]去定义类似于类的对象。另一方面，基于类的 Ruby 倒是很乐意让你给单独某个实例加上方法。
 
 [js new]: http://gameprogrammingpatterns.com/prototype.html#what-about-javascript
 
 </aside>
 
-<img src="image/the-lox-language/prototype-lookup.png" alt="How fields and methods are looked up in a prototypal system" />
+<img src="image/the-lox-language/prototype-lookup.png" alt="对象 classyBrunch 有自己的 bread 字段和 drink() 方法。它把 meat 的查找委托给 porkProduct，后者又把 serve() 的查找委托给 breakfast。" />
 
-This means that in some ways prototypal languages are more fundamental than
-classes. They are really neat to implement because they're *so* simple. Also,
-they can express lots of unusual patterns that classes steer you away from.
+<div class="figure-caption">沿箭头逐层委托。先找 classyBrunch，再找 porkProduct，最后才找 breakfast。</div>
 
-But I've looked at a *lot* of code written in prototypal languages -- including
-[some of my own devising][finch]. Do you know what people generally do with all
-of the power and flexibility of prototypes? ...They use them to reinvent
-classes.
+这意味着，从某些角度来说，原型比类更基础。实现起原型来很过瘾，因为它实在是*太*简单了。它还能让你写出许多别出心裁的程序，这些写法在基于类的语言里往往不太容易想到。
+
+不过，我读过*大量*用原型语言写的代码，其中还有一些用的是[我自己设计的语言][finch]。原型这么强大、这么灵活，你猜大家通常拿它干什么？……重新发明了一遍类。
 
 [finch]: http://finch.stuffwithstuff.com/
 
-I don't know *why* that is, but people naturally seem to prefer a class-based
-(Classic? Classy?) style. Prototypes *are* simpler in the language, but they
-seem to accomplish that only by <span name="waterbed">pushing</span> the
-complexity onto the user. So, for Lox, we'll save our users the trouble and bake
-classes right in.
+我也说不上来*为什么*，人们似乎天生就偏爱基于类的风格。也许它比较“经典”（classic），又或者比较“有格调”（classy）？从语言本身看，原型*确实*更简单，可这份简单似乎全靠把复杂性<span name="waterbed">推给</span>用户来换取。所以，在 Lox 里，我们索性替用户省了这份麻烦，把类直接做进语言。
 
 <aside name="waterbed">
 
-Larry Wall, Perl's inventor/prophet calls this the "[waterbed theory][]". Some
-complexity is essential and cannot be eliminated. If you push it down in one
-place, it swells up in another.
+Perl 的发明人兼先知拉里·沃尔管这叫“[水床理论][waterbed theory]”。有些复杂性与生俱来，根本消除不掉。你在这头把它按下去，它就在那头鼓起来。
 
 [waterbed theory]: http://wiki.c2.com/?WaterbedTheory
 
-Prototypal languages don't so much *eliminate* the complexity of classes as they
-do make the *user* take that complexity by building their own class-like
-metaprogramming libraries.
+原型语言并没有真正*消除*类的复杂性，只是让*用户*自己写一套模拟类的元编程库，把这份复杂性接了过去。
 
 </aside>
 
-### Classes in Lox
+### Lox 中的类 <!-- #classes-in-lox -->
 
-Enough rationale, let's see what we actually have. Classes encompass a
-constellation of features in most languages. For Lox, I've selected what I think
-are the brightest stars. You declare a class and its methods like so:
+道理讲得够多了，看看实际有什么吧。在大多数语言里，跟类有关的特性多得像一片星群。我给 Lox 挑了其中几颗自认为最亮的星。下面这样就能声明一个类和它的方法。
 
 ```lox
 class Breakfast {
@@ -835,52 +592,41 @@ class Breakfast {
 }
 ```
 
-The body of a class contains its methods. They look like function declarations
-but without the `fun` <span name="method">keyword</span>. When the class
-declaration is executed, Lox creates a class object and stores that in a
-variable named after the class. Just like functions, classes are first class in
-Lox.
+这个早餐类有两个方法，一个负责下厨，一个负责上菜。类的方法都写在类体里。方法看起来就像函数声明，只是少了 `fun` <span name="method">关键字</span>。执行类声明时，Lox 创建一个类对象，把它存进一个与类同名的变量。和函数一样，类在 Lox 里也是一等公民。
 
 <aside name="method">
 
-They are still just as fun, though.
+fun 在英语里是“乐趣”的意思。方法声明里少了个 fun，写方法的乐趣可一点儿也没少。
 
 </aside>
 
 ```lox
-// Store it in variables.
+// 把它存进变量。
 var someVariable = Breakfast;
 
-// Pass it to functions.
+// 把它传给函数。
 someFunction(Breakfast);
 ```
 
-Next, we need a way to create instances. We could add some sort of `new`
-keyword, but to keep things simple, in Lox the class itself is a factory
-function for instances. Call a class like a function, and it produces a new
-instance of itself.
+接下来，我们得有个办法创建实例。可以引入 `new` 之类的关键字，不过为了简单起见，Lox 让类本身充当创建实例的工厂函数。像调用函数一样调用类，就能得到这个类的一个新实例。
 
 ```lox
 var breakfast = Breakfast();
-print breakfast; // "Breakfast instance".
+print breakfast; // 打印 "Breakfast instance"。
 ```
 
-### Instantiation and initialization
+### 实例化与初始化 <!-- #instantiation-and-initialization -->
 
-Classes that only have behavior aren't super useful. The idea behind
-object-oriented programming is encapsulating behavior *and state* together. To
-do that, you need fields. Lox, like other dynamically typed languages, lets you
-freely add properties onto objects.
+类要是光有行为，用处就不大。面向对象编程的要义是把行为*和状态*封装在一起。为此，我们需要字段。和其他动态类型语言一样，Lox 允许你随时给对象添加属性。
 
 ```lox
 breakfast.meat = "sausage";
 breakfast.bread = "sourdough";
 ```
 
-Assigning to a field creates it if it doesn't already exist.
+给字段赋值时，如果它还不存在，赋值操作就会创建它。
 
-If you want to access a field or method on the current object from within a
-method, you use good old `this`.
+要在方法里访问当前对象的字段或方法，就请出老朋友 `this`。
 
 ```lox
 class Breakfast {
@@ -893,11 +639,7 @@ class Breakfast {
 }
 ```
 
-Part of encapsulating data within an object is ensuring the object is in a valid
-state when it's created. To do that, you can define an initializer. If your
-class has a method named `init()`, it is called automatically when the object is
-constructed. Any parameters passed to the class are forwarded to its
-initializer.
+把数据封装在对象里，还有一层意思，就是要保证对象一创建出来就处于有效状态。为此，你可以定义一个初始化器。只要类里有个叫 `init()` 的方法，构造对象时就会自动调用它。调用类时传入的所有实参，都会转交给它的初始化器。
 
 ```lox
 class Breakfast {
@@ -911,15 +653,12 @@ class Breakfast {
 
 var baconAndToast = Breakfast("bacon", "toast");
 baconAndToast.serve("Dear Reader");
-// "Enjoy your bacon and toast, Dear Reader."
+// 打印 "Enjoy your bacon and toast, Dear Reader."。
 ```
 
-### Inheritance
+### 继承 <!-- #inheritance -->
 
-Every object-oriented language lets you not only define methods, but reuse them
-across multiple classes or objects. For that, Lox supports single inheritance.
-When you declare a class, you can specify a class that it inherits from using a less-than
-<span name="less">(`<`)</span> operator.
+面向对象语言除了让你定义方法，还允许你在多个类或对象之间复用方法。为此，Lox 支持单继承。声明类时，可以用小于号<span name="less">（`<`）</span>指定它要继承哪个类。
 
 ```lox
 class Brunch < Breakfast {
@@ -931,42 +670,30 @@ class Brunch < Breakfast {
 
 <aside name="less">
 
-Why the `<` operator? I didn't feel like introducing a new keyword like
-`extends`. Lox doesn't use `:` for anything else so I didn't want to reserve
-that either. Instead, I took a page from Ruby and used `<`.
+为什么用 `<` 呢？我不想引入 `extends` 这样的新关键字。Lox 在别的地方又用不着 `:`，我也不想为这件事专门把它留出来。于是我学了 Ruby 一招，用 `<`。
 
-If you know any type theory, you'll notice it's not a *totally* arbitrary
-choice. Every instance of a subclass is an instance of its superclass too, but
-there may be instances of the superclass that are not instances of the subclass.
-That means, in the universe of objects, the set of subclass objects is smaller
-than the superclass's set, though type nerds usually use `<:` for that relation.
+要是你懂一点类型理论，就会发现这个选择也不*完全*是随心所欲的。子类的每个实例也都是超类的实例，超类却可能有一些实例并不属于这个子类。也就是说，在所有对象组成的世界里，子类实例的集合包含于超类实例的集合。只不过，研究类型的人通常用 `<:` 表示这种关系。
 
 </aside>
 
-Here, Brunch is the **derived class** or **subclass**, and Breakfast is the
-**base class** or **superclass**.
+这里，早午餐 Brunch 是**派生类**，也叫**子类**。早餐 Breakfast 是**基类**，也叫**超类**。早午餐多了个 `drink()` 方法，会问你一句：“来杯血腥玛丽怎么样？”
 
-Every method defined in the superclass is also available to its subclasses.
+超类定义的每个方法，子类都可以用。
 
 ```lox
 var benedict = Brunch("ham", "English muffin");
 benedict.serve("Noble Reader");
 ```
 
-Even the `init()` method gets <span name="init">inherited</span>. In practice,
-the subclass usually wants to define its own `init()` method too. But the
-original one also needs to be called so that the superclass can maintain its
-state. We need some way to call a method on our own *instance* without hitting
-our own *methods*.
+连 `init()` 方法也会被<span name="init">继承</span>。实际使用时，子类通常还要定义自己的 `init()` 方法。不过，原来的方法也得调用，好让超类负责初始化它那部分状态。我们需要一种办法，在自己的*实例*上调用方法，却能绕开自己定义的同名*方法*。
 
 <aside name="init">
 
-Lox is different from C++, Java, and C#, which do not inherit constructors, but
-similar to Smalltalk and Ruby, which do.
+在这一点上，Lox 跟默认不继承构造器的 C++、Java 和 C# 不大一样，倒是跟继承构造器的 Smalltalk 和 Ruby 相似。
 
 </aside>
 
-As in Java, you use `super` for that.
+和 Java 一样，这时就用 `super`。
 
 ```lox
 class Brunch < Breakfast {
@@ -977,120 +704,66 @@ class Brunch < Breakfast {
 }
 ```
 
-That's about it for object orientation. I tried to keep the feature set minimal.
-The structure of the book did force one compromise. Lox is not a *pure*
-object-oriented language. In a true OOP language every object is an instance of
-a class, even primitive values like numbers and Booleans.
+面向对象的部分差不多就这些了。我尽量少加特性。不过，本书的篇章安排着实逼我做出了一点妥协。Lox 并非一门*纯粹*的面向对象语言。在纯面向对象语言里，每个对象都是某个类的实例，连数值和布尔值这样的基本值也不例外。
 
-Because we don't implement classes until well after we start working with the
-built-in types, that would have been hard. So values of primitive types aren't
-real objects in the sense of being instances of classes. They don't have methods
-or properties. If I were trying to make Lox a real language for real users, I
-would fix that.
+我们开始使用内置类型很久之后，才会动手实现类，要做到上面那一点颇有难度。所以，如果把“对象”理解为类的实例，Lox 的基本类型值就算不上真正的对象。它们既没有方法，也没有属性。要是我打算把 Lox 做成一门真正供人使用的语言，我就会把这一点改掉。
 
-## The Standard Library
+## 标准库 <!-- #the-standard-library -->
 
-We're almost done. That's the whole language, so all that's left is the "core"
-or "standard" library -- the set of functionality that is implemented directly
-in the interpreter and that all user-defined behavior is built on top of.
+快讲完了。语言本身就这么多，剩下的只有“核心库”，也叫“标准库”。这是由解释器直接实现的一组功能，用户自己定义的各种行为都建立在这组功能之上。
 
-This is the saddest part of Lox. Its standard library goes beyond minimalism and
-veers close to outright nihilism. For the sample code in the book, we only need
-to demonstrate that code is running and doing what it's supposed to do. For
-that, we already have the built-in `print` statement.
+这是 Lox 最寒酸的地方。它的标准库早已超越极简主义，直奔虚无主义而去。对于书里的示例代码，我们只要能证明代码确实跑起来了，做的事也跟预期相符，就够了。有条内置的 `print` 语句就能办到。
 
-Later, when we start optimizing, we'll write some benchmarks and see how long it
-takes to execute code. That means we need to track time, so we'll define one
-built-in function, `clock()`, that returns the number of seconds since the
-program started.
+稍后开始做优化时，我们会编写一些基准测试，看看执行代码要花多长时间。为此，我们要定义一个内置函数 `clock()`。它以秒为单位返回计时读数，用前后两次读数之差就能算出耗时。（译注：本书的两个实现采用不同的计时口径。jlox 读取系统时间，clox 读取进程消耗的 CPU 时间。）
 
-And... that's it. I know, right? It's embarrassing.
+然后……就没了。我知道，这话说出来实在有点丢人。
 
-If you wanted to turn Lox into an actual useful language, the very first thing
-you should do is flesh this out. String manipulation, trigonometric functions,
-file I/O, networking, heck, even *reading input from the user* would help. But we
-don't need any of that for this book, and adding it wouldn't teach you anything
-interesting, so I've left it out.
+如果你想把 Lox 变成一门真正实用的语言，头一件事就是充实标准库。字符串处理、三角函数、文件读写、网络通信，嗐，哪怕能*读进用户输入的内容*也好啊。可写这本书用不着这些，添上它们也学不到什么有趣的新知识，我就都省了。
 
-Don't worry, we'll have plenty of exciting stuff in the language itself to keep
-us busy.
+别担心，光是语言本身，就有足够多的好东西让我们忙上一阵子了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1. Write some sample Lox programs and run them (you can use the implementations
-   of Lox in [my repository][repo]). Try to come up with edge case behavior I
-   didn't specify here. Does it do what you expect? Why or why not?
+1. 写几个 Lox 小程序跑一跑（可以用[我的代码仓库][repo]里的 Lox 实现）。试着找些我在这里没说清楚的边界情形。程序的行为跟你预想的一样吗？为什么？
 
-2. This informal introduction leaves a *lot* unspecified. List several open
-   questions you have about the language's syntax and semantics. What do you
-   think the answers should be?
+2. 这番非正式的介绍还留下了*许多*悬而未决的问题。说到这门语言的语法和语义，你还有哪些疑问？列出几个来。你觉得答案应该是什么？
 
-3. Lox is a pretty tiny language. What features do you think it is missing that
-   would make it annoying to use for real programs? (Aside from the standard
-   library, of course.)
+3. Lox 是门很小的语言。要用它来写实际程序，你觉得缺了哪些特性会让人用起来很别扭？（当然，标准库就先不提了。）
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Expressions and Statements
+## 设计笔记：表达式与语句
 
-Lox has both expressions and statements. Some languages omit the latter.
-Instead, they treat declarations and control flow constructs as expressions too.
-These "everything is an expression" languages tend to have functional pedigrees
-and include most Lisps, SML, Haskell, Ruby, and CoffeeScript.
+Lox 既有表达式，也有语句。有些语言干脆省去了语句，把声明和控制流结构也都当作表达式。这些“一切皆表达式”的语言往往有函数式编程的血统，其中包括大多数 Lisp 方言，以及 SML、Haskell、Ruby 和 CoffeeScript。
 
-To do that, for each "statement-like" construct in the language, you need to
-decide what value it evaluates to. Some of those are easy:
+这么一来，对每一种“长得像语句”的结构，你都得想清楚一个问题。它求出来的值是什么？有些很容易回答。
 
-*   An `if` expression evaluates to the result of whichever branch is chosen.
-    Likewise, a `switch` or other multi-way branch evaluates to whichever case
-    is picked.
+*   `if` 表达式的值就是选中分支的求值结果。同理，`switch` 或其他多路分支表达式的值也就是所选分支的值。
 
-*   A variable declaration evaluates to the value of the variable.
+*   变量声明的值就是所声明变量的值。
 
-*   A block evaluates to the result of the last expression in the sequence.
+*   块的值就是块中最后一个表达式的值。
 
-Some get a little stranger. What should a loop evaluate to? A `while` loop in
-CoffeeScript evaluates to an array containing each element that the body
-evaluated to. That can be handy, or a waste of memory if you don't need the
-array.
+有些就有点儿奇妙了。比如，一个循环的值该是什么？在 CoffeeScript 里，`while` 循环的值是一个数组，循环体每次求出的值都依次收在里面。有时这很方便，可要是你压根儿用不着这个数组，那就是在浪费内存了。
 
-You also have to decide how these statement-like expressions compose with other
-expressions -- you have to fit them into the grammar's precedence table. For
-example, Ruby allows:
+你还得决定，这些长得像语句的表达式要怎么跟其他表达式组合。换句话说，得在文法的优先级表里给它们找个位置。例如，Ruby 允许这么写。
 
 ```ruby
 puts 1 + if true then 2 else 3 end + 4
 ```
 
-Is this what you'd expect? Is it what your *users* expect? How does this affect
-how you design the syntax for your "statements"? Note that Ruby has an explicit
-`end` to tell when the `if` expression is complete. Without it, the `+ 4` would
-likely be parsed as part of the `else` clause.
+这符合你的预期吗？符合你的*用户*的预期吗？这又会怎样影响你给“语句”设计的语法？注意，Ruby 有个明确的 `end`，用来标出 `if` 表达式到哪儿结束。要是没了它，语法分析器很可能会把 `+ 4` 当成 `else` 分支的一部分。
 
-Turning every statement into an expression forces you to answer a few hairy
-questions like that. In return, you eliminate some redundancy. C has both blocks
-for sequencing statements, and the comma operator for sequencing expressions. It
-has both the `if` statement and the `?:` conditional operator. If everything was
-an expression in C, you could unify each of those.
+把每条语句都变成表达式，就不得不回答几个这样棘手的问题。换来的好处是可以消除一些重复的设计。C 既有用来顺序执行多条语句的块，也有用来依次求值多个表达式的逗号运算符。它既有 `if` 语句，也有 `?:` 条件运算符。假如 C 里一切都是表达式，这两对结构就都可以各自合二为一了。
 
-Languages that do away with statements usually also feature **implicit returns**
--- a function automatically returns whatever value its body evaluates to without
-need for some explicit `return` syntax. For small functions and methods, this is
-really handy. In fact, many languages that do have statements have added syntax
-like `=>` to be able to define functions whose body is the result of evaluating
-a single expression.
+去掉语句的语言通常还支持**隐式返回**。函数会自动返回函数体求出的值，用不着显式写出 `return`。对于短小的函数和方法，这实在方便。事实上，许多保留了语句的语言也加入了 `=>` 这类语法，让你能用单个表达式作为函数体，直接返回它的求值结果。
 
-But making *all* functions work that way can be a little strange. If you aren't
-careful, your function will leak a return value even if you only intend it to
-produce a side effect. In practice, though, users of these languages don't find
-it to be a problem.
+可是，让*所有*函数都这样工作，偶尔也会有点奇怪。明明只想让函数产生某个副作用，一不留神却顺带把一个值泄露给了调用者。不过在实践中，使用这些语言的人倒不觉得这是个问题。
 
-For Lox, I gave it statements for prosaic reasons. I picked a C-like syntax for
-familiarity's sake, and trying to take the existing C statement syntax and
-interpret it like expressions gets weird pretty fast.
+至于 Lox，我保留语句的理由很平常。我是为了让大家觉得熟悉才选了类 C 语法。要是照搬 C 的语句写法，又硬把它们当表达式来解释，没走几步就会觉得别扭。
 
 </div>

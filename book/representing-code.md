@@ -1,228 +1,148 @@
-> To dwellers in a wood, almost every species of tree has its voice as well as
-> its feature.
+> 久居林间的人听得出，几乎每一种树，除了各有姿态，也各有声息。
 >
-> <cite>Thomas Hardy, <em>Under the Greenwood Tree</em></cite>
+> <cite>托马斯·哈代，<em>《绿荫树下》</em></cite>
 
-In the [last chapter][scanning], we took the raw source code as a string and
-transformed it into a slightly higher-level representation: a series of tokens.
-The parser we'll write in the [next chapter][parsing] takes those tokens and
-transforms them yet again, into an even richer, more complex representation.
+[上一章][scanning]，我们从一串原始的源代码字符出发，把它转换成了抽象层次稍高一点的表示——一串词法单元。[下一章][parsing]要写的语法分析器会接过这些词法单元，再做一次转换，得到一种信息更丰富、结构也更复杂的表示。
 
 [scanning]: scanning.html
 [parsing]: parsing-expressions.html
 
-Before we can produce that representation, we need to define it. That's the
-subject of this chapter. Along the way, we'll <span name="boring">cover</span>
-some theory around formal grammars, feel the difference between functional and
-object-oriented programming, go over a couple of design patterns, and do some
-metaprogramming.
+要生成这种表示，先得定义它。这就是本章的主题。沿途我们还会<span name="boring">聊聊</span>形式文法的理论，体会函数式编程和面向对象编程的差别，看看几个设计模式，再动手做一点元编程。
 
 <aside name="boring">
 
-I was so worried about this being one of the most boring chapters in the book
-that I kept stuffing more fun ideas into it until I ran out of room.
+我生怕这一章挤进全书最无聊章节的排行榜，一个劲儿地往里面塞好玩的点子，直到实在塞不下为止。
 
 </aside>
 
-Before we do all that, let's focus on the main goal -- a representation for
-code. It should be simple for the parser to produce and easy for the
-interpreter to consume. If you haven't written a parser or interpreter yet,
-those requirements aren't exactly illuminating. Maybe your intuition can help.
-What is your brain doing when you play the part of a *human* interpreter? How do
-you mentally evaluate an arithmetic expression like this:
+眼下最要紧的是给代码找一种合适的表示形式。语法分析器生成它要方便，解释器拿来用也要顺手。如果这两样你都还没写过，这么说大概没什么启发。不妨先问问直觉。当你自己充当一台*人肉*解释器时，脑子里在做什么？比如下面这道算术题，你是怎么算的？
 
 ```lox
 1 + 2 * 3 - 4
 ```
 
-Because you understand the order of operations -- the old "[Please Excuse My
-Dear Aunt Sally][sally]" stuff -- you know that the multiplication is evaluated
-before the addition or subtraction. One way to visualize that precedence is
-using a tree. Leaf nodes are numbers, and interior nodes are operators with
-branches for each of their operands.
+因为你懂得运算顺序，知道[先乘除、后加减][sally]，所以会先做乘法，再做加减法。要把这种优先关系直观地画出来，可以用一棵树。叶节点是数值，内部节点是运算符，每个操作数各占一个分支。
 
 [sally]: https://en.wikipedia.org/wiki/Order_of_operations#Mnemonics
 
-In order to evaluate an arithmetic node, you need to know the numeric values of
-its subtrees, so you have to evaluate those first. That means working your way
-from the leaves up to the root -- a *post-order* traversal:
+要算出某个算术运算节点的值，就得先知道各棵子树的值，所以要先给子树求值。也就是说，从叶子一路算到树根。这叫作*后序遍历*。
 
 <span name="tree-steps"></span>
 
-<img src="image/representing-code/tree-evaluate.png" alt="Evaluating the tree from the bottom up." />
+<img src="image/representing-code/tree-evaluate.png" alt="从叶节点逐层向上求值。先算 2 乘 3，得到 6，加上 1 得到 7，再减去 4，结果为 3。" />
 
 <aside name="tree-steps">
 
-A. Starting with the full tree, evaluate the bottom-most operation, `2 * 3`.
+A. 从完整的树出发，先做最底下的运算 `2 * 3`。
 
-B. Now we can evaluate the `+`.
+B. 现在可以算 `+` 了。
 
-C. Next, the `-`.
+C. 接着算 `-`。
 
-D. The final answer.
+D. 得到最终答案。
 
 </aside>
 
-If I gave you an arithmetic expression, you could draw one of these trees pretty
-easily. Given a tree, you can evaluate it without breaking a sweat. So it
-intuitively seems like a workable representation of our code is a <span
-name="only">tree</span> that matches the grammatical structure -- the operator
-nesting -- of the language.
+给你一道算术表达式，你很容易就能画出这样一棵树。反过来，给你一棵树，求出它的值也不费吹灰之力。直觉告诉我们，用一棵符合语言文法结构的<span name="only">树</span>来表示代码应该可行。对这里的算术表达式来说，这种结构就是运算符的嵌套关系。
 
 <aside name="only">
 
-That's not to say a tree is the *only* possible representation of our code. In
-[Part III][], we'll generate bytecode, another representation that isn't as
-human friendly but is closer to the machine.
+这并不意味着树是表示代码的*唯一*方式。到了[第三部分][part iii]，我们会生成另一种表示——字节码。它对人没那么友好，却更贴近机器。
 
 [part iii]: a-bytecode-virtual-machine.html
 
 </aside>
 
-We need to get more precise about what that grammar is then. Like lexical
-grammars in the last chapter, there is a long ton of theory around syntactic
-grammars. We're going into that theory a little more than we did when scanning
-because it turns out to be a useful tool throughout much of the interpreter.
-We start by moving one level up the [Chomsky hierarchy][]...
+接下来就得更精确地说说这套文法了。跟上一章的词法规则一样，句法规则背后也有一大堆理论。这次我们会比讲扫描时多往里钻一点，因为在编写解释器的许多环节中，这些理论都能成为实用的工具。第一步，沿着[乔姆斯基层级][chomsky hierarchy]往上走一级……
 
 [chomsky hierarchy]: https://en.wikipedia.org/wiki/Chomsky_hierarchy
 
-## Context-Free Grammars
+## 上下文无关文法 <!-- #context-free-grammars -->
 
-In the last chapter, the formalism we used for defining the lexical grammar --
-the rules for how characters get grouped into tokens -- was called a *regular
-language*. That was fine for our scanner, which emits a flat sequence of tokens.
-But regular languages aren't powerful enough to handle expressions which can
-nest arbitrarily deeply.
+上一章，我们用*正则语言*来刻画词法规则，也就是把字符组合成词法单元的规则。扫描器输出的是平铺开来的一串词法单元，用正则语言正合适。可要处理能任意深地嵌套下去的表达式，正则语言就力不从心了。
 
-We need a bigger hammer, and that hammer is a **context-free grammar**
-(**CFG**). It's the next heaviest tool in the toolbox of
-**[formal grammars][]**. A formal grammar takes a set of atomic pieces it calls
-its "alphabet". Then it defines a (usually infinite) set of "strings" that are
-"in" the grammar. Each string is a sequence of "letters" in the alphabet.
+我们需要一把更大的锤子。这把锤子叫作**上下文无关文法**（context-free grammar，简称 **CFG**）。在[**形式文法**][formal grammars]的工具箱里，它比正则文法的威力高一个档次。形式文法从一组不可再分的基本元素出发，把它们叫作“字母表”，再规定哪些“串”属于这套文法所描述的语言。这些串组成一个通常含有无穷多个元素的集合。每个串都是字母表中的“字母”排成的一列。
 
 [formal grammars]: https://en.wikipedia.org/wiki/Formal_grammar
 
-I'm using all those quotes because the terms get a little confusing as you move
-from lexical to syntactic grammars. In our scanner's grammar, the alphabet
-consists of individual characters and the strings are the valid lexemes --
-roughly "words". In the syntactic grammar we're talking about now, we're at a
-different level of granularity. Now each "letter" in the alphabet is an entire
-token and a "string" is a sequence of *tokens* -- an entire expression.
+我之所以加这么多引号，是因为从词法转到句法时，这些术语很容易把人绕晕。在扫描器使用的词法规则里，字母表由单个字符构成，合法的串就是词素，大致相当于“词”。现在谈到句法，基本单位变了。字母表里的每个“字母”都是一个完整的词法单元，一个“串”则是一连串*词法单元*，比如一个完整的表达式。
 
-Oof. Maybe a table will help:
+呼。也许列成表格就清楚了。
 
 <table>
 <thead>
 <tr>
-  <td>Terminology</td>
+  <td>术语</td>
   <td></td>
-  <td>Lexical grammar</td>
-  <td>Syntactic grammar</td>
+  <td>词法规则</td>
+  <td>句法规则</td>
 </tr>
 </thead>
 <tbody>
 <tr>
-  <td>The &ldquo;alphabet&rdquo; is<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>“字母表”由什么组成</td>
   <td>&rarr;&ensp;</td>
-  <td>Characters</td>
-  <td>Tokens</td>
+  <td>字符</td>
+  <td>词法单元</td>
 </tr>
 <tr>
-  <td>A &ldquo;string&rdquo; is<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>一个“串”是什么</td>
   <td>&rarr;&ensp;</td>
-  <td>Lexeme or token</td>
-  <td>Expression</td>
+  <td>词素或词法单元</td>
+  <td>表达式</td>
 </tr>
 <tr>
-  <td>It&rsquo;s implemented by the<span class="ellipse">&thinsp;.&thinsp;.&thinsp;.</span></td>
+  <td>由谁来实现</td>
   <td>&rarr;&ensp;</td>
-  <td>Scanner</td>
-  <td>Parser</td>
+  <td>扫描器</td>
+  <td>语法分析器</td>
 </tr>
 </tbody>
 </table>
 
-A formal grammar's job is to specify which strings are valid and which aren't.
-If we were defining a grammar for English sentences, "eggs are tasty for
-breakfast" would be in the grammar, but "tasty breakfast for are eggs" would
-probably not.
+形式文法要做的事，就是规定哪些串合法，哪些不合法。假如我们给汉语句子定一套文法，“早餐吃鸡蛋很香”应该合乎文法，“很鸡蛋早餐香吃”大概就不行。
 
-### Rules for grammars
+### 文法的规则 <!-- #rules-for-grammars -->
 
-How do we write down a grammar that contains an infinite number of valid
-strings? We obviously can't list them all out. Instead, we create a finite set
-of rules. You can think of them as a game that you can "play" in one of two
-directions.
+一套文法可以描述无穷多个合法的串。这样的文法，该怎么把它写下来呢？显然没法逐一列举。办法是写出有限条规则。你可以把这套规则看作一个正着反着都能玩的游戏。
 
-If you start with the rules, you can use them to *generate* strings that are in
-the grammar. Strings created this way are called **derivations** because each is
-*derived* from the rules of the grammar. In each step of the game, you pick a
-rule and follow what it tells you to do. Most of the lingo around formal
-grammars comes from playing them in this direction. Rules are called
-**productions** because they *produce* strings in the grammar.
+从规则出发，可以用它们来*生成*符合文法的串。这样的串是一步步按照文法规则*推导*出来的，整个过程叫作**推导**（derivation）。游戏每走一步，你就挑一条规则，照它说的做。形式文法中的大多数术语都来自这个玩法。比如，规则也叫作**产生式**（production），因为它能*产生*符合文法的串。
 
-Each production in a context-free grammar has a **head** -- its <span
-name="name">name</span> -- and a **body**, which describes what it generates. In
-its pure form, the body is simply a list of symbols. Symbols come in two
-delectable flavors:
+在上下文无关文法中，每条产生式都由两部分组成。**头部**是它的<span name="name">名字</span>，**体部**描述它会产生什么。用最朴素的形式来写，体部就是一串符号。符号分两种。
 
 <aside name="name">
 
-Restricting heads to a single symbol is a defining feature of context-free
-grammars. More powerful formalisms like **[unrestricted grammars][]** allow a
-sequence of symbols in the head as well as in the body.
+把头部限制为单个非终结符，正是上下文无关文法的一大特征。[**无限制文法**][unrestricted grammars]等更强大的形式系统，允许头部和体部一样，也包含一串符号。
 
 [unrestricted grammars]: https://en.wikipedia.org/wiki/Unrestricted_grammar
 
 </aside>
 
-*   A **terminal** is a letter from the grammar's alphabet. You can think of it
-    like a literal value. In the syntactic grammar we're defining, the terminals
-    are individual lexemes -- tokens coming from the scanner like `if` or
-    `1234`.
+*   **终结符**（terminal）是文法字母表里的一个字母。你可以把它想象成一个字面量。在接下来要定义的句法规则里，终结符对应的是扫描器送来的词法单元。它们的词素可以是 `if` 或 `1234`。
 
-    These are called "terminals", in the sense of an "end point" because they
-    don't lead to any further "moves" in the game. You simply produce that one
-    symbol.
+    之所以叫“终结符”，是因为走到这里就到终点了，游戏在这个位置上没有下一步可走。只管把这个符号原样输出就好。
 
-*   A **nonterminal** is a named reference to another rule in the grammar. It
-    means "play that rule and insert whatever it produces here". In this way,
-    the grammar composes.
+*   **非终结符**（nonterminal）通过名字引用文法中的某条规则。它的意思是“去执行那条规则，把它产生的东西放在这里”。文法就是这样组合起来的。
 
-There is one last refinement: you may have multiple rules with the same name.
-When you reach a nonterminal with that name, you are allowed to pick any of the
-rules for it, whichever floats your boat.
+最后还得补充一点，同一个名字下面可以有多条规则。遇到这个名字的非终结符时，这几条规则随你挑，爱用哪条用哪条。
 
-To make this concrete, we need a <span name="turtles">way</span> to write down
-these production rules. People have been trying to crystallize grammar all the
-way back to Pāṇini's *Ashtadhyayi*, which codified Sanskrit grammar a mere
-couple thousand years ago. Not much progress happened until John Backus and
-company needed a notation for specifying ALGOL 58 and came up with
-[**Backus-Naur form**][bnf] (**BNF**). Since then, nearly everyone uses some
-flavor of BNF, tweaked to their own tastes.
+要说得更具体些，得先找个<span name="turtles">记法</span>把这些产生式写下来。人类尝试把语法归纳成明确的规则，最早可以追溯到波你尼的《*八章书*》。他系统地整理了梵语语法，算起来，离现在也就短短两千多年吧。此后很长时间都没有太大进展。直到约翰·巴科斯等人给 ALGOL 58 制定规范，急需一套这样的记法，才有了[**巴科斯–瑙尔范式**][bnf]（Backus–Naur form，简称 **BNF**）。从那以后，几乎人人都用某种形式的 BNF，再按各自的喜好稍加改动。
 
 [bnf]: https://en.wikipedia.org/wiki/Backus%E2%80%93Naur_form
 
-I tried to come up with something clean. Each rule is a name, followed by an
-arrow (`→`), followed by a sequence of symbols, and finally ending with a
-semicolon (`;`). Terminals are quoted strings, and nonterminals are lowercase
-words.
+我尽量把记法设计得简洁一点。每条规则以名字开头，接着是一个箭头（`→`），然后是一串符号，最后以分号（`;`）收尾。终结符写成带引号的字符串，非终结符写成小写单词。
 
 <aside name="turtles">
 
-Yes, we need to define a syntax to use for the rules that define our syntax.
-Should we specify that *metasyntax* too? What notation do we use for *it?* It's
-languages all the way down!
+没错，为了写下定义语法的规则，我们先得给这些规则定义一套语法。那这套*元语法*是不是也得有个规范？又该用什么记法去写*它*呢？一层套一层，往下全是语言！
 
 </aside>
 
-Using that, here's a grammar for <span name="breakfast">breakfast</span> menus:
+用这套记法，我们可以给<span name="breakfast">早餐</span>菜单写一套文法。
 
 <aside name="breakfast">
 
-Yes, I really am going to be using breakfast examples throughout this entire
-book. Sorry.
+没错，我真的打算把早餐的例子从头用到尾。不好意思啦。
 
 </aside>
 
@@ -247,95 +167,59 @@ bread      → "biscuits" ;
 bread      → "English muffin" ;
 ```
 
-We can use this grammar to generate random breakfasts. Let's play a round and
-see how it works. By age-old convention, the game starts with the first rule in
-the grammar, here `breakfast`. There are three productions for that, and we
-randomly pick the first one. Our resulting string looks like:
+菜单里的 protein 指的是肉蛋类，bread 是面包类。用这套文法，我们就能随机搭配早餐。咱们来玩一局，看看怎么回事。按老规矩，游戏从文法里的第一条规则开始，这里就是 `breakfast`。它有三条产生式可选。假设我们随机抽中了第一条，得到的串就是这样。
 
 ```text
 protein "with" breakfast "on the side"
 ```
 
-We need to expand that first nonterminal, `protein`, so we pick a production for
-that. Let's pick:
+得先展开串里的第一个非终结符 `protein`，为它挑一条产生式。就挑这条吧。
 
 ```ebnf
 protein → cooked "eggs" ;
 ```
 
-Next, we need a production for `cooked`, and so we pick `"poached"`. That's a
-terminal, so we add that. Now our string looks like:
+接下来要给 `cooked` 选一条产生式。我们挑 `"poached"`，也就是做水波蛋时用的水煮法。它是个终结符，直接放进串里就行。现在，串变成了这样。
 
 ```text
 "poached" "eggs" "with" breakfast "on the side"
 ```
 
-The next non-terminal is `breakfast` again. The first `breakfast` production we
-chose recursively refers back to the `breakfast` rule. Recursion in the grammar
-is a good sign that the language being defined is context-free instead of
-regular. In particular, recursion where the recursive nonterminal has
-productions on <span name="nest">both</span> sides implies that the language is
-not regular.
+下一个非终结符又是 `breakfast`。我们最先选中的那条 `breakfast` 产生式，递归地引用了 `breakfast` 规则本身。文法里出现递归，往往提示我们，光靠正则文法可能不够，这就得请出上下文无关文法了。尤其是这里，递归出现的非终结符<span name="nest">两边</span>还得生成一一配对的内容，正则文法就应付不来了。
 
 <aside name="nest">
 
-Imagine that we've recursively expanded the `breakfast` rule here several times,
-like "bacon with bacon with bacon with..." In order to complete the string
-correctly, we need to add an *equal* number of "on the side" bits to the end.
-Tracking the number of required trailing parts is beyond the capabilities of a
-regular grammar. Regular grammars can express *repetition*, but they can't *keep
-count* of how many repetitions there are, which is necessary to ensure that the
-string has the same number of `with` and `on the side` parts.
+想象一下，我们已经递归展开了好几次 `breakfast` 规则，得到了“培根配培根配培根配……”这样的串。要想正确收尾，末尾就得补上*同样多*的“on the side”（作配菜）。得记住末尾究竟还欠几段，这就超出了正则文法的能力。正则文法可以表示*重复*，却不能为任意多次重复*一直计数*。而要保证串里 `with` 和 `on the side` 出现的次数相等，就得有这个本领。
 
 </aside>
 
-We could keep picking the first production for `breakfast` over and over again
-yielding all manner of breakfasts like "bacon with sausage with scrambled eggs
-with bacon..." We won't though. This time we'll pick `bread`. There are three
-rules for that, each of which contains only a terminal. We'll pick "English
-muffin".
+我们可以一遍又一遍地给 `breakfast` 选第一条产生式，拼出“培根配香肠配炒蛋配培根……”之类五花八门的早餐。不过，咱们就此打住吧。这回选 `bread`。它有三条规则，每条规则都只含一个终结符。我们选“English muffin”（英式松饼）。
 
-With that, every nonterminal in the string has been expanded until it finally
-contains only terminals and we're left with:
+这样一来，串里的所有非终结符都已展开，最后只剩下终结符。我们点的早餐就是一份水波蛋，配一块英式松饼。
 
-<img src="image/representing-code/breakfast.png" alt='"Playing" the grammar to generate a string.' />
+<img src="image/representing-code/breakfast.png" alt="从 breakfast 出发，按文法逐步展开，得到一份水波蛋配英式松饼。" />
 
-Throw in some ham and Hollandaise, and you've got eggs Benedict.
+再添片火腿，淋上荷兰酱，一份班尼迪克蛋就齐活了。
 
-Any time we hit a rule that had multiple productions, we just picked one
-arbitrarily. It is this flexibility that allows a short number of grammar rules
-to encode a combinatorially larger set of strings. The fact that a rule can
-refer to itself -- directly or indirectly -- kicks it up even more, letting us
-pack an infinite number of strings into a finite grammar.
+每次碰到一条有多个候选产生式的规则，我们都随意挑了一个。正是这份灵活性，让寥寥几条文法规则通过组合，就能表示数量庞大得多的串。规则还能直接或间接地引用自己，这就更厉害了。有限的文法，竟然能装下无穷多个串。
 
-### Enhancing our notation
+### 让记法更顺手 <!-- #enhancing-our-notation -->
 
-Stuffing an infinite set of strings in a handful of rules is pretty fantastic,
-but let's take it further. Our notation works, but it's tedious. So, like any
-good language designer, we'll sprinkle a little syntactic sugar on top -- some
-extra convenience notation. In addition to terminals and nonterminals, we'll
-allow a few other kinds of expressions in the body of a rule:
+用几条规则装下无穷多个串，已经很了不起了。不过，咱们还可以更进一步。这套记法能用，写起来却有点烦琐。像所有优秀的语言设计者一样，我们来撒上一点语法糖，添几种方便的写法。除了终结符和非终结符，规则的体部还可以出现下面几种表达形式。
 
-*   Instead of repeating the rule name each time we want to add another
-    production for it, we'll allow a series of productions separated by a pipe
-    (`|`).
+*   给同一条规则添加候选产生式时，不必每次都把规则名再写一遍。把各个候选项用竖线（`|`）隔开就行。
 
     ```ebnf
     bread → "toast" | "biscuits" | "English muffin" ;
     ```
 
-*   Further, we'll allow parentheses for grouping and then allow `|` within that
-    to select one from a series of options within the middle of a production.
+*   还可以用圆括号分组，在括号里用 `|` 列出几个选项。这样，在一条产生式的中间也能做选择了。
 
     ```ebnf
     protein → ( "scrambled" | "poached" | "fried" ) "eggs" ;
     ```
 
-*   Using recursion to support repeated sequences of symbols has a certain
-    appealing <span name="purity">purity</span>, but it's kind of a chore to
-    make a separate named sub-rule each time we want to loop. So, we also use a
-    postfix `*` to allow the previous symbol or group to be repeated zero or
-    more times.
+*   用递归来表示一串符号的重复，确实有种<span name="purity">纯粹</span>的美。可每次想来个循环都得专门给一条子规则起名字，着实麻烦。所以，我们也允许在符号或分组后面加个 `*`，表示前面的内容可以重复零次或多次。
 
     ```ebnf
     crispiness → "really" "really"* ;
@@ -343,27 +227,23 @@ allow a few other kinds of expressions in the body of a rule:
 
 <aside name="purity">
 
-This is how the Scheme programming language works. It has no built-in looping
-functionality at all. Instead, *all* repetition is expressed in terms of
-recursion.
+Scheme 就是个好例子。它的核心语言无须内置循环结构，*一切*重复都可以用递归来表达。
 
 </aside>
 
-*   A postfix `+` is similar, but requires the preceding production to appear
-    at least once.
+*   后缀 `+` 与此类似，只是要求前面的内容至少出现一次。
 
     ```ebnf
     crispiness → "really"+ ;
     ```
 
-*   A postfix `?` is for an optional production. The thing before it can appear
-    zero or one time, but not more.
+*   后缀 `?` 表示前面的内容可选，可以出现零次或一次，不能更多。
 
     ```ebnf
     breakfast → protein ( "with" breakfast "on the side" )? ;
     ```
 
-With all of those syntactic niceties, our breakfast grammar condenses down to:
+用上这些贴心的写法，早餐文法就能精简成下面这样。
 
 ```ebnf
 breakfast → protein ( "with" breakfast "on the side" )?
@@ -376,55 +256,37 @@ protein   → "really"+ "crispy" "bacon"
 bread     → "toast" | "biscuits" | "English muffin" ;
 ```
 
-Not too bad, I hope. If you're used to grep or using [regular
-expressions][regex] in your text editor, most of the punctuation should be
-familiar. The main difference is that symbols here represent entire tokens, not
-single characters.
+还不算太难吧？要是你常用 grep，或是习惯在文本编辑器里用[正则表达式][regex]，这里大多数标点符号看着应该都很眼熟。主要区别在于，这里的符号代表整个词法单元，而非单个字符。
 
 [regex]: https://en.wikipedia.org/wiki/Regular_expression#Standards
 
-We'll use this notation throughout the rest of the book to precisely describe
-Lox's grammar. As you work on programming languages, you'll find that
-context-free grammars (using this or [EBNF][] or some other notation) help you
-crystallize your informal syntax design ideas. They are also a handy medium for
-communicating with other language hackers about syntax.
+本书余下的篇幅都会用这套记法来精确描述 Lox 的文法。等你自己动手设计语言时就会发现，不管用这套记法、[EBNF][ebnf] 还是别的记法，上下文无关文法都能帮你把脑中模模糊糊的语法设计思路整理成明确的规则。跟同行讨论语法时，它也是个很方便的交流工具。
 
 [ebnf]: https://en.wikipedia.org/wiki/Extended_Backus%E2%80%93Naur_form
 
-The rules and productions we define for Lox are also our guide to the tree data
-structure we're going to implement to represent code in memory. Before we can do
-that, we need an actual grammar for Lox, or at least enough of one for us to get
-started.
+为 Lox 写下的规则和产生式，还会指导我们设计在内存中表示代码的树形数据结构。动手之前，得先给 Lox 写出一套实实在在的文法。哪怕不完整，至少也得够我们起步。
 
-### A Grammar for Lox expressions
+### Lox 表达式的文法 <!-- #a-grammar-for-lox-expressions -->
 
-In the previous chapter, we did Lox's entire lexical grammar in one fell swoop.
-Every keyword and bit of punctuation is there. The syntactic grammar is larger,
-and it would be a real bore to grind through the entire thing before we actually
-get our interpreter up and running.
+上一章，我们一鼓作气实现了 Lox 的全部词法规则，连一个关键字、一处标点都没落下。句法规则的规模大得多。要等我们把整套规则啃完才让解释器跑起来，那可太枯燥了。
 
-Instead, we'll crank through a subset of the language in the next couple of
-chapters. Once we have that mini-language represented, parsed, and interpreted,
-then later chapters will progressively add new features to it, including the new
-syntax. For now, we are going to worry about only a handful of expressions:
+接下来几章，我们先集中精力实现语言的一个子集。等能表示、分析并解释执行这门迷你语言了，后面的章节再逐步给它添上新特性和相应的新语法。眼下，只需考虑以下几种表达式。
 
-*   **Literals.** Numbers, strings, Booleans, and `nil`.
+*   **字面量**。数值、字符串、布尔值和 `nil`。
 
-*   **Unary expressions.** A prefix `!` to perform a logical not, and `-` to
-    negate a number.
+*   **一元表达式**。前缀 `!` 表示逻辑非，前缀 `-` 对数值取负。
 
-*   **Binary expressions.** The infix arithmetic (`+`, `-`, `*`, `/`) and logic
-    operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) we know and love.
+*   **二元表达式**。我们熟悉的中缀算术运算符（`+`、`-`、`*`、`/`），以及判等和比较运算符（`==`、`!=`、`<`、`<=`、`>`、`>=`）。
 
-*   **Parentheses.** A pair of `(` and `)` wrapped around an expression.
+*   **圆括号分组**。用一对 `(` 和 `)` 把一个表达式括起来。
 
-That gives us enough syntax for expressions like:
+有了这些语法，就能写出这样的表达式了。
 
 ```lox
 1 - (2 * 3) < 4 == false
 ```
 
-Using our handy dandy new notation, here's a grammar for those:
+用上趁手的新记法，就能把它们的文法写出来。
 
 ```ebnf
 expression     → literal
@@ -440,63 +302,37 @@ operator       → "==" | "!=" | "<" | "<=" | ">" | ">="
                | "+"  | "-"  | "*" | "/" ;
 ```
 
-There's one bit of extra <span name="play">metasyntax</span> here. In addition
-to quoted strings for terminals that match exact lexemes, we `CAPITALIZE`
-terminals that are a single lexeme whose text representation may vary. `NUMBER`
-is any number literal, and `STRING` is any string literal. Later, we'll do the
-same for `IDENTIFIER`.
+这里又添了一点<span name="play">元语法</span>。如果终结符要精确匹配某个词素，我们还是用带引号的字符串来写。如果终结符只匹配一个词素，但这个词素的文本可以有多种写法，我们就把终结符的名字写成大写字母（`CAPITALIZE`）。比如 `NUMBER` 表示任意一个数值字面量，`STRING` 表示任意一个字符串字面量。稍后，`IDENTIFIER` 也会用到这种写法。
 
-This grammar is actually ambiguous, which we'll see when we get to parsing it.
-But it's good enough for now.
+这套文法其实有歧义，等我们拿它做语法分析时就会看到。不过眼下已经够用了。
 
 <aside name="play">
 
-If you're so inclined, try using this grammar to generate a few expressions like
-we did with the breakfast grammar before. Do the resulting expressions look
-right to you? Can you make it generate anything wrong like `1 + / 3`?
+有兴趣的话，可以照刚才点早餐的玩法，用这套文法生成几个表达式。结果看上去对吗？能不能想办法让它生成 `1 + / 3` 这样的错误表达式？
 
 </aside>
 
-## Implementing Syntax Trees
+## 实现语法树 <!-- #implementing-syntax-trees -->
 
-Finally, we get to write some code. That little expression grammar is our
-skeleton. Since the grammar is recursive -- note how `grouping`, `unary`, and
-`binary` all refer back to `expression` -- our data structure will form a tree.
-Since this structure represents the syntax of our language, it's called a <span
-name="ast">**syntax tree**</span>.
+终于可以写点代码了。刚才那套小小的表达式文法就是骨架。注意，`grouping`、`unary` 和 `binary` 都引用了 `expression`。文法是递归的，所对应的数据结构也就形成了一棵树。因为这棵树表示语言的语法，所以叫作<span name="ast">**语法树**</span>。
 
 <aside name="ast">
 
-In particular, we're defining an **abstract syntax tree** (**AST**). In a
-**parse tree**, every single grammar production becomes a node in the tree. An
-AST elides productions that aren't needed by later phases.
+确切地说，我们定义的是一棵**抽象语法树**（**AST**）。在**分析树**中，每次应用一条文法产生式都会在树上留下一个节点。抽象语法树则省去了后续阶段用不到的那些产生式对应的节点。
 
 </aside>
 
-Our scanner used a single Token class to represent all kinds of lexemes. To
-distinguish the different kinds -- think the number `123` versus the string
-`"123"` -- we included a simple TokenType enum. Syntax trees are not so <span
-name="token-data">homogeneous</span>. Unary expressions have a single operand,
-binary expressions have two, and literals have none.
+扫描器只用一个 Token 类就能表示各种词素。为了区分不同的种类，比如数值 `123` 和字符串 `"123"`，我们加了个简单的 TokenType 枚举。语法树的各类节点可就没这么<span name="token-data">整齐划一</span>了。一元表达式有一个操作数，二元表达式有两个，字面量一个也没有。
 
-We *could* mush that all together into a single Expression class with an
-arbitrary list of children. Some compilers do. But I like getting the most out
-of Java's type system. So we'll define a base class for expressions. Then, for
-each kind of expression -- each production under `expression` -- we create a
-subclass that has fields for the nonterminals specific to that rule. This way,
-we get a compile error if we, say, try to access the second operand of a unary
-expression.
+我们*可以*把它们全塞进一个 Expression 类，给它配个长度不限的子节点列表。有些编译器就是这么做的。不过，我更喜欢把 Java 的类型系统利用起来。先定义一个表达式基类，然后为每一种表达式，也就是 `expression` 下面的每个候选产生式，各建一个子类。规则里有哪些特定的非终结符，子类里就放哪些相应的字段。这样，假如我们想访问一元表达式的第二个操作数，编译器就会报错。
 
 <aside name="token-data">
 
-Tokens aren't entirely homogeneous either. Tokens for literals store the value,
-but other kinds of lexemes don't need that state. I have seen scanners that use
-different classes for literals and other kinds of lexemes, but I figured I'd
-keep things simpler.
+词法单元也不全是一个样。表示字面量的词法单元要存储值，其他种类的词素就用不着这份状态。我也见过有的扫描器给字面量和其他词素用了不同的类，不过我觉得这里还是简单点好。
 
 </aside>
 
-Something like this:
+大致是这个样子。
 
 ```java
 package com.craftinginterpreters.lox;
@@ -514,156 +350,101 @@ abstract class Expr { // [expr]
     final Expr right;
   }
 
-  // Other expressions...
+  // 其他表达式……
 }
 ```
 
 <aside name="expr">
 
-I avoid abbreviations in my code because they trip up a reader who doesn't know
-what they stand for. But in compilers I've looked at, "Expr" and "Stmt" are so
-ubiquitous that I may as well start getting you used to them now.
+写代码时我尽量不用缩写，不知道全称的读者很容易被绊住。可我读过的编译器代码里，Expr（表达式）和 Stmt（语句）这两个缩写实在太常见了，索性从现在起就让你习惯它们吧。
 
 </aside>
 
-Expr is the base class that all expression classes inherit from. As you can see
-from `Binary`, the subclasses are nested inside of it. There's no technical need
-for this, but it lets us cram all of the classes into a single Java file.
+所有表达式类都继承自基类 Expr。拿 `Binary` 来看，子类就嵌套在基类里面。技术上倒没什么非这么做不可的理由，只是这样一来，所有的类就能装进同一个 Java 文件了。
 
-### Disoriented objects
+### 对象找不着方向了 <!-- #disoriented-objects -->
 
-You'll note that, much like the Token class, there aren't any methods here. It's
-a dumb structure. Nicely typed, but merely a bag of data. This feels strange in
-an object-oriented language like Java. Shouldn't the class *do stuff*?
+你会发现，这里跟 Token 类差不多，一个方法都没有。类型倒是标得清清楚楚，可终归只是个装数据的袋子，自己什么也不干。在 Java 这种面向对象的语言里，这看着有点怪。类不该*干点儿什么*吗？
 
-The problem is that these tree classes aren't owned by any single domain. Should
-they have methods for parsing since that's where the trees are created? Or
-interpreting since that's where they are consumed? Trees span the border between
-those territories, which means they are really owned by *neither*.
+问题在于，这些语法树节点类并不专属于哪个环节。树是语法分析时创建的，类里就该有做语法分析的方法吗？树是解释执行时用的，那是不是该有解释执行的方法？语法树正好坐落在这两个地盘的交界处，严格说来，它*哪一边也不属于*。
 
-In fact, these types exist to enable the parser and interpreter to
-*communicate*. That lends itself to types that are simply data with no
-associated behavior. This style is very natural in functional languages like
-Lisp and ML where *all* data is separate from behavior, but it feels odd in
-Java.
+实际上，这些类型存在的目的，是让语法分析器和解释器能够*交换信息*。用只包含数据、不附带行为的类型来做这件事，再合适不过了。在 Lisp 和 ML 这样的函数式语言里，*所有*数据都跟行为分开，这种风格再自然不过。可在 Java 里，就显得有点别扭。
 
-Functional programming aficionados right now are jumping up to exclaim "See!
-Object-oriented languages are a bad fit for an interpreter!" I won't go that
-far. You'll recall that the scanner itself was admirably suited to
-object-orientation. It had all of the mutable state to keep track of where it
-was in the source code, a well-defined set of public methods, and a handful of
-private helpers.
+读到这儿，函数式编程的拥趸们怕是已经跳起来嚷嚷了：“看吧！面向对象语言就不适合写解释器！”我倒不至于下这样的结论。还记得吗？前面写的扫描器跟面向对象就很合拍。它有一组可变的状态来跟踪自己在源码里的位置，有一组职责分明的公开方法，还有几个私有的辅助方法。
 
-My feeling is that each phase or part of the interpreter works fine in an
-object-oriented style. It is the data structures that flow between them that are
-stripped of behavior.
+依我看，解释器的各个阶段、各个部件，用面向对象的风格来写都挺合适。真正剥离了行为的，是在这些部件之间传递的数据结构。
 
-### Metaprogramming the trees
+### 用元编程生成语法树节点类 <!-- #metaprogramming-the-trees -->
 
-Java can express behavior-less classes, but I wouldn't say that it's
-particularly great at it. Eleven lines of code to stuff three fields in an
-object is pretty tedious, and when we're all done, we're going to have 21 of
-these classes.
+Java 能写出不带行为的类，可要说它特别擅长这事儿，那还真谈不上。往一个对象里装三个字段，就得写上十一行代码，实在烦琐。而等我们全部写完时，这样的类一共有 21 个。
 
-I don't want to waste your time or my ink writing all that down. Really, what is
-the essence of each subclass? A name, and a list of typed fields. That's it.
-We're smart language hackers, right? Let's <span
-name="automate">automate</span>.
+我可不想把你的时间和我的墨水都浪费在抄这些代码上。仔细想想，每个子类最核心的信息是什么？一个名字，一份标明类型的字段清单。就这些。咱们可是聪明的语言开发者，对吧？那就让它<span name="automate">自动化</span>！
 
 <aside name="automate">
 
-Picture me doing an awkward robot dance when you read that. "AU-TO-MATE."
+读到这里，请想象我正笨手笨脚地跳着机械舞，一字一顿地说：“自——动——化。”
 
 </aside>
 
-Instead of tediously handwriting each class definition, field declaration,
-constructor, and initializer, we'll hack together a <span
-name="python">script</span> that does it for us. It has a description of each
-tree type -- its name and fields -- and it prints out the Java code needed to
-define a class with that name and state.
+类定义、字段声明、构造方法、初始化代码，挨个儿手写太烦人了。我们来攒个<span name="python">脚本</span>，让它替我们干。脚本里有每种树节点的描述，也就是名字和字段。它会根据这些信息输出对应的 Java 代码，定义一个具有相应名字和状态的类。
 
-This script is a tiny Java command-line app that generates a file named
-"Expr.java":
+这个脚本是个很小的 Java 命令行程序，用来生成一个叫作“Expr.java”的文件。
 
 <aside name="python">
 
-I got the idea of scripting the syntax tree classes from Jim Hugunin, creator of
-Jython and IronPython.
+用脚本生成语法树节点类的点子，是我从 Jython 和 IronPython 的创造者吉姆·休古宁那里学来的。
 
-An actual scripting language would be a better fit for this than Java, but I'm
-trying not to throw too many languages at you.
+干这活儿，正经的脚本语言比 Java 更合适。不过，我尽量不想一下子让你应付太多门语言。
 
 </aside>
 
 ^code generate-ast
 
-Note that this file is in a different package, `.tool` instead of `.lox`. This
-script isn't part of the interpreter itself. It's a tool *we*, the people
-hacking on the interpreter, run ourselves to generate the syntax tree classes.
-When it's done, we treat "Expr.java" like any other file in the implementation.
-We are merely automating how that file gets authored.
+注意，这个文件放在另一个包里，用的是 `.tool`，而非 `.lox`。这个脚本不属于解释器本身。它是*我们*这些写解释器的人自己运行的工具，用来生成语法树节点类。生成之后，“Expr.java”就跟解释器的其他源文件一样了。我们只是把编写这个文件的过程自动化了。
 
-To generate the classes, it needs to have some description of each type and its
-fields.
+要生成这些类，脚本得先知道各个类型和字段的描述。
 
 ^code call-define-ast (1 before, 1 after)
 
-For brevity's sake, I jammed the descriptions of the expression types into
-strings. Each is the name of the class followed by `:` and the list of fields,
-separated by commas. Each field has a type and a name.
+为了简短起见，我把各个表达式类型的描述都塞进了字符串。开头是类名，后面跟一个 `:`，再后面是用逗号分隔的字段列表。每个字段都有类型和名字。
 
-The first thing `defineAst()` needs to do is output the base Expr class.
+`defineAst()` 的第一项任务是输出基类 Expr。
 
 ^code define-ast
 
-When we call this, `baseName` is "Expr", which is both the name of the class and
-the name of the file it outputs. We pass this as an argument instead of
-hardcoding the name because we'll add a separate family of classes later for
-statements.
+调用这个方法时，`baseName` 的值是“Expr”。它既是类名，也是输出文件去掉扩展名之后的名字。之所以把名字当作实参传进来，没有直接写死，是因为稍后我们还要为语句生成另一整套类。
 
-Inside the base class, we define each subclass.
+接下来，在基类里面逐一定义子类。
 
 ^code nested-classes (2 before, 1 after)
 
 <aside name="robust">
 
-This isn't the world's most elegant string manipulation code, but that's fine.
-It only runs on the exact set of class definitions we give it. Robustness ain't
-a priority.
+这段字符串处理代码离世上最优雅的写法还差得远，不过没关系。它只会处理我们给定的这一组类定义，健壮性在这里没那么要紧。
 
 </aside>
 
-That code, in turn, calls:
+这段代码又会调用下面这个方法。
 
 ^code define-type
 
-There we go. All of that glorious Java boilerplate is done. It declares each
-field in the class body. It defines a constructor for the class with parameters
-for each field and initializes them in the body.
+大功告成。一大堆 Java 样板代码就这么写完了。脚本在类体里声明各个字段，再为类定义一个构造方法。每个字段对应一个形参，构造方法的主体则用这些形参初始化相应的字段。
 
-Compile and run this Java program now and it <span name="longer">blasts</span>
-out a new &ldquo;.java" file containing a few dozen lines of code. That file's
-about to get even longer.
+这就把 Java 程序编译运行起来吧。它会<span name="longer">一口气吐出</span>一个新的“.java”文件，里面有几十行代码。再过一会儿，这个文件还会变得更长。
 
 <aside name="longer">
 
-[Appendix II][] contains the code generated by this script once we've finished
-implementing jlox and defined all of its syntax tree nodes.
+[附录二][appendix ii]列出了完成 jlox、定义好全部语法树节点后，这个脚本生成的代码。
 
 [appendix ii]: appendix-ii.html
 
 </aside>
 
-## Working with Trees
+## 怎样处理语法树 <!-- #working-with-trees -->
 
-Put on your imagination hat for a moment. Even though we aren't there yet,
-consider what the interpreter will do with the syntax trees. Each kind of
-expression in Lox behaves differently at runtime. That means the interpreter
-needs to select a different chunk of code to handle each expression type. With
-tokens, we can simply switch on the TokenType. But we don't have a "type" enum
-for the syntax trees, just a separate Java class for each one.
+先发挥一下想象力。虽然还没写到解释执行那一步，不妨想想解释器拿到语法树后要做些什么。Lox 里每种表达式在运行时的行为都不一样。也就是说，解释器得为不同类型的表达式选出不同的代码来执行。对于词法单元，直接根据 TokenType 写个 switch 就行。可语法树节点没有表示“类型”的枚举，每种节点只有一个独立的 Java 类。
 
-We could write a long chain of type tests:
+我们可以写上一长串类型判断。
 
 ```java
 if (expr instanceof Expr.Binary) {
@@ -673,348 +454,219 @@ if (expr instanceof Expr.Binary) {
 } else // ...
 ```
 
-But all of those sequential type tests are slow. Expression types whose names
-are alphabetically later would take longer to execute because they'd fall
-through more `if` cases before finding the right type. That's not my idea of an
-elegant solution.
+可是，这样挨个测试类型很慢。要是按字母顺序来写，名字越靠后的表达式，执行起来就越费时间，因为要多经过几个 `if` 分支才能找到正确的类型。我可不觉得这算什么优雅的办法。
 
-We have a family of classes and we need to associate a chunk of behavior with
-each one. The natural solution in an object-oriented language like Java is to
-put those behaviors into methods on the classes themselves. We could add an
-abstract <span name="interpreter-pattern">`interpret()`</span> method on Expr
-which each subclass would then implement to interpret itself.
+我们手里有一组类，需要给每个类配上一段行为。在 Java 这样的面向对象语言里，最自然的办法就是把行为写成各个类自己的方法。可以在 Expr 上加一个抽象方法 <span name="interpreter-pattern">`interpret()`</span>，再让各个子类去实现它，自己解释自己。
 
 <aside name="interpreter-pattern">
 
-This exact thing is literally called the ["Interpreter pattern"][interp] in
-*Design Patterns: Elements of Reusable Object-Oriented Software*, by Erich
-Gamma, et al.
+埃里希·伽马等人所著的《*设计模式：可复用面向对象软件的基础*》里，这套做法就叫作“[解释器模式][interp]”。
 
 [interp]: https://en.wikipedia.org/wiki/Interpreter_pattern
 
 </aside>
 
-This works alright for tiny projects, but it scales poorly. Like I noted before,
-these tree classes span a few domains. At the very least, both the parser and
-interpreter will mess with them. As [you'll see later][resolution], we need to
-do name resolution on them. If our language was statically typed, we'd have a
-type checking pass.
+在小项目里这样做还行，规模一大就不灵了。前面说过，语法树节点类横跨好几个领域。至少语法分析器和解释器都会跟它们打交道。[后面还会看到][resolution]，我们得在语法树上做名称解析。要是语言采用静态类型，还得再遍历一遍做类型检查。
 
 [resolution]: resolving-and-binding.html
 
-If we added instance methods to the expression classes for every one of those
-operations, that would smush a bunch of different domains together. That
-violates [separation of concerns][] and leads to hard-to-maintain code.
+如果每做一种操作都要在表达式类里加一个实例方法，许多不同领域的代码就会挤作一团。这违反了[关注点分离][separation of concerns]原则，代码也就难以维护了。
 
 [separation of concerns]: https://en.wikipedia.org/wiki/Separation_of_concerns
 
-### The expression problem
+### 表达式问题 <!-- #the-expression-problem -->
 
-This problem is more fundamental than it may seem at first. We have a handful of
-types, and a handful of high-level operations like "interpret". For each pair of
-type and operation, we need a specific implementation. Picture a table:
+这个问题比乍看上去要根本得多。我们有若干种类型，还有若干种像“解释执行”这样的高层操作。每一种类型和每一种操作配成一对，都需要一份具体的实现。想象有这么一张表。
 
-<img src="image/representing-code/table.png" alt="A table where rows are labeled with expression classes, and columns are function names." />
+<img src="image/representing-code/table.png" alt="表的各行是二元表达式、分组、字面量和一元表达式，各列是解释执行、名称解析和分析等操作。" />
 
-Rows are types, and columns are operations. Each cell represents the unique
-piece of code to implement that operation on that type.
+行代表类型，列代表操作。每个单元格里放着一段专门的代码，负责在这一行的类型上实现这一列的操作。
 
-An object-oriented language like Java assumes that all of the code in one row
-naturally hangs together. It figures all the things you do with a type are
-likely related to each other, and the language makes it easy to define them
-together as methods inside the same class.
+Java 这样的面向对象语言认为，同一行里的代码天然就该待在一起。针对同一种类型能做的各种操作，彼此之间很可能有关联。于是，语言让你很方便地把它们写成方法，一起定义在同一个类里。
 
-<img src="image/representing-code/rows.png" alt="The table split into rows for each class." />
+<img src="image/representing-code/rows.png" alt="把表格按行切开，每个类占一行。增加一个类，就在底下加一行。" />
 
-This makes it easy to extend the table by adding new rows. Simply define a new
-class. No existing code has to be touched. But imagine if you want to add a new
-*operation* -- a new column. In Java, that means cracking open each of those
-existing classes and adding a method to it.
+这样，要给表格添一行就很容易了。只管定义一个新类，已有的代码一行也不用动。可要是你想加一种新*操作*，也就是添一列呢？在 Java 里，你就得把已有的类一个个打开，挨个儿加上一个方法。
 
-Functional paradigm languages in the <span name="ml">ML</span> family flip that
-around. There, you don't have classes with methods. Types and functions are
-totally distinct. To implement an operation for a number of different types, you
-define a single function. In the body of that function, you use *pattern
-matching* -- sort of a type-based switch on steroids -- to implement the
-operation for each type all in one place.
+<span name="ml">ML</span> 家族的函数式语言正好反过来。那里没有自带方法的类，类型和函数是分开的。要为好几种类型实现同一种操作，只需定义一个函数。在函数体里用*模式匹配*，就能把针对各个类型的实现全写在一处。你可以把模式匹配想象成一个威力加强版的、按类型分支的 switch。
 
 <aside name="ml">
 
-ML, short for "metalanguage" was created by Robin Milner and friends and forms
-one of the main branches in the great programming language family tree. Its
-children include SML, Caml, OCaml, Haskell, and F#. Even Scala, Rust, and Swift
-bear a strong resemblance.
+ML 是 metalanguage（元语言）的缩写，由罗宾·米尔纳等人创造，在编程语言这棵庞大的家族树上自成一大支。它的后代有 SML、Caml、OCaml、Haskell 和 F#。就连 Scala、Rust 和 Swift，也跟它颇有几分神似。
 
-Much like Lisp, it is one of those languages that is so full of good ideas that
-language designers today are still rediscovering them over forty years later.
+跟 Lisp 一样，ML 里好点子多得不得了，以至于四十多年后的今天，语言设计者还在不断地重新发现它们。
 
 </aside>
 
-This makes it trivial to add new operations -- simply define another function
-that pattern matches on all of the types.
+这样，要添一种新操作就轻而易举了。再定义一个函数，在里面对所有类型做模式匹配就行。
 
-<img src="image/representing-code/columns.png" alt="The table split into columns for each function." />
+<img src="image/representing-code/columns.png" alt="把表格按列切开，每个模式匹配函数占一列。增加一个函数，就在右边加一列。" />
 
-But, conversely, adding a new type is hard. You have to go back and add a new
-case to all of the pattern matches in all of the existing functions.
+可反过来，想加一种新类型就麻烦了。你得回去把已有的函数都找出来，给里面的每处模式匹配添一个新分支。
 
-Each style has a certain "grain" to it. That's what the paradigm name literally
-says -- an object-oriented language wants you to *orient* your code along the
-rows of types. A functional language instead encourages you to lump each
-column's worth of code together into a *function*.
+每种风格都有自己的“纹理”，顺纹下刀才省劲。编程范式的名字本身就点出了这一点。面向对象的语言希望代码*面向*各个类型，按行组织。函数式语言则鼓励你把一整列代码收进一个*函数*里。
 
-A bunch of smart language nerds noticed that neither style made it easy to add
-*both* rows and columns to the <span name="multi">table</span>. They called this
-difficulty the "expression problem" because -- like we are now -- they first ran
-into it when they were trying to figure out the best way to model expression
-syntax tree nodes in a compiler.
+一群聪明的编程语言迷注意到，无论选哪种风格，都很难做到给这张<span name="multi">表</span>加行、加列*两头都方便*。他们把这个难题叫作“表达式问题”（expression problem）。为什么是“表达式”呢？因为他们头一回撞上这个难题时，跟我们现在一样，正在琢磨怎样给编译器里的表达式语法树节点建模才最合适。
 
 <aside name="multi">
 
-Languages with *multimethods*, like Common Lisp's CLOS, Dylan, and Julia do
-support adding both new types and operations easily. What they typically
-sacrifice is either static type checking, or separate compilation.
+有些语言支持*多重方法*（multimethod），比如 Common Lisp 的对象系统 CLOS、Dylan 和 Julia，用它们确实可以很方便地添加新类型和新操作。通常得付出的代价是放弃静态类型检查，或是放弃独立编译。
 
 </aside>
 
-People have thrown all sorts of language features, design patterns, and
-programming tricks to try to knock that problem down but no perfect language has
-finished it off yet. In the meantime, the best we can do is try to pick a
-language whose orientation matches the natural architectural seams in the
-program we're writing.
+人们为了解决这个难题，各种语言特性、设计模式、编程技巧都用上了，迄今还没有一门完美的语言能将它彻底解决。在那之前，我们能做的就是尽量挑一门语言，让它擅长的代码组织方式跟程序本身的结构合拍。
 
-Object-orientation works fine for many parts of our interpreter, but these tree
-classes rub against the grain of Java. Fortunately, there's a design pattern we
-can bring to bear on it.
+解释器的许多部分用面向对象的方式写都很顺手，偏偏这几种树节点类得逆着 Java 的纹理下刀。好在，有个设计模式能帮上忙。
 
-### The Visitor pattern
+### 访问者模式 <!-- #the-visitor-pattern -->
 
-The **Visitor pattern** is the most widely misunderstood pattern in all of
-*Design Patterns*, which is really saying something when you look at the
-software architecture excesses of the past couple of decades.
+整本《*设计模式*》里，遭到误解最多的，大概要数**访问者模式**（Visitor pattern）了。想想过去几十年里软件架构界闹过的种种过火之举，要拿下这个头衔可真不容易。
 
-The trouble starts with terminology. The pattern isn't about "visiting", and the
-"accept" method in it doesn't conjure up any helpful imagery either. Many think
-the pattern has to do with traversing trees, which isn't the case at all. We
-*are* going to use it on a set of classes that are tree-like, but that's a
-coincidence. As you'll see, the pattern works as well on a single object.
+麻烦就从名字开始。这个模式的要点跟“访问”没什么关系，里面那个叫“接受”（accept）的方法，也很难让人联想到什么有用的画面。许多人以为它是用来遍历树的，完全不是这么回事。我们*确实*要把它用在一组呈树形关系的类上，可那纯属巧合。马上你就会看到，哪怕只有一个对象，这个模式也照样好使。
 
-The Visitor pattern is really about approximating the functional style within an
-OOP language. It lets us add new columns to that table easily. We can define all
-of the behavior for a new operation on a set of types in one place, without
-having to touch the types themselves. It does this the same way we solve almost
-every problem in computer science: by adding a layer of indirection.
+访问者模式的实质，是在面向对象语言里借用函数式编程组织代码的方式。它让我们能很方便地给那张表添上新的一列。要为一组类型增加一种新操作，所有相关行为都能集中定义在一处，不用改动这些类型本身。所用的办法跟计算机科学里解决几乎所有问题的办法一样，增加一层间接调用。
 
-Before we apply it to our auto-generated Expr classes, let's walk through a
-simpler example. Say we have two kinds of pastries: <span
-name="beignet">beignets</span> and crullers.
+先不急着把它用到自动生成的 Expr 类上，来看个更简单的例子。假设我们有两种油炸点心，<span name="beignet">贝涅饼</span>（beignet）和扭结甜甜圈（cruller）。
 
 <aside name="beignet">
 
-A beignet (pronounced "ben-yay", with equal emphasis on both syllables) is a
-deep-fried pastry in the same family as doughnuts. When the French colonized
-North America in the 1700s, they brought beignets with them. Today, in the US,
-they are most strongly associated with the cuisine of New Orleans.
+贝涅饼是一种和甜甜圈同宗的油炸面点。beignet 读起来近似“贝涅”，两个音节的重音差不多。18 世纪法国人到北美殖民时，把贝涅饼也带了过去。如今在美国，一说起贝涅饼，人们最先想到的就是新奥尔良的美食。
 
-My preferred way to consume them is fresh out of the fryer at Café du Monde,
-piled high in powdered sugar, and washed down with a cup of café au lait while I
-watch tourists staggering around trying to shake off their hangover from the
-previous night's revelry.
+我最喜欢的吃法，是在新奥尔良的世界咖啡馆点一份刚出锅的，上面堆着厚厚一层糖粉。就着一杯牛奶咖啡，边吃边看游客们脚步踉跄地走来走去，努力摆脱前一夜狂欢留下的宿醉。
 
 </aside>
 
 ^code pastries (no location)
 
-We want to be able to define new pastry operations -- cooking them, eating them,
-decorating them, etc. -- without having to add a new method to each class every
-time. Here's how we do it. First, we define a separate interface.
+我们希望随时能给点心添加新操作，比如制作、品尝、装饰，等等，又不想每次都得给每个类添一个新方法。办法如下。先单独定义一个接口。
 
 ^code pastry-visitor (no location)
 
 <aside name="overload">
 
-In *Design Patterns*, both of these methods are confusingly named `visit()`, and
-they rely on overloading to distinguish them. This leads some readers to think
-that the correct visit method is chosen *at runtime* based on its parameter
-type. That isn't the case. Unlike over*riding*, over*loading* is statically
-dispatched at compile time.
+《*设计模式*》把这两个方法都叫作 `visit()`，靠重载来区分，很容易让人迷惑。有些读者因此以为，程序会在*运行时*根据参数的类型选中正确的访问方法。其实不然。在 Java 里，方法*重写*可以在运行时分派，而方法*重载*是在编译时静态决定的。
 
-Using distinct names for each method makes the dispatch more obvious, and also
-shows you how to apply this pattern in languages that don't support overloading.
+给各个方法起不同的名字，分派过程一目了然。你也能看出，在不支持重载的语言里该怎样应用这个模式。
 
 </aside>
 
-Each operation that can be performed on pastries is a new class that implements
-that interface. It has a concrete method for each type of pastry. That keeps the
-code for the operation on both types all nestled snugly together in one class.
+每给点心增加一种操作，就新建一个实现该接口的类。对于每种点心，它都提供一个具体的方法。这样，同一种操作在两类点心上的实现，就能舒舒服服地待在同一个类里了。
 
-Given some pastry, how do we route it to the correct method on the visitor based
-on its type? Polymorphism to the rescue! We add this method to Pastry:
+现在，拿到一块点心，怎么根据它的类型找到访问者上对应的方法呢？有请多态来救场！我们给 Pastry 加上这个方法。
 
 ^code pastry-accept (1 before, 1 after, no location)
 
-Each subclass implements it.
+每个子类都来实现它。先是贝涅饼。
 
 ^code beignet-accept (1 before, 1 after, no location)
 
-And:
+再是扭结甜甜圈。
 
 ^code cruller-accept (1 before, 1 after, no location)
 
-To perform an operation on a pastry, we call its `accept()` method and pass in
-the visitor for the operation we want to execute. The pastry -- the specific
-subclass's overriding implementation of `accept()` -- turns around and calls the
-appropriate visit method on the visitor and passes *itself* to it.
+要对一块点心执行某项操作，就调用它的 `accept()` 方法，把代表这项操作的访问者传进去。接着，点心这边，也就是具体子类重写的 `accept()` 方法，反过来调用访问者上相应的访问方法，并把*自己*传过去。
 
-That's the heart of the trick right there. It lets us use polymorphic dispatch
-on the *pastry* classes to select the appropriate method on the *visitor* class.
-In the table, each pastry class is a row, but if you look at all of the methods
-for a single visitor, they form a *column*.
+诀窍就在这里。我们借助*点心*类上的多态分派，选中了*访问者*类上恰当的方法。在表格里，每个点心类占一行。可把同一个访问者里的所有方法放到一起看，它们恰好组成了*一列*。
 
-<img src="image/representing-code/visitor.png" alt="Now all of the cells for one operation are part of the same class, the visitor." />
+<img src="image/representing-code/visitor.png" alt="两种点心各自的 accept() 都把操作转交给 PastryVisitor，分别调用 visitBeignet() 和 visitCruller()。" />
 
-We added one `accept()` method to each class, and we can use it for as many
-visitors as we want without ever having to touch the pastry classes again. It's
-a clever pattern.
+每个类只需加一个 `accept()` 方法，从此想写多少种访问者都行，再也不用改点心类了。挺巧妙吧。
 
-### Visitors for expressions
+### 为表达式编写访问者 <!-- #visitors-for-expressions -->
 
-OK, let's weave it into our expression classes. We'll also <span
-name="context">refine</span> the pattern a little. In the pastry example, the
-visit and `accept()` methods don't return anything. In practice, visitors often
-want to define operations that produce values. But what return type should
-`accept()` have? We can't assume every visitor class wants to produce the same
-type, so we'll use generics to let each implementation fill in a return type.
+好，来把这个模式融入表达式类。顺手再做一点<span name="context">改进</span>。在点心的例子里，访问方法和 `accept()` 方法都没有返回值。可实际使用中，访问者定义的操作往往需要产生一个值。那么，`accept()` 的返回类型该是什么？我们不能假定每种访问者都想返回同一类型的值，所以要用泛型，让各个实现自己填上返回类型。
 
 <aside name="context">
 
-Another common refinement is an additional "context" parameter that is passed to
-the visit methods and then sent back through as a parameter to `accept()`. That
-lets operations take an additional parameter. The visitors we'll define in the
-book don't need that, so I omitted it.
+另一个常见的改进是额外传一个“上下文”参数给访问方法，访问方法往下调用 `accept()` 时，再把它作为实参传回去。这样，操作就能多接收一个参数。书里的访问者用不着它，我就省了。
 
 </aside>
 
-First, we define the visitor interface. Again, we nest it inside the base class
-so that we can keep everything in one file.
+首先定义访问者接口。照例，把它嵌套在基类里，好让所有代码都能放在一个文件中。
 
 ^code call-define-visitor (2 before, 1 after)
 
-That function generates the visitor interface.
+这个函数负责生成访问者接口。
 
 ^code define-visitor
 
-Here, we iterate through all of the subclasses and declare a visit method for
-each one. When we define new expression types later, this will automatically
-include them.
+这里我们遍历所有子类，为每一个子类声明一个访问方法。以后定义了新的表达式类型，它们也会自动包括在内。
 
-Inside the base class, we define the abstract `accept()` method.
+在基类里，定义抽象方法 `accept()`。
 
 ^code base-accept-method (2 before, 1 after)
 
-Finally, each subclass implements that and calls the right visit method for its
-own type.
+最后，让每个子类都实现这个方法，并在其中调用与自身类型相应的访问方法。
 
 ^code accept-method (1 before, 2 after)
 
-There we go. Now we can define operations on expressions without having to muck
-with the classes or our generator script. Compile and run this generator script
-to output an updated "Expr.java" file. It contains a generated Visitor
-interface and a set of expression node classes that support the Visitor pattern
-using it.
+好了。现在我们可以为表达式定义新操作，既不用碰那些类，也不用改生成器脚本。把生成器脚本编译运行一遍，输出更新后的“Expr.java”文件。其中会有一个自动生成的 Visitor 接口，以及一组通过这个接口支持访问者模式的表达式节点类。
 
-Before we end this rambling chapter, let's implement that Visitor interface and
-see the pattern in action.
+这一章东拉西扯讲了不少。收尾之前，我们来实现一次 Visitor 接口，看看这个模式实际用起来怎么样。
 
-## A (Not Very) Pretty Printer
+## 不怎么美观的美化打印器 <!-- #a-not-very-pretty-printer -->
 
-When we debug our parser and interpreter, it's often useful to look at a parsed
-syntax tree and make sure it has the structure we expect. We could inspect it in
-the debugger, but that can be a chore.
+调试语法分析器和解释器时，我们经常需要看一眼分析出来的语法树，确认结构跟预期相符。用调试器也能看，可有时要点来点去，怪麻烦的。
 
-Instead, we'd like some code that, given a syntax tree, produces an unambiguous
-string representation of it. Converting a tree to a string is sort of the
-opposite of a parser, and is often called "pretty printing" when the goal is to
-produce a string of text that is valid syntax in the source language.
+我们更想写一段代码，给它一棵语法树，它就能生成一串毫无歧义地表示这棵树的文字。把树变成字符串，有点像把语法分析器倒过来用。如果目标是生成一段符合源语言语法、排版好看的文本，这个过程通常叫作“美化打印”（pretty printing）。
 
-That's not our goal here. We want the string to very explicitly show the nesting
-structure of the tree. A printer that returned `1 + 2 * 3` isn't super helpful
-if what we're trying to debug is whether operator precedence is handled
-correctly. We want to know if the `+` or `*` is at the top of the tree.
+不过，我们这次另有目的。我们想让字符串明明白白地呈现出树的嵌套结构。假如正在排查运算符优先级处理得对不对，打印器原样吐出 `1 + 2 * 3`，那可帮不上什么忙。我们想知道的是，树根上究竟是 `+` 还是 `*`。
 
-To that end, the string representation we produce isn't going to be Lox syntax.
-Instead, it will look a lot like, well, Lisp. Each expression is explicitly
-parenthesized, and all of its subexpressions and tokens are contained in that.
+因此，我们生成的字符串不会采用 Lox 语法。它看起来会很像……嗯，Lisp。每个表达式都显式加上一对圆括号，所有子表达式和词法单元都装进这对括号里。
 
-Given a syntax tree like:
+假设有这样一棵语法树。
 
-<img src="image/representing-code/expression.png" alt="An example syntax tree." />
+<img src="image/representing-code/expression.png" alt="一棵示例语法树，乘法的左操作数是对 123 取负，右操作数是加了括号的 45.67。" />
 
-It produces:
+打印出来就是这样。
 
 ```text
 (* (- 123) (group 45.67))
 ```
 
-Not exactly "pretty", but it does show the nesting and grouping explicitly. To
-implement this, we define a new class.
+说不上多“美观”，但嵌套和分组的关系确实一清二楚。为了实现这个功能，我们定义一个新类。
 
 ^code ast-printer
 
-As you can see, it implements the visitor interface. That means we need visit
-methods for each of the expression types we have so far.
+如你所见，它实现了访问者接口。也就是说，目前已有的每种表达式类型，我们都得为它写一个访问方法。
 
 ^code visit-methods (2 before, 1 after)
 
-Literal expressions are easy -- they convert the value to a string with a little
-check to handle Java's `null` standing in for Lox's `nil`. The other expressions
-have subexpressions, so they use this `parenthesize()` helper method:
+字面量表达式很好办，把值转换成字符串就行。只需额外判断一下，处理好用 Java 的 `null` 代表 Lox 的 `nil` 这种情况。其他几种表达式都带有子表达式，因此要用到一个辅助方法 `parenthesize()`。
 
 ^code print-utilities
 
-It takes a name and a list of subexpressions and wraps them all up in
-parentheses, yielding a string like:
+它接收一个名字和一组子表达式，把它们一起包进圆括号里，得到下面这样的字符串。
 
 ```text
 (+ 1 2)
 ```
 
-Note that it calls `accept()` on each subexpression and passes in itself. This
-is the <span name="tree">recursive</span> step that lets us print an entire
-tree.
+注意，它对每个子表达式都调用了 `accept()`，把自己作为访问者传进去。正是这一步<span name="tree">递归</span>调用，让我们得以打印整棵树。
 
 <aside name="tree">
 
-This recursion is also why people think the Visitor pattern itself has to do
-with trees.
+也正是因为经常看到这样的递归，大家才会以为访问者模式本身就跟树有关。
 
 </aside>
 
-We don't have a parser yet, so it's hard to see this in action. For now, we'll
-hack together a little `main()` method that manually instantiates a tree and
-prints it.
+还没有语法分析器，想看看实际效果有点难。先随手写个小小的 `main()` 方法，自己动手创建一棵树，把它打印出来。
 
 ^code printer-main
 
-If we did everything right, it prints:
+如果一切顺利，它就会打印出下面的结果。
 
 ```text
 (* (- 123) (group 45.67))
 ```
 
-You can go ahead and delete this method. We won't need it. Also, as we add new
-syntax tree types, I won't bother showing the necessary visit methods for them
-in AstPrinter. If you want to (and you want the Java compiler to not yell at
-you), go ahead and add them yourself. It will come in handy in the next chapter
-when we start parsing Lox code into syntax trees. Or, if you don't care to
-maintain AstPrinter, feel free to delete it. We won't need it again.
+这个方法现在就可以删了，后面用不着。还有，往后每增加一种语法树节点类型，我就不再列出 AstPrinter 里要跟着加的访问方法了。愿意的话，你可以自己补上（不想让 Java 编译器冲你大喊大叫的话，最好补上）。下一章开始把 Lox 代码分析成语法树时，打印器会很有用。如果不想费心维护 AstPrinter，也尽管把整个类删掉，后面我们不会再依赖它了。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Earlier, I said that the `|`, `*`, and `+` forms we added to our grammar
-    metasyntax were just syntactic sugar. Take this grammar:
+1.  前面说过，我们给文法的元语法加上的 `|`、`*` 和 `+` 这些写法都只是语法糖。来看下面这套文法。
 
     ```ebnf
     expr → expr ( "(" ( expr ( "," expr )* )? ")" | "." IDENTIFIER )+
@@ -1022,37 +674,27 @@ maintain AstPrinter, feel free to delete it. We won't need it again.
          | NUMBER
     ```
 
-    Produce a grammar that matches the same language but does not use any of
-    that notational sugar.
+    另写一套文法，要求它描述的语言与上面完全相同，但不能使用这些简便写法。
 
-    *Bonus:* What kind of expression does this bit of grammar encode?
+    *加分题*：这几条文法规则描述的是哪一类表达式？
 
-1.  The Visitor pattern lets you emulate the functional style in an
-    object-oriented language. Devise a complementary pattern for a functional
-    language. It should let you bundle all of the operations on one type
-    together and let you define new types easily.
+1.  访问者模式能让你在面向对象语言里模拟函数式编程的风格。试着为函数式语言设计一个与之互补的模式。它应该能让你把针对同一个类型的所有操作放在一起，同时又能方便地定义新类型。
 
-    (SML or Haskell would be ideal for this exercise, but Scheme or another Lisp
-    works as well.)
+    （这道题用 SML 或 Haskell 来做最理想，不过 Scheme 或其他 Lisp 方言也行。）
 
-1.  In [reverse Polish notation][rpn] (RPN), the operands to an arithmetic
-    operator are both placed before the operator, so `1 + 2` becomes `1 2 +`.
-    Evaluation proceeds from left to right. Numbers are pushed onto an implicit
-    stack. An arithmetic operator pops the top two numbers, performs the
-    operation, and pushes the result. Thus, this:
+1.  在[逆波兰表示法][rpn]（RPN）里，二元算术运算符的两个操作数都放在运算符前面，所以 `1 + 2` 会写成 `1 2 +`。求值时从左往右读。遇到数值，就把它压入一个隐含的栈。遇到算术运算符，就从栈顶弹出两个数，执行运算，再把结果压回栈中。就拿下面这个表达式来说。
 
     ```lox
     (1 + 2) * (4 - 3)
     ```
 
-    in RPN becomes:
+    换成逆波兰表示法，就成了这样。
 
     ```lox
     1 2 + 4 3 - *
     ```
 
-    Define a visitor class for our syntax tree classes that takes an expression,
-    converts it to RPN, and returns the resulting string.
+    为我们的语法树节点类定义一个访问者类，接收一个表达式，把它转换成逆波兰表示法，再返回相应的字符串。
 
 [rpn]: https://en.wikipedia.org/wiki/Reverse_Polish_notation
 

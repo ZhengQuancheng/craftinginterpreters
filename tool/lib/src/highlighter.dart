@@ -27,7 +27,7 @@ String highlightCode(
 
   var buffer = StringBuffer();
 
-  if (format.isWeb) {
+  if (!format.isPrint) {
     buffer.write('<pre');
 
     if (preClass != null) {
@@ -47,20 +47,25 @@ String highlightCode(
 
   if (_languages[language] ?? Language.find(language)
       case var chromaLanguage?) {
-    buffer.write(
-      highlight(
-        chromaLanguage,
-        lines.join('\n'),
-        format.isPrint ? const _XmlFormatter() : _htmlFormatter,
-      ),
+    var code = highlight(
+      chromaLanguage,
+      lines.join('\n'),
+      format.isPrint ? const _XmlFormatter() : _htmlFormatter,
     );
+    // EPUB styles and aside markers use <code> for highlighted tokens.
+    if (format.isEBook) {
+      code = code
+          .replaceAll('<span ', '<code ')
+          .replaceAll('</span>', '</code>');
+    }
+    buffer.write(code);
   } else {
     buffer.writeAll(lines, '\n');
   }
 
   buffer.writeln();
 
-  if (format.isWeb) {
+  if (!format.isPrint) {
     buffer.write('</pre>');
   }
 
@@ -84,7 +89,6 @@ void checkLineLength(String line) {
 
 const _maxLineLength = 67;
 
-// TODO: For the EPUB output, should use `code` tags instead of `span`.
 final Formatter _htmlFormatter = HtmlFormatter({
   Category.annotation: 'a',
   Category.comment: 'c',

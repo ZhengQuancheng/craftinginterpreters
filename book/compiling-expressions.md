@@ -1,972 +1,593 @@
-> In the middle of the journey of our life I found myself within a dark woods
-> where the straight way was lost.
+> 人生行至半途，我发觉自己身在一片幽暗的森林里，已迷失了正路。
 >
-> <cite>Dante Alighieri, <em>Inferno</em></cite>
+> <cite>但丁·阿利吉耶里，<em>《神曲·地狱篇》</em></cite>
 
-This chapter is exciting for not one, not two, but *three* reasons. First, it
-provides the final segment of our VM's execution pipeline. Once in place, we can
-plumb the user's source code from scanning all the way through to executing it.
+这一章让人兴奋的理由，一个不够，两个也不够，足足有*三个*。首先，虚拟机整条执行流程中最后缺的一环，就在这一章补上。等它就位，用户的源代码就能从扫描开始，一路走到执行。
 
-<img src="image/compiling-expressions/pipeline.png" alt="Lowering the 'compiler' section of pipe between 'scanner' and 'VM'." />
+<img src="image/compiling-expressions/pipeline.png" alt="把标着“编译器”的一截管道吊装到“扫描器”和“虚拟机”之间。" />
 
-Second, we get to write an actual, honest-to-God *compiler*. It parses source
-code and outputs a low-level series of binary instructions. Sure, it's <span
-name="wirth">bytecode</span> and not some chip's native instruction set, but
-it's way closer to the metal than jlox was. We're about to be real language
-hackers.
+第二，我们要写一个货真价实的*编译器*了。它分析源代码的语法，输出一串底层的二进制指令。没错，输出的是<span name="wirth">字节码</span>，离某种芯片的本机指令集还有点儿距离。不过，跟 jlox 相比，已经离硬件近得多了。咱们马上就要成为真正玩转编程语言的人了。
 
 <aside name="wirth">
 
-Bytecode was good enough for Niklaus Wirth, and no one questions his street
-cred.
+字节码连尼克劳斯·维尔特都用得挺满意，谁还会怀疑他在这一行的江湖地位？
 
 </aside>
 
-<span name="pratt">Third</span> and finally, I get to show you one of my
-absolute favorite algorithms: Vaughan Pratt's "top-down operator precedence
-parsing". It's the most elegant way I know to parse expressions. It gracefully
-handles prefix operators, postfix, infix, *mixfix*, any kind of *-fix* you got.
-It deals with precedence and associativity without breaking a sweat. I love it.
+<span name="pratt">第三</span>，也是最后一个理由，我终于能给你介绍我最喜欢的算法之一，沃恩·普拉特的“自顶向下算符优先分析法”（top-down operator precedence parsing）。这是我所知道的分析表达式最优雅的办法。前缀、后缀、中缀、*混合缀*，甭管你的运算符是个什么*缀*，它都能从容应付。至于优先级和结合性，处理起来更是毫不费力。我爱极了这个算法。
 
 <aside name="pratt">
 
-Pratt parsers are a sort of oral tradition in industry. No compiler or language
-book I've read teaches them. Academia is very focused on generated parsers, and
-Pratt's technique is for handwritten ones, so it gets overlooked.
+在业界，普拉特语法分析器有点儿像一门口耳相传的手艺。我读过的编译器或编程语言书籍里，没有一本教过它。学术界的注意力大多放在自动生成的语法分析器上。普拉特的技术是给手写分析器用的，就这么被忽略了。
 
-But in production compilers, where hand-rolled parsers are common, you'd be
-surprised how many people know it. Ask where they learned it, and it's always,
-"Oh, I worked on this compiler years ago and my coworker said they took it from
-this old front end..."
+可在实际投入使用的编译器中，手写语法分析器相当常见。你会惊讶地发现，知道这门手艺的人还真不少。问他们是从哪里学的，回答总差不多，“哦，好多年前我做过一个编译器，听同事说，他们是从一个老前端里学来的……”
 
 </aside>
 
-As usual, before we get to the fun stuff, we've got some preliminaries to work
-through. You have to eat your vegetables before you get dessert. First, let's
-ditch that temporary scaffolding we wrote for testing the scanner and replace it
-with something more useful.
+照例，吃甜点之前得先把蔬菜吃完。好戏开场之前，还有几件准备工作。先拆掉为了测试扫描器临时搭的那副架子，换上些更有用的东西。
 
 ^code interpret-chunk (1 before, 1 after)
 
-We create a new empty chunk and pass it over to the compiler. The compiler will
-take the user's program and fill up the chunk with bytecode. At least, that's
-what it will do if the program doesn't have any compile errors. If it does
-encounter an error, `compile()` returns `false` and we discard the unusable
-chunk.
+我们创建一个空的字节码块，交给编译器。编译器读入用户的程序，把生成的字节码填进这个块里。要是编译过程中出过错，`compile()` 就会返回 `false`，我们把这个用不了的块丢掉。
 
-Otherwise, we send the completed chunk over to the VM to be executed. When the
-VM finishes, we free the chunk and we're done. As you can see, the signature to
-`compile()` is different now.
+否则，就把已经编译好的块交给虚拟机执行。等虚拟机执行完，释放这个块，任务完成。你也看到了，`compile()` 的函数签名变了。
 
 ^code compile-h (2 before, 2 after)
 
-We pass in the chunk where the compiler will write the code, and then
-`compile()` returns whether or not compilation succeeded. We make the same
-change to the signature in the implementation.
+我们把供编译器写入代码的块传进去，`compile()` 则返回编译是否成功。在实现文件里，也给函数签名做同样的改动。
 
 ^code compile-signature (2 before, 1 after)
 
-That call to `initScanner()` is the only line that survives this chapter. Rip
-out the temporary code we wrote to test the scanner and replace it with these
-three lines:
+对 `initScanner()` 的调用，是原来那段代码里唯一能熬过本章的一行。把当初为测试扫描器写的临时代码删掉，换成下面这三行。
 
 ^code compile-chunk (1 before, 1 after)
 
-The call to `advance()` "primes the pump" on the scanner. We'll see what it does
-soon. Then we parse a single expression. We aren't going to do statements yet,
-so that's the only subset of the grammar we support. We'll revisit this when we
-[add statements in a few chapters][globals]. After we compile the expression, we
-should be at the end of the source code, so we check for the sentinel EOF token.
+先调用 `advance()`，让扫描器读入第一个词法单元。具体怎么做，马上就会讲到。接着，分析一个表达式。这会儿还不处理语句，所以暂时只支持文法里的这一小部分。等[再过几章添加语句][globals]时，我们会回到这里。表达式编译完，源码也应该读到头了，所以最后检查一下有没有见到作为哨兵的 EOF 词法单元。
 
 [globals]: global-variables.html
 
-We're going to spend the rest of the chapter making this function work,
-especially that little `expression()` call. Normally, we'd dive right into that
-function definition and work our way through the implementation from top to
-bottom.
+这一章接下来要做的，就是让这个函数跑起来，尤其是那一行看似不起眼的 `expression()` 调用。按惯例，我们会一头扎进那个函数的定义里，自顶向下，一路把它实现出来。
 
-This chapter is <span name="blog">different</span>. Pratt's parsing technique is
-remarkably simple once you have it all loaded in your head, but it's a little
-tricky to break into bite-sized pieces. It's recursive, of course, which is part
-of the problem. But it also relies on a big table of data. As we build up the
-algorithm, that table grows additional columns.
+这一章却有点儿<span name="blog">不同</span>。一旦看清了普拉特语法分析法的全貌，你就会发现它简单得出奇。可要把它切成一小口一小口好消化的内容，却有点儿难。它是递归的，这自然是原因之一。另一个原因是，它还依赖一张大表。随着算法一步步成形，表上还会不断添列。
 
 <aside name="blog">
 
-If this chapter isn't clicking with you and you'd like another take on the
-concepts, I wrote an article that teaches the same algorithm but using Java and
-an object-oriented style: ["Pratt Parsing: Expression Parsing Made Easy"][blog].
+如果读这一章总觉得没绕过弯来，想换个角度看看，我写过一篇文章，用 Java 和面向对象的风格讲解同一个算法，叫作[《普拉特语法分析——轻松搞定表达式》][blog]。
 
 [blog]: http://journal.stuffwithstuff.com/2011/03/19/pratt-parsers-expression-parsing-made-easy/
 
 </aside>
 
-I don't want to revisit 40-something lines of code each time we extend the
-table. So we're going to work our way into the core of the parser from the
-outside and cover all of the surrounding bits before we get to the juicy center.
-This will require a little more patience and mental scratch space than most
-chapters, but it's the best I could do.
+每次给表格添列，都得回头重看四十多行代码，我可不想这么干。所以，我们要从外围一点点往语法分析器的核心走。先把周边的零件全讲完，再来啃中间最有滋味的那一口。这一章比大多数章节更考验耐心，还得多腾点儿脑子来暂存前面的内容，不过，这已经是我能想到的最佳讲法了。
 
-## Single-Pass Compilation
+## 单遍编译 <!-- #single-pass-compilation -->
 
-A compiler has roughly two jobs. It parses the user's source code to understand
-what it means. Then it takes that knowledge and outputs low-level instructions
-that produce the same semantics. Many languages split those two roles into two
-separate <span name="passes">passes</span> in the implementation. A parser
-produces an AST -- just like jlox does -- and then a code generator traverses
-the AST and outputs target code.
+编译器的工作大致分两项。先分析用户的源代码，弄懂它的含义。再根据这些信息输出底层指令，使它们执行起来具有同样的语义。许多语言的实现把这两项工作分成独立的<span name="passes">两遍</span>。第一遍，语法分析器生成一棵 AST，跟 jlox 一样。第二遍，代码生成器遍历 AST，输出目标代码。
 
 <aside name="passes">
 
-In fact, most sophisticated optimizing compilers have a heck of a lot more than
-two passes. Determining not just *what* optimization passes to have, but how to
-order them to squeeze the most performance out of the compiler -- since the
-optimizations often interact in complex ways -- is somewhere between an "open
-area of research" and a "dark art".
+事实上，大多数复杂的优化编译器要做的远不止两遍。各项优化往往相互影响，关系错综复杂。究竟该做*哪些*优化，又该怎样给它们排序，才能让编译器生成尽可能高效的代码？这门学问介于“尚待探索的研究课题”和“玄学”之间。
 
 </aside>
 
-In clox, we're taking an old-school approach and merging these two passes into
-one. Back in the day, language hackers did this because computers literally
-didn't have enough memory to store an entire source file's AST. We're doing it
-because it keeps our compiler simpler, which is a real asset when programming in
-C.
+到了 clox 里，我们用个老派的办法，把两遍合成一遍。早年间，编程语言的开发者这么做，是因为计算机的内存实在装不下整个源文件的 AST。我们这么做，是因为它能让编译器更简单。用 C 编程时，这可是个实实在在的优点。
 
-Single-pass compilers like we're going to build don't work well for all
-languages. Since the compiler has only a peephole view into the user's program
-while generating code, the language must be designed such that you don't need
-much surrounding context to understand a piece of syntax. Fortunately, tiny,
-dynamically typed Lox is <span name="lox">well-suited</span> to that.
+我们要写的这种单遍编译器，并不适合所有语言。生成代码时，编译器就像透过钥匙孔看用户的程序，一次只能看到很小的一块。所以，设计语言时就得让编译器在缺少上下文的情况下，也能读懂眼前这段代码。好在 Lox 小巧，又是动态类型，<span name="lox">再合适不过</span>。
 
 <aside name="lox">
 
-Not that this should come as much of a surprise. I did design the language
-specifically for this book after all.
+其实也没什么好惊讶的。毕竟，这门语言就是我专门为这本书设计的。
 
-<img src="image/compiling-expressions/keyhole.png" alt="Peering through a keyhole at 'var x;'" />
+<img src="image/compiling-expressions/keyhole.png" alt="从钥匙孔里能看到一小段代码“var x;”。" />
 
 </aside>
 
-What this means in practical terms is that our "compiler" C module has
-functionality you'll recognize from jlox for parsing -- consuming tokens,
-matching expected token types, etc. And it also has functions for code gen --
-emitting bytecode and adding constants to the destination chunk. (And it means
-I'll use "parsing" and "compiling" interchangeably throughout this and later
-chapters.)
+具体到代码上，C 里的“compiler”模块既有你在 jlox 里见过的语法分析功能，譬如读掉词法单元、匹配预期的词法单元类型等，也有负责生成代码的函数，譬如输出字节码、往目标块里添加常量。（所以，这一章和后面的章节里，我常会把“语法分析”和“编译”交替着用。）
 
-We'll build the parsing and code generation halves first. Then we'll stitch them
-together with the code in the middle that uses Pratt's technique to parse Lox's
-particular grammar and output the right bytecode.
+先分别写好语法分析和代码生成这两头。再补上中间那部分代码，用普拉特的算法按 Lox 文法分析源码，输出正确的字节码，把两头接起来。
 
-## Parsing Tokens
+## 分析词法单元 <!-- #parsing-tokens -->
 
-First up, the front half of the compiler. This function's name should sound
-familiar.
+先看编译器的前半段。这个函数的名字应该很眼熟。
 
 ^code advance (1 before)
 
-Just like in jlox, it steps forward through the token stream. It asks the
-scanner for the next token and stores it for later use. Before doing that, it
-takes the old `current` token and stashes that in a `previous` field. That will
-come in handy later so that we can get at the lexeme after we match a token.
+跟 jlox 里一样，它让我们沿着词法单元流前进一步。它向扫描器要下一个词法单元，存起来备用。在这之前，先把原来的 `current` 词法单元收进 `previous` 字段。以后匹配完一个词法单元，还想取用它的词素时，这就派上用场了。
 
-The code to read the next token is wrapped in a loop. Remember, clox's scanner
-doesn't report lexical errors. Instead, it creates special *error tokens* and
-leaves it up to the parser to report them. We do that here.
+读取下一个词法单元的代码包在一个循环里。别忘了，clox 的扫描器不自己报告词法错误。它会创建特殊的*错误词法单元*，把报错的事留给语法分析器。这里就是报错的地方。
 
-We keep looping, reading tokens and reporting the errors, until we hit a
-non-error one or reach the end. That way, the rest of the parser sees only valid
-tokens. The current and previous token are stored in this struct:
+我们不断地读词法单元、报告错误，直到读到一个没有出错的词法单元，或是走到文件末尾。这样，语法分析器的其他部分看到的就都是合法的词法单元。当前和前一个词法单元保存在下面这个结构体里。
 
 ^code parser (1 before, 2 after)
 
-Like we did in other modules, we have a single global variable of this struct
-type so we don't need to pass the state around from function to function in the
-compiler.
+跟其他模块一样，我们用这个结构体类型声明一个全局变量。这样一来，编译器里的各个函数就不用互相传递状态了。
 
-### Handling syntax errors
+### 处理语法错误 <!-- #handling-syntax-errors -->
 
-If the scanner hands us an error token, we need to actually tell the user. That
-happens using this:
+如果扫描器递来一个错误词法单元，我们得切实把问题告诉用户。用的是这个函数。
 
 ^code error-at-current
 
-We pull the location out of the current token in order to tell the user where
-the error occurred and forward it to `errorAt()`. More often, we'll report an
-error at the location of the token we just consumed, so we give the shorter name
-to this other function:
+为了告诉用户错误发生在哪里，我们把当前词法单元连同它的位置信息交给 `errorAt()`。不过，更多的时候，报错位置是在刚刚读掉的那个词法单元上，所以我们把更短的名字留给下面这个函数。
 
 ^code error
 
-The actual work happens here:
+真正的工作在这里。
 
 ^code error-at
 
-First, we print where the error occurred. We try to show the lexeme if it's
-human-readable. Then we print the error message itself. After that, we set this
-`hadError` flag. That records whether any errors occurred during compilation.
-This field also lives in the parser struct.
+先打印出错的位置。词素要是适合给人看，就尽量把词素也显示出来。接着，打印错误消息本身。最后，设置 `hadError` 标志，记下编译过程中是否出过错。这个字段也放在语法分析器的结构体里。
 
 ^code had-error-field (1 before, 1 after)
 
-Earlier I said that `compile()` should return `false` if an error occurred. Now
-we can make it do that.
+前面说过，编译时出了错，`compile()` 就该返回 `false`。现在可以让它这么做了。
 
 ^code return-had-error (1 before, 1 after)
 
-I've got another flag to introduce for error handling. We want to avoid error
-cascades. If the user has a mistake in their code and the parser gets confused
-about where it is in the grammar, we don't want it to spew out a whole pile of
-meaningless knock-on errors after the first one.
+为了处理错误，还得引入另一个标志。我们希望避免级联错误。要是用户写错了一处，语法分析器一时犯了糊涂，弄不清自己走到了文法的哪个位置，我们可不想让它在第一个错误后面，又一连吐出一大堆毫无意义的后续错误。
 
-We fixed that in jlox using panic mode error recovery. In the Java interpreter,
-we threw an exception to unwind out of all of the parser code to a point where
-we could skip tokens and resynchronize. We don't have <span
-name="setjmp">exceptions</span> in C. Instead, we'll do a little smoke and
-mirrors. We add a flag to track whether we're currently in panic mode.
+在 jlox 里，我们靠恐慌模式下的错误恢复解决了这个问题。在那个 Java 解释器里，我们抛出异常，让调用栈一层层展开，退出语法分析器里层层嵌套的代码，回到一个可以跳过词法单元、重新同步的地方。C 没有<span name="setjmp">异常</span>，所以得使个小障眼法。我们加一个标志，记录当前是否处在恐慌模式。
 
 <aside name="setjmp">
 
-There is `setjmp()` and `longjmp()`, but I'd rather not go there. Those make it
-too easy to leak memory, forget to maintain invariants, or otherwise have a Very
-Bad Day.
+C 倒是有 `setjmp()` 和 `longjmp()`，可我不太想走这条路。用了它们，实在太容易泄漏内存，或者一不小心就破坏了程序的不变式，再不然，也总有别的办法让这一天过得格外糟糕。
 
 </aside>
 
 ^code panic-mode-field (1 before, 1 after)
 
-When an error occurs, we set it.
+一旦出错，就设置这个标志。
 
 ^code set-panic-mode (1 before, 1 after)
 
-After that, we go ahead and keep compiling as normal as if the error never
-occurred. The bytecode will never get executed, so it's harmless to keep on
-trucking. The trick is that while the panic mode flag is set, we simply suppress
-any other errors that get detected.
+接下来，若无其事地照常编译。反正生成的字节码不会得到执行，继续往前走也无妨。诀窍就在于，只要恐慌模式的标志还在，后面检测到的其他错误就一律不报告。
 
 ^code check-panic-mode (1 before, 1 after)
 
-There's a good chance the parser will go off in the weeds, but the user won't
-know because the errors all get swallowed. Panic mode ends when the parser
-reaches a synchronization point. For Lox, we chose statement boundaries, so when
-we later add those to our compiler, we'll clear the flag there.
+语法分析器很可能早就跑偏了，但这些错误都被咽了回去，用户也就看不到。等语法分析器走到同步点，恐慌模式才结束。Lox 选择在语句之间同步，等以后给编译器加上语句，就在那里清除这个标志。
 
-These new fields need to be initialized.
+这两个新字段需要初始化。
 
 ^code init-parser-error (1 before, 1 after)
 
-And to display the errors, we need a standard header.
+为了显示错误信息，还需要一个标准库头文件。
 
 ^code compiler-include-stdlib (1 before, 2 after)
 
-There's one last parsing function, another old friend from jlox.
+还有最后一个处理语法分析的函数，又是 jlox 里的一位老朋友。
 
 ^code consume
 
-It's similar to `advance()` in that it reads the next token. But it also
-validates that the token has an expected type. If not, it reports an error. This
-function is the foundation of most syntax errors in the compiler.
+它跟 `advance()` 一样，也能往前读一个词法单元。不过，它会先检查当前词法单元的类型是否符合预期。符合才往前走，否则就报错。编译器报告的大多数语法错误，都以这个函数为基础。
 
-OK, that's enough on the front end for now.
+好，前端就先讲到这里。
 
-## Emitting Bytecode
+## 生成字节码 <!-- #emitting-bytecode -->
 
-After we parse and understand a piece of the user's program, the next step is to
-translate that to a series of bytecode instructions. It starts with the easiest
-possible step: appending a single byte to the chunk.
+分析并理解了用户程序中的一段代码之后，下一步就是把它翻译成一串字节码指令。先从最简单的操作开始，往字节码块末尾追加一个字节。
 
 ^code emit-byte
 
-It's hard to believe great things will flow through such a simple function. It
-writes the given byte, which may be an opcode or an operand to an instruction.
-It sends in the previous token's line information so that runtime errors are
-associated with that line.
+很难相信，以后那么多精彩的东西都会流经这么一个简单的函数。它把给定的字节写进块里，这个字节既可以是操作码，也可以是指令的操作数。它还把前一个词法单元的行号一并传进去，这样，运行时错误就能关联到那一行。
 
-The chunk that we're writing gets passed into `compile()`, but it needs to make
-its way to `emitByte()`. To do that, we rely on this intermediary function:
+要写入的块原先传给了 `compile()`，现在得让 `emitByte()` 也能拿到它。我们请下面这个函数来牵线。
 
 ^code compiling-chunk (1 before, 1 after)
 
-Right now, the chunk pointer is stored in a module-level variable like we store
-other global state. Later, when we start compiling user-defined functions, the
-notion of "current chunk" gets more complicated. To avoid having to go back and
-change a lot of code, I encapsulate that logic in the `currentChunk()` function.
+眼下，跟其他全局状态一样，字节码块的指针就保存在模块顶层的变量里。以后，等我们开始编译用户自定义的函数，“当前块”这个概念就复杂了。为了免得到时候回头改动一大堆代码，我把这段逻辑封装在了 `currentChunk()` 函数里。
 
-We initialize this new module variable before we write any bytecode:
+写出任何字节码之前，先初始化这个新的模块变量。
 
 ^code init-compile-chunk (2 before, 2 after)
 
-Then, at the very end, when we're done compiling the chunk, we wrap things up.
+最后，整个块编译完毕，再做一点收尾工作。
 
 ^code finish-compile (1 before, 1 after)
 
-That calls this:
+这里调用了下面这个函数。
 
 ^code end-compiler
 
-In this chapter, our VM deals only with expressions. When you run clox, it will
-parse, compile, and execute a single expression, then print the result. To print
-that value, we are temporarily using the `OP_RETURN` instruction. So we have the
-compiler add one of those to the end of the chunk.
+这一章里，虚拟机只处理表达式。运行 clox，它会对单个表达式做语法分析、编译、执行，然后打印结果。为了打印这个值，我们暂时借用 `OP_RETURN` 指令。所以，编译器要在块末尾加上这样一条指令。
 
 ^code emit-return
 
-While we're here in the back end we may as well make our lives easier.
+既然还在后端，不如顺手写点儿让自己省事的东西。
 
 ^code emit-bytes
 
-Over time, we'll have enough cases where we need to write an opcode followed by
-a one-byte operand that it's worth defining this convenience function.
+以后，我们经常要先写一个操作码，紧跟着写一个占一字节的操作数。为此专门定义一个便捷函数，很值得。
 
-## Parsing Prefix Expressions
+## 分析前缀表达式 <!-- #parsing-prefix-expressions -->
 
-We've assembled our parsing and code generation utility functions. The missing
-piece is the code in the middle that connects those together.
+语法分析和代码生成所用的工具函数都凑齐了。还缺中间那一段把两头接起来的代码。
 
-<img src="image/compiling-expressions/mystery.png" alt="Parsing functions on the left, bytecode emitting functions on the right. What goes in the middle?" />
+<img src="image/compiling-expressions/mystery.png" alt="左边是语法分析函数，右边是生成字节码的函数。中间该放什么？" />
 
-The only step in `compile()` that we have left to implement is this function:
+`compile()` 里只剩下面这个函数还没实现。
 
 ^code expression
 
-We aren't ready to implement every kind of expression in Lox yet. Heck, we don't
-even have Booleans. For this chapter, we're only going to worry about four:
+我们还没准备好实现 Lox 里的每一种表达式。天哪，现在连布尔值都还没有呢。这一章只管四种。
 
-* Number literals: `123`
-* Parentheses for grouping: `(123)`
-* Unary negation: `-123`
-* The Four Horsemen of the Arithmetic: `+`, `-`, `*`, `/`
+* 数字字面量，比如 `123`。
+* 用于分组的括号，比如 `(123)`。
+* 一元取负，比如 `-123`。
+* 算术四大金刚，`+`、`-`、`*` 和 `/`。
 
-As we work through the functions to compile each of those kinds of expressions,
-we'll also assemble the requirements for the table-driven parser that calls
-them.
+随着我们逐一写出编译这些表达式的函数，也就能一点点看清，负责调用它们的表驱动语法分析器需要具备什么条件。
 
-### Parsers for tokens
+### 为词法单元配上分析函数 <!-- #parsers-for-tokens -->
 
-For now, let's focus on the Lox expressions that are each only a single token.
-In this chapter, that's just number literals, but there will be more later. Here's
-how we can compile them:
+暂且只看那些由单个词法单元组成的 Lox 表达式。这一章里只有数字字面量，以后还会有别的。我们可以用下面的办法编译它们。
 
-We map each token type to a different kind of expression. We define a function
-for each expression that outputs the appropriate bytecode. Then we build an
-array of function pointers. The indexes in the array correspond to the
-`TokenType` enum values, and the function at each index is the code to compile
-an expression of that token type.
+对于能独自构成表达式的每一种词法单元，我们都定义一个函数，输出相应的字节码。然后，建一个函数指针数组。数组下标对应 `TokenType` 的各个枚举值，每个下标处的函数指针都指向一段代码，负责编译相应词法单元类型的表达式。
 
-To compile number literals, we store a pointer to the following function at the
-`TOKEN_NUMBER` index in the array.
+要编译数字字面量，就在数组下标为 `TOKEN_NUMBER` 的位置，存入指向下面这个函数的指针。
 
 ^code number
 
-We assume the token for the number literal has already been consumed and is
-stored in `previous`. We take that lexeme and use the C standard library to
-convert it to a double value. Then we generate the code to load that value using
-this function:
+我们假定数字字面量的词法单元已经读掉，就存在 `previous` 里。取出它的词素，用 C 标准库转换成双精度浮点数，再调用下面这个函数，生成加载该值的代码。
 
 ^code emit-constant
 
-First, we add the value to the constant table, then we emit an `OP_CONSTANT`
-instruction that pushes it onto the stack at runtime. To insert an entry in the
-constant table, we rely on:
+先把值加进常量表，再生成一条 `OP_CONSTANT` 指令，让它在运行时把这个值压栈。往常量表里添加条目，用的是下面这个函数。
 
 ^code make-constant
 
-Most of the work happens in `addConstant()`, which we defined back in an
-[earlier chapter][bytecode]. That adds the given value to the end of the chunk's
-constant table and returns its index. The new function's job is mostly to make
-sure we don't have too many constants. Since the `OP_CONSTANT` instruction uses
-a single byte for the index operand, we can store and load only up to <span
-name="256">256</span> constants in a chunk.
+大部分工作都在[前面章节][bytecode]定义的 `addConstant()` 里完成。它把给定的值追加到字节码块的常量表末尾，返回对应的下标。新函数主要负责检查常量是不是太多了。由于 `OP_CONSTANT` 指令只用一个字节来存储下标操作数，一个块里最多只能存取 <span name="256">256</span> 个常量。
 
 [bytecode]: chunks-of-bytecode.html
 
 <aside name="256">
 
-Yes, that limit is pretty low. If this were a full-sized language
-implementation, we'd want to add another instruction like `OP_CONSTANT_16` that
-stores the index as a two-byte operand so we could handle more constants when
-needed.
+没错，这个上限确实挺低。要是做一套可供实际使用的语言实现，我们会考虑再加一条 `OP_CONSTANT_16` 之类的指令，用两个字节的操作数存放下标，以便在需要时处理更多常量。
 
-The code to support that isn't particularly illuminating, so I omitted it from
-clox, but you'll want your VMs to scale to larger programs.
+实现这部分功能的代码没有多少新东西可讲，所以我在 clox 里省略了。不过，你自己的虚拟机还得考虑怎样才能支持更大的程序。
 
 </aside>
 
-That's basically all it takes. Provided there is some suitable code that
-consumes a `TOKEN_NUMBER` token, looks up `number()` in the function pointer
-array, and then calls it, we can now compile number literals to bytecode.
+基本上，这就够了。只要有段合适的代码能读掉一个 `TOKEN_NUMBER` 词法单元，在函数指针数组里查到 `number()` 并调用它，我们就能把数字字面量编译成字节码了。
 
-### Parentheses for grouping
+### 用括号分组 <!-- #parentheses-for-grouping -->
 
-Our as-yet-imaginary array of parsing function pointers would be great if every
-expression was only a single token long. Alas, most are longer. However, many
-expressions *start* with a particular token. We call these *prefix* expressions.
-For example, when we're parsing an expression and the current token is `(`, we
-know we must be looking at a parenthesized grouping expression.
+假如每个表达式都只有一个词法单元那么长，我们那个还停留在设想中的分析函数指针数组就堪称完美了。可惜，大部分表达式都比这长。不过，有许多表达式是以某种特定的词法单元*开头*的。我们称之为*前缀表达式*。譬如，正准备分析一个表达式，当前词法单元是 `(`，那眼前就一定是一个用括号括起来的分组表达式。
 
-It turns out our function pointer array handles those too. The parsing function
-for an expression type can consume any additional tokens that it wants to, just
-like in a regular recursive descent parser. Here's how parentheses work:
+原来，函数指针数组也能应付这种情况。跟普通的递归下降语法分析器一样，每种表达式的分析函数都可以按需再读掉任意多个词法单元。括号是这样处理的。
 
 ^code grouping
 
-Again, we assume the initial `(` has already been consumed. We <span
-name="recursive">recursively</span> call back into `expression()` to compile the
-expression between the parentheses, then parse the closing `)` at the end.
+同样，我们假定开头的 `(` 已经读掉了。先<span name="recursive">递归</span>调用 `expression()`，编译括号内的表达式，再在末尾匹配右括号 `)`。
 
 <aside name="recursive">
 
-A Pratt parser isn't a recursive *descent* parser, but it's still recursive.
-That's to be expected since the grammar itself is recursive.
+普拉特语法分析器虽然不像典型的递归*下降*语法分析器那样逐层处理优先级，却仍然使用递归。这不奇怪，毕竟文法本身就是递归的。
 
 </aside>
 
-As far as the back end is concerned, there's literally nothing to a grouping
-expression. Its sole function is syntactic -- it lets you insert a
-lower-precedence expression where a higher precedence is expected. Thus, it has
-no runtime semantics on its own and therefore doesn't emit any bytecode. The
-inner call to `expression()` takes care of generating bytecode for the
-expression inside the parentheses.
+从后端来看，分组表达式本身完全没事可做。它的作用纯粹体现在语法上，让我们能在要求较高优先级表达式的位置放进一个优先级较低的表达式。因此，分组本身没有运行时语义，也就不生成任何字节码。至于括号内的表达式，内部那次 `expression()` 调用自会替它生成字节码。
 
-### Unary negation
+### 一元取负 <!-- #unary-negation -->
 
-Unary minus is also a prefix expression, so it works with our model too.
+一元负号构成的也是前缀表达式，所以这套办法照样管用。
 
 ^code unary
 
-The leading `-` token has been consumed and is sitting in `parser.previous`. We
-grab the token type from that to note which unary operator we're dealing with.
-It's unnecessary right now, but this will make more sense when we use this same
-function to compile the `!` operator in [the next chapter][next].
+开头的 `-` 词法单元已经读掉，正放在 `parser.previous` 里。我们取出它的类型，记下正在处理哪个一元运算符。眼下这一步还显得多余，等到[下一章][next]用同一个函数来编译 `!` 运算符时，你就明白了。
 
 [next]: types-of-values.html
 
-As in `grouping()`, we recursively call `expression()` to compile the operand.
-After that, we emit the bytecode to perform the negation. It might seem a little
-weird to write the negate instruction *after* its operand's bytecode since the
-`-` appears on the left, but think about it in terms of order of execution:
+跟 `grouping()` 里一样，我们递归调用 `expression()` 来编译操作数。做完这一步，才生成执行取负操作的字节码。`-` 明明写在左边，取负指令却写在操作数的字节码*后面*，看起来可能有点儿奇怪。不过，从执行顺序来想就清楚了。
 
-1. We evaluate the operand first which leaves its value on the stack.
+1. 先对操作数求值，把值留在栈上。
 
-2. Then we pop that value, negate it, and push the result.
+2. 再把这个值弹出来，取负，把结果压回栈里。
 
-So the `OP_NEGATE` instruction should be emitted <span name="line">last</span>.
-This is part of the compiler's job -- parsing the program in the order it
-appears in the source code and rearranging it into the order that execution
-happens.
+所以，`OP_NEGATE` 指令就应该<span name="line">最后</span>生成。编译器的工作之一，就是按源码中的书写顺序分析程序，再把它重新排成实际执行的顺序。
 
 <aside name="line">
 
-Emitting the `OP_NEGATE` instruction after the operands does mean that the
-current token when the bytecode is written is *not* the `-` token. That mostly
-doesn't matter, except that we use that token for the line number to associate
-with that instruction.
+等操作数编译完再生成 `OP_NEGATE` 指令，意味着写出字节码时，刚刚读掉的词法单元已经*不是* `-` 了。大多数时候都无所谓，只有一个小问题。我们用来给指令标注行号的，恰好就是这个词法单元。
 
-This means if you have a multi-line negation expression, like:
+这意味着，等到后面几章加上布尔值和打印语句，如果取负表达式跨越多行，比如这样……
 
 ```lox
 print -
   true;
 ```
 
-Then the runtime error will be reported on the wrong line. Here, it would show
-the error on line 2, even though the `-` is on line 1. A more robust approach
-would be to store the token's line before compiling the operand and then pass
-that into `emitByte()`, but I wanted to keep things simple for the book.
+……发生运行时错误时，报告的行号就会不对。这里，`-` 明明在第 1 行，错误却会报在第 2 行。更稳妥的做法是，编译操作数之前先把运算符所在的行号存起来，随后传给 `emitByte()`。不过，书里的代码我还是想写得简单些。
 
 </aside>
 
-There is one problem with this code, though. The `expression()` function it
-calls will parse any expression for the operand, regardless of precedence. Once
-we add binary operators and other syntax, that will do the wrong thing.
-Consider:
+这段代码还有个问题。它调用的 `expression()` 会把任何表达式都当作操作数来分析，根本不管优先级。等我们加上二元运算符和其他语法，这么做就会出错。比如下面这样。
 
 ```lox
 -a.b + c;
 ```
 
-Here, the operand to `-` should be just the `a.b` expression, not the entire
-`a.b + c`. But if `unary()` calls `expression()`, the latter will happily chew
-through all of the remaining code including the `+`. It will erroneously treat
-the `-` as lower precedence than the `+`.
+这里，`-` 的操作数应该只有 `a.b` 这个表达式，不该把整个 `a.b + c` 都算进去。可如果 `unary()` 调用 `expression()`，后者就会兴高采烈地把剩下的代码全部吃光，连 `+` 也不放过。这样一来，它实际上把 `-` 的优先级错当成比 `+` 还低了。
 
-When parsing the operand to unary `-`, we need to compile only expressions at a
-certain precedence level or higher. In jlox's recursive descent parser we
-accomplished that by calling into the parsing method for the lowest-precedence
-expression we wanted to allow (in this case, `call()`). Each method for parsing
-a specific expression also parsed any expressions of higher precedence too, so
-that included the rest of the precedence table.
+分析一元 `-` 的操作数时，我们得给优先级划一条下限，只编译优先级不低于这条线的表达式。在 jlox 的递归下降语法分析器里，选对入口方法就行。这里，入口是一元表达式的分析方法。要是又遇到一个一元运算符，就递归调用自己，否则就交给 `call()` 处理。这样一层接一层，优先级更高的表达式也都能处理。
 
-The parsing functions like `number()` and `unary()` here in clox are different.
-Each only parses exactly one type of expression. They don't cascade to include
-higher-precedence expression types too. We need a different solution, and it
-looks like this:
+clox 里的 `number()`、`unary()` 等分析函数却不同。每个函数都只分析特定的一种表达式，不会一级级往下调用，把更高优先级的表达式类型也包进来。我们得换个办法。看这里。
 
 ^code parse-precedence
 
-This function -- once we implement it -- starts at the current token and parses
-any expression at the given precedence level or higher. We have some other setup
-to get through before we can write the body of this function, but you can
-probably guess that it will use that table of parsing function pointers I've
-been talking about. For now, don't worry too much about how it works. In order
-to take the "precedence" as a parameter, we define it numerically.
+等这个函数写好了，它就能从当前词法单元开始，分析优先级达到或高于指定级别的表达式。要写出函数体，还得先做点儿准备。不过你大概已经猜到，它会用上我一直念叨的那张分析函数指针表。眼下先别太操心它怎么运作。为了把“优先级”作为参数传入，我们先给每一级配个数值。
 
 ^code precedence (1 before, 2 after)
 
-These are all of Lox's precedence levels in order from lowest to highest. Since
-C implicitly gives successively larger numbers for enums, this means that
-`PREC_CALL` is numerically larger than `PREC_UNARY`. For example, say the
-compiler is sitting on a chunk of code like:
+这里按从低到高的顺序列出了 Lox 的所有优先级。C 默认给相邻的枚举项分配依次递增的整数，所以 `PREC_CALL` 的数值比 `PREC_UNARY` 大。举个例子，假设编译器正要处理下面这段代码。
 
 ```lox
 -a.b + c
 ```
 
-If we call `parsePrecedence(PREC_ASSIGNMENT)`, then it will parse the entire
-expression because `+` has higher precedence than assignment. If instead we
-call `parsePrecedence(PREC_UNARY)`, it will compile the `-a.b` and stop there.
-It doesn't keep going through the `+` because the addition has lower precedence
-than unary operators.
+如果调用 `parsePrecedence(PREC_ASSIGNMENT)`，它就会分析整个表达式，因为 `+` 的优先级比赋值高。如果改为调用 `parsePrecedence(PREC_UNARY)`，它就只编译 `-a.b`，到这里便停下。它不会接着处理 `+`，因为加法的优先级比一元运算符低。
 
-With this function in hand, it's a snap to fill in the missing body for
-`expression()`.
+有了这个函数，补上 `expression()` 缺失的函数体就是举手之劳。
 
 ^code expression-body (1 before, 1 after)
 
-We simply parse the lowest precedence level, which subsumes all of the
-higher-precedence expressions too. Now, to compile the operand for a unary
-expression, we call this new function and limit it to the appropriate level:
+只需从最低的优先级开始分析，这样就把更高优先级的表达式也都包括进来了。现在，编译一元表达式的操作数时，就可以调用这个新函数，把优先级限制在合适的范围内。
 
 ^code unary-operand (1 before, 2 after)
 
-We use the unary operator's own `PREC_UNARY` precedence to permit <span
-name="useful">nested</span> unary expressions like `!!doubleNegative`. Since
-unary operators have pretty high precedence, that correctly excludes things like
-binary operators. Speaking of which...
+下限取一元运算符自身的优先级 `PREC_UNARY`，这样就能允许 `!!doubleNegative` 这类<span name="useful">嵌套</span>的一元表达式。一元运算符的优先级相当高，恰好能把二元运算符之类的东西排除在外。说到二元运算符……
 
 <aside name="useful">
 
-Not that nesting unary expressions is particularly useful in Lox. But other
-languages let you do it, so we do too.
+倒也不是说嵌套一元表达式在 Lox 里有多大用处。不过，其他语言都让你这么写，我们也就随大家了。
 
 </aside>
 
-## Parsing Infix Expressions
+## 分析中缀表达式 <!-- #parsing-infix-expressions -->
 
-Binary operators are different from the previous expressions because they are
-*infix*. With the other expressions, we know what we are parsing from the very
-first token. With infix expressions, we don't know we're in the middle of a
-binary operator until *after* we've parsed its left operand and then stumbled
-onto the operator token in the middle.
+二元运算符跟之前的表达式不同，因为它们用的是*中缀*写法。前面那些表达式，一看第一个词法单元就知道自己在分析什么。可遇到中缀表达式，得等左操作数分析*完毕*，又一头撞上夹在中间的运算符，才知道自己已经置身于一次二元运算之中。
 
-Here's an example:
+举个例子。
 
 ```lox
 1 + 2
 ```
 
-Let's walk through trying to compile it with what we know so far:
+用目前掌握的知识，一步步试着编译它。
 
-1.  We call `expression()`. That in turn calls
-    `parsePrecedence(PREC_ASSIGNMENT)`.
+1.  先调用 `expression()`，它转而调用 `parsePrecedence(PREC_ASSIGNMENT)`。
 
-2.  That function (once we implement it) sees the leading number token and
-    recognizes it is parsing a number literal. It hands off control to
-    `number()`.
+2.  等我们把后一个函数实现了，它看到开头的数字词法单元，就会认出正在分析的是数字字面量，于是把控制权交给 `number()`。
 
-3.  `number()` creates a constant, emits an `OP_CONSTANT`, and returns back to
-    `parsePrecedence()`.
+3.  `number()` 创建一个常量，生成一条 `OP_CONSTANT` 指令，再返回 `parsePrecedence()`。
 
-Now what? The call to `parsePrecedence()` should consume the entire addition
-expression, so it needs to keep going somehow. Fortunately, the parser is right
-where we need it to be. Now that we've compiled the leading number expression,
-the next token is `+`. That's the exact token that `parsePrecedence()` needs to
-detect that we're in the middle of an infix expression and to realize that the
-expression we already compiled is actually an operand to that.
+接下来呢？这次 `parsePrecedence()` 调用应该读完整个加法表达式，所以还得设法继续往前走。好在语法分析器现在所处的位置正合适。开头的数字表达式已经编译好了，下一个词法单元就是 `+`。看到它，`parsePrecedence()` 就能知道，原来自己正处在一个中缀表达式里，刚刚编译好的那个表达式，其实是它的一个操作数。
 
-So this hypothetical array of function pointers doesn't just list functions to
-parse expressions that start with a given token. Instead, it's a *table* of
-function pointers. One column associates prefix parser functions with token
-types. The second column associates infix parser functions with token types.
+这样看来，一开始设想的那个函数指针数组，只能告诉我们该怎么分析表达式的开头，已经不够用了。我们需要的是一张函数指针*表*。其中一列把词法单元类型关联到前缀分析函数，另一列把词法单元类型关联到中缀分析函数。
 
-The function we will use as the infix parser for `TOKEN_PLUS`, `TOKEN_MINUS`,
-`TOKEN_STAR`, and `TOKEN_SLASH` is this:
+我们为 `TOKEN_PLUS`、`TOKEN_MINUS`、`TOKEN_STAR` 和 `TOKEN_SLASH` 选用同一个中缀分析函数。
 
 ^code binary
 
-When a prefix parser function is called, the leading token has already been
-consumed. An infix parser function is even more *in medias res* -- the entire
-left-hand operand expression has already been compiled and the subsequent infix
-operator consumed.
+调用前缀分析函数时，开头的词法单元已经读掉了。中缀分析函数登场时，故事更是*已经讲到半截*。整个左操作数表达式都编译完了，紧跟着它的中缀运算符也已经读掉了。
 
-The fact that the left operand gets compiled first works out fine. It means at
-runtime, that code gets executed first. When it runs, the value it produces will
-end up on the stack. That's right where the infix operator is going to need it.
+先编译左操作数，正合我们的心意。这意味着，到了运行时，它的代码也会先执行。执行完，产生的值就留在栈上，恰好放在中缀运算符需要它的地方。
 
-Then we come here to `binary()` to handle the rest of the arithmetic operators.
-This function compiles the right operand, much like how `unary()` compiles its
-own trailing operand. Finally, it emits the bytecode instruction that performs
-the binary operation.
+接下来，就轮到这里的 `binary()` 处理二元算术运算剩下的部分。它先编译右操作数，做法跟 `unary()` 编译一元运算符的操作数差不多。最后，生成执行这次二元运算的字节码指令。
 
-When run, the VM will execute the left and right operand code, in that order,
-leaving their values on the stack. Then it executes the instruction for the
-operator. That pops the two values, computes the operation, and pushes the
-result.
+运行时，虚拟机先执行左操作数的代码，再执行右操作数的代码。两个值都留在栈上。接着，执行运算符对应的指令，弹出两个值，完成运算，把结果压回栈里。
 
-The code that probably caught your eye here is that `getRule()` line. When we
-parse the right-hand operand, we again need to worry about precedence. Take an
-expression like:
+你大概一眼就注意到了调用 `getRule()` 的那一行。分析右操作数时，优先级又成了我们得操心的问题。比如下面这个表达式。
 
 ```lox
 2 * 3 + 4
 ```
 
-When we parse the right operand of the `*` expression, we need to just capture
-`3`, and not `3 + 4`, because `+` is lower precedence than `*`. We could define
-a separate function for each binary operator. Each would call
-`parsePrecedence()` and pass in the correct precedence level for its operand.
+分析 `*` 表达式的右操作数时，我们只该取 `3`，不能把 `3 + 4` 全吃进去，因为 `+` 的优先级比 `*` 低。我们可以给每个二元运算符单独定义一个函数，各自调用 `parsePrecedence()`，传入分析其操作数时所需的优先级。
 
-But that's kind of tedious. Each binary operator's right-hand operand precedence
-is one level <span name="higher">higher</span> than its own. We can look that up
-dynamically with this `getRule()` thing we'll get to soon. Using that, we call
-`parsePrecedence()` with one level higher than this operator's level.
+可这样做挺烦琐的。这些二元运算符都有个共同点，分析右操作数时的优先级下限，恰好比运算符自身的优先级<span name="higher">高</span>一级。用一会儿就要讲到的 `getRule()`，就能在分析时查到运算符的优先级。拿这个级别加一，传给 `parsePrecedence()` 就行。
 
 <aside name="higher">
 
-We use one *higher* level of precedence for the right operand because the binary
-operators are left-associative. Given a series of the *same* operator, like:
+为什么分析右操作数时要把优先级下限*提高*一级？因为这些二元运算符都是左结合的。假设一连用了好几个*相同的*运算符，比如这样。
 
 ```lox
 1 + 2 + 3 + 4
 ```
 
-We want to parse it like:
+我们希望把它分析成下面这个样子。
 
 ```lox
 ((1 + 2) + 3) + 4
 ```
 
-Thus, when parsing the right-hand operand to the first `+`, we want to consume
-the `2`, but not the rest, so we use one level above `+`'s precedence. But if
-our operator was *right*-associative, this would be wrong. Given:
+所以，分析第一个 `+` 的右操作数时，我们只想读掉 `2`，余下的留到后面处理。为此，优先级下限要比 `+` 高一级。可要是运算符是*右*结合的，这么做就错了。再看下面这个例子。
 
 ```lox
 a = b = c = d
 ```
 
-Since assignment is right-associative, we want to parse it as:
+赋值是右结合的，所以我们希望把它分析成这样。
 
 ```lox
 a = (b = (c = d))
 ```
 
-To enable that, we would call `parsePrecedence()` with the *same* precedence as
-the current operator.
+要得到这种结果，调用 `parsePrecedence()` 时，传进去的优先级就应当跟当前运算符的优先级*相同*。
 
 </aside>
 
-This way, we can use a single `binary()` function for all binary operators even
-though they have different precedences.
+这样，即使各个二元运算符的优先级不同，我们也能用同一个 `binary()` 函数处理它们。
 
-## A Pratt Parser
+## 普拉特语法分析器 <!-- #a-pratt-parser -->
 
-We now have all of the pieces and parts of the compiler laid out. We have a
-function for each grammar production: `number()`, `grouping()`, `unary()`, and
-`binary()`. We still need to implement `parsePrecedence()`, and `getRule()`. We
-also know we need a table that, given a token type, lets us find
+编译器的零部件现在都摆在眼前了。每条文法产生式都有了对应的函数，分别是 `number()`、`grouping()`、`unary()` 和 `binary()`。还有 `parsePrecedence()` 和 `getRule()` 等着实现。我们也知道了，需要一张表，给定一种词法单元类型，就能从中查到以下三样东西。
 
-*   the function to compile a prefix expression starting with a token of that
-    type,
+*   如果表达式以这种词法单元开头，该用哪个函数编译这个前缀表达式。
 
-*   the function to compile an infix expression whose left operand is followed
-    by a token of that type, and
+*   如果左操作数后面紧跟着这种词法单元，该用哪个函数编译这个中缀表达式。
 
-*   the precedence of an <span name="prefix">infix</span> expression that uses
-    that token as an operator.
+*   以这种词法单元为运算符的<span name="prefix">中缀</span>表达式，其优先级是多少。
 
 <aside name="prefix">
 
-We don't need to track the precedence of the *prefix* expression starting with a
-given token because all prefix operators in Lox have the same precedence.
+我们不必另行记录以某种词法单元开头的*前缀*表达式的优先级，因为 Lox 里所有前缀运算符的优先级都一样。
 
 </aside>
 
-We wrap these three properties in a little struct which represents a single row
-in the parser table.
+我们把这三个属性包进一个小结构体，用它表示分析表中的一行。
 
 ^code parse-rule (1 before, 2 after)
 
-That ParseFn type is a simple <span name="typedef">typedef</span> for a function
-type that takes no arguments and returns nothing.
+这里用一个简单的 <span name="typedef">typedef</span> 定义了 ParseFn。它是一个函数指针类型，用来指向我们这些不接收实参、也不返回值的分析函数。
 
 <aside name="typedef" class="bottom">
 
-C's syntax for function pointer types is so bad that I always hide it behind a
-typedef. I understand the intent behind the syntax -- the whole "declaration
-reflects use" thing -- but I think it was a failed syntactic experiment.
+C 声明函数指针类型的语法实在太糟，所以我总要拿个 typedef 把它藏起来。我明白这套语法背后的用意，就是那句“声明反映用法”。不过在我看来，这是一场失败的语法实验。
 
 </aside>
 
 ^code parse-fn-type (1 before, 2 after)
 
-The table that drives our whole parser is an array of ParseRules. We've been
-talking about it forever, and finally you get to see it.
+驱动整个语法分析器的这张表，就是一个由 ParseRule 组成的数组。念叨了这么久，终于能请你一睹它的真容了。
 
 ^code rules
 
 <aside name="big">
 
-See what I mean about not wanting to revisit the table each time we needed a new
-column? It's a beast.
+现在明白我为什么不想每添一列就回来看一遍这张表了吧？真是个庞然大物。
 
-If you haven't seen the `[TOKEN_DOT] = ` syntax in a C array literal, that is
-C99's designated initializer syntax. It's clearer than having to count array
-indexes by hand.
+如果你没在 C 的数组初始化列表里见过 `[TOKEN_DOT] = ` 这样的写法，这是 C99 的指定初始化语法。直接写出下标，比挨个数数组元素清楚多了。
 
 </aside>
 
-You can see how `grouping` and `unary` are slotted into the prefix parser column
-for their respective token types. In the next column, `binary` is wired up to
-the four arithmetic infix operators. Those infix operators also have their
-precedences set in the last column.
+可以看到，`grouping` 和 `unary` 分别填在对应词法单元类型的前缀分析函数那一列。下一列里，`binary` 对应着四个算术中缀运算符。最后一列还填上了这些中缀运算符的优先级。
 
-Aside from those, the rest of the table is full of `NULL` and `PREC_NONE`. Most
-of those empty cells are because there is no expression associated with those
-tokens. You can't start an expression with, say, `else`, and `}` would make for
-a pretty confusing infix operator.
+除此之外，表里到处都是 `NULL` 和 `PREC_NONE`。大部分格子空着，是因为没有表达式跟那些词法单元对应。譬如，你不能用 `else` 来开头写一个表达式，要是把 `}` 当成中缀运算符，也够让人糊涂的。
 
-But, also, we haven't filled in the entire grammar yet. In later chapters, as we
-add new expression types, some of these slots will get functions in them. One of
-the things I like about this approach to parsing is that it makes it very easy
-to see which tokens are in use by the grammar and which are available.
+当然，还有一个原因，我们并没把整套文法都填进去。后面几章添加新的表达式类型时，就会有新的函数填进其中一些格子里。我喜欢这种分析方法，原因之一就在于，哪些词法单元已经在表达式文法里派上用场，哪些位置还空着，看一眼就知道。
 
-Now that we have the table, we are finally ready to write the code that uses it.
-This is where our Pratt parser comes to life. The easiest function to define is
-`getRule()`.
+有了表，我们终于可以写使用它的代码了。普拉特语法分析器就要在这里活起来。最容易定义的函数是 `getRule()`。
 
 ^code get-rule
 
-It simply returns the rule at the given index. It's called by `binary()` to look
-up the precedence of the current operator. This function exists solely to handle
-a declaration cycle in the C code. `binary()` is defined *before* the rules
-table so that the table can store a pointer to it. That means the body of
-`binary()` cannot access the table directly.
+它只管返回给定下标处的规则。`binary()` 调用它来查当前运算符的优先级。之所以专门写这个函数，完全是为了解决 C 代码里声明相互依赖的问题。要让规则表里能存进 `binary()` 的指针，我们把它定义在表的*前面*。可这样一来，`binary()` 的函数体里就没法直接访问这张表了。
 
-Instead, we wrap the lookup in a function. That lets us forward declare
-`getRule()` before the definition of `binary()`, and <span
-name="forward">then</span> *define* `getRule()` after the table. We'll need a
-couple of other forward declarations to handle the fact that our grammar is
-recursive, so let's get them all out of the way.
+所以，我们把查表操作包进一个函数。这样就可以在定义 `binary()` 之前先声明 `getRule()`，<span name="forward">再</span>在规则表之后*定义* `getRule()`。文法本身是递归的，我们还有几个地方需要前向声明，干脆一次写齐。
 
 <aside name="forward">
 
-This is what happens when you write your VM in a language that was designed to
-be compiled on a PDP-11.
+用一门当初设计时得考虑能在 PDP-11 上编译的语言来写虚拟机，就会遇到这种事。
 
 </aside>
 
 ^code forward-declarations (2 before, 1 after)
 
-If you're following along and implementing clox yourself, pay close attention to
-the little annotations that tell you where to put these code snippets. Don't
-worry, though, if you get it wrong, the C compiler will be happy to tell you.
+如果你在跟着书自己实现 clox，请格外留意每段代码旁边的小注释，它们告诉你代码该放在哪里。不过别担心，万一放错了，C 编译器会很乐意指出来的。
 
-### Parsing with precedence
+### 按优先级分析 <!-- #parsing-with-precedence -->
 
-Now we're getting to the fun stuff. The maestro that orchestrates all of the
-parsing functions we've defined is `parsePrecedence()`. Let's start with parsing
-prefix expressions.
+现在到了好玩的部分。我们定义了那么多分析函数，负责指挥它们合奏的就是 `parsePrecedence()`。先从分析前缀表达式开始。
 
 ^code precedence-body (1 before, 1 after)
 
-We read the next token and look up the corresponding ParseRule. If there is no
-prefix parser, then the token must be a syntax error. We report that and return
-to the caller.
+读掉下一个词法单元，查出对应的 ParseRule。如果没有前缀分析函数，就说明这个词法单元出现在这里是个语法错误。报错，然后返回调用者。
 
-Otherwise, we call that prefix parse function and let it do its thing. That
-prefix parser compiles the rest of the prefix expression, consuming any other
-tokens it needs, and returns back here. Infix expressions are where it gets
-interesting since precedence comes into play. The implementation is remarkably
-simple.
+否则，调用前缀分析函数，让它去做自己的工作。它会按需读掉更多词法单元，把前缀表达式剩下的部分编译完，再回到这里。分析中缀表达式时，优先级开始发挥作用，事情就有意思了。实现却简单得出奇。
 
 ^code infix (1 before, 1 after)
 
-That's the whole thing. Really. Here's how the entire function works: At the
-beginning of `parsePrecedence()`, we look up a prefix parser for the current
-token. The first token is *always* going to belong to some kind of prefix
-expression, by definition. It may turn out to be nested as an operand inside one
-or more infix expressions, but as you read the code from left to right, the
-first token you hit always belongs to a prefix expression.
+全部代码就这些。真的。来看整个函数是怎样工作的。刚进入 `parsePrecedence()` 时，我们先为当前词法单元查找一个前缀分析函数。按照这里的定义，一个表达式的第一个词法单元*必定*属于某种前缀表达式。到后来，这个前缀表达式可能作为操作数，嵌套在一个或多个中缀表达式里面。可从左往右读源码时，最先碰到的那个词法单元，总归属于前缀表达式。
 
-After parsing that, which may consume more tokens, the prefix expression is
-done. Now we look for an infix parser for the next token. If we find one, it
-means the prefix expression we already compiled might be an operand for it. But
-only if the call to `parsePrecedence()` has a `precedence` that is low enough to
-permit that infix operator.
+前缀分析函数返回时，整个前缀表达式就编译完了。这期间，分析器可能又读掉了几个词法单元。现在，看看下一个词法单元有没有对应的中缀分析函数。如果有，刚才编译好的前缀表达式就可能是它的左操作数。还有个条件，这个中缀运算符的优先级，不能低于调用 `parsePrecedence()` 时传入的下限 `precedence`。
 
-If the next token is too low precedence, or isn't an infix operator at all,
-we're done. We've parsed as much expression as we can. Otherwise, we consume the
-operator and hand off control to the infix parser we found. It consumes whatever
-other tokens it needs (usually the right operand) and returns back to
-`parsePrecedence()`. Then we loop back around and see if the *next* token is
-also a valid infix operator that can take the entire preceding expression as its
-operand. We keep looping like that, crunching through infix operators and their
-operands until we hit a token that isn't an infix operator or is too low
-precedence and stop.
+如果下一个词法单元的优先级太低，或根本就不是中缀运算符，我们就到此为止。这次能分析的表达式已经分析完了。否则，读掉运算符，把控制权交给刚查到的中缀分析函数。它会按需读掉更多词法单元（通常是右操作数），然后返回 `parsePrecedence()`。接着，循环回去，看看*再下一个*词法单元是不是同样符合条件的中缀运算符，能不能把前面的整个表达式当成它的左操作数。如此循环，一路吃掉中缀运算符和它们的操作数，直到碰到一个并非中缀运算符、或优先级太低的词法单元才停下。
 
-That's a lot of prose, but if you really want to mind meld with Vaughan Pratt
-and fully understand the algorithm, step through the parser in your debugger as
-it works through some expressions. Maybe a picture will help. There's only a
-handful of functions, but they are marvelously intertwined:
+写了这么多字，要想真正跟沃恩·普拉特心意相通，把算法吃透，最好还是打开调试器，挑几个表达式，跟着语法分析器一步步走。也许画张图会有帮助。函数只有寥寥几个，彼此间的调用关系却交织得十分精妙。
 
 <span name="connections"></span>
 
-<img src="image/compiling-expressions/connections.png" alt="The various parsing
-functions and how they call each other." />
+<img src="image/compiling-expressions/connections.png" alt="expression()、unary() 和 binary() 都会调用 parsePrecedence()。它通过 getRule() 查表，由表中的函数指针找到相应的分析函数。" />
 
 <aside name="connections">
 
-The <img src="image/compiling-expressions/calls.png" alt="A solid arrow."
-class="arrow" /> arrow connects a function to another function it directly
-calls. The <img src="image/compiling-expressions/points-to.png" alt="An open
-arrow." class="arrow" /> arrow shows the table's pointers to the parsing
-functions.
+实心箭头 <img src="image/compiling-expressions/calls.png" alt="实心箭头。" class="arrow" /> 从一个函数指向它直接调用的另一个函数。空心箭头 <img src="image/compiling-expressions/points-to.png" alt="空心箭头。" class="arrow" /> 表示表中指向各个分析函数的指针。
 
 </aside>
 
-Later, we'll need to tweak the code in this chapter to handle assignment. But,
-otherwise, what we wrote covers all of our expression compiling needs for the
-rest of the book. We'll plug additional parsing functions into the table when we
-add new kinds of expressions, but `parsePrecedence()` is complete.
+以后，为了处理赋值，我们还得给本章的代码做些小调整。除此之外，已经写好的这套机制，足以应付本书剩下的全部表达式编译工作。以后增加新的表达式类型，只要把相应的分析函数接进表里就行了。`parsePrecedence()` 已经写完了。
 
-## Dumping Chunks
+## 打印字节码块 <!-- #dumping-chunks -->
 
-While we're here in the core of our compiler, we should put in some
-instrumentation. To help debug the generated bytecode, we'll add support for
-dumping the chunk once the compiler finishes. We had some temporary logging
-earlier when we hand-authored the chunk. Now we'll put in some real code so that
-we can enable it whenever we want.
+既然还在编译器的核心区域，不妨顺手加点儿调试手段。为了便于调试生成的字节码，我们要支持在编译结束时打印整个字节码块。早先手写字节码块的时候，有过几行临时的日志代码。现在把它正式做成一个功能，想开就开。
 
-Since this isn't for end users, we hide it behind a flag.
+这个功能不是给最终用户用的，所以给它配个开关。
 
 ^code define-debug-print-code (2 before, 1 after)
 
-When that flag is defined, we use our existing "debug" module to print out the
-chunk's bytecode.
+定义了这个标志，就用已有的“debug”模块把块里的字节码打印出来。
 
 ^code dump-chunk (1 before, 1 after)
 
-We do this only if the code was free of errors. After a syntax error, the
-compiler keeps on going but it's in kind of a weird state and might produce
-broken code. That's harmless because it won't get executed, but we'll just
-confuse ourselves if we try to read it.
+只有源码没有任何错误时，我们才这么做。遇到语法错误后，编译器虽然还会继续往前走，内部状态却可能有点儿古怪，生成的代码也可能是坏的。反正不会执行，倒也无妨。可要是试着读这种代码，只会把自己绕糊涂。
 
-Finally, to access `disassembleChunk()`, we need to include its header.
+最后，为了能调用 `disassembleChunk()`，还得包含它的头文件。
 
 ^code include-debug (1 before, 2 after)
 
-We made it! This was the last major section to install in our VM's compilation
-and execution pipeline. Our interpreter doesn't *look* like much, but inside it
-is scanning, parsing, compiling to bytecode, and executing.
+大功告成！虚拟机从编译到执行的整条流程，最后一个大部件终于安装就位。我们的解释器*看起来*还不起眼，内部却已经在扫描、分析语法、编译成字节码，再执行这些字节码了。
 
-Fire up the VM and type in an expression. If we did everything right, it should
-calculate and print the result. We now have a very over-engineered arithmetic
-calculator. We have a lot of language features to add in the coming chapters,
-but the foundation is in place.
+启动虚拟机，输入一个表达式。如果一切顺利，它就会算出结果并打印出来。咱们费了这么大一番功夫，总算造出了一台……四则运算计算器。后面几章还有许多语言特性要加，不过地基已经打好。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  To really understand the parser, you need to see how execution threads
-    through the interesting parsing functions -- `parsePrecedence()` and the
-    parser functions stored in the table. Take this (strange) expression:
+1.  要想真正理解这个语法分析器，你得看清执行过程是怎样在几个关键函数之间穿梭的。这些函数包括 `parsePrecedence()`，以及保存在表里的各个分析函数。以下面这个有点儿古怪的表达式为例。
 
     ```lox
     (-1 + 2) * 3 - -4
     ```
 
-    Write a trace of how those functions are called. Show the order they are
-    called, which calls which, and the arguments passed to them.
+    请写下这些函数的调用轨迹。标出调用顺序、谁调用了谁，以及每次传入了哪些实参。
 
-2.  The ParseRule row for `TOKEN_MINUS` has both prefix and infix function
-    pointers. That's because `-` is both a prefix operator (unary negation) and
-    an infix one (subtraction).
+2.  在 ParseRule 表里，`TOKEN_MINUS` 那一行同时有前缀和中缀分析函数指针。因为 `-` 既能作前缀运算符（一元取负），也能作中缀运算符（减法）。
 
-    In the full Lox language, what other tokens can be used in both prefix and
-    infix positions? What about in C or in another language of your choice?
+    在完整的 Lox 语言里，还有哪些词法单元既能出现在前缀位置，又能出现在中缀位置？换成 C 或你自己选的另一门语言呢？
 
-3.  You might be wondering about complex "mixfix" expressions that have more
-    than two operands separated by tokens. C's conditional or "ternary"
-    operator, `?:`, is a widely known one.
+3.  你也许在想，两个以上的操作数中间穿插着词法单元，这类复杂的“混合缀”表达式怎么处理？C 的条件运算符，又称“三元”运算符 `?:`，就是大家熟悉的一个例子。
 
-    Add support for that operator to the compiler. You don't have to generate
-    any bytecode, just show how you would hook it up to the parser and handle
-    the operands.
+    让编译器支持这个运算符。无须生成任何字节码，只要展示怎样把它接入语法分析器，以及怎样处理它的各个操作数就行。
 
 </div>
 
 <div class="design-note">
 
-## Design Note: It's Just Parsing
+## 设计笔记：不过是语法分析罢了
 
-I'm going to make a claim here that will be unpopular with some compiler and
-language people. It's OK if you don't agree. Personally, I learn more from
-strongly stated opinions that I disagree with than I do from several pages of
-qualifiers and equivocation. My claim is that *parsing doesn't matter*.
+我要在这里说一句话，有些研究编译器和编程语言的人大概不爱听。你不同意也没关系。就我自己来说，比起连着好几页的限定条件和模棱两可的说辞，一个我并不赞同、却说得斩钉截铁的观点，往往更能让我学到东西。我的观点是，*语法分析没那么重要*。
 
-Over the years, many programming language people, especially in academia, have
-gotten *really* into parsers and taken them very seriously. Initially, it was
-the compiler folks who got into <span name="yacc">compiler-compilers</span>,
-LALR, and other stuff like that. The first half of the dragon book is a long
-love letter to the wonders of parser generators.
+这些年来，做编程语言的人里，尤其是学术界，有许多人对语法分析器*着了迷*，把它们看得极重。最早是做编译器的人迷上了<span name="yacc">编译器的编译器</span>（compiler-compiler）、LALR 等等。那本“龙书”的前半部，简直就是一封长长的情书，尽情歌颂语法分析器生成器的神奇。
 
 <aside name="yacc">
 
-All of us suffer from the vice of "when all you have is a hammer, everything
-looks like a nail", but perhaps none so visibly as compiler people. You wouldn't
-believe the breadth of software problems that miraculously seem to require a new
-little language in their solution as soon as you ask a compiler hacker for help.
+“手里只有一把锤子，看什么都像钉子。”这毛病我们人人都有，可谁也没有做编译器的人表现得那么明显。说出来你恐怕都不信，五花八门的软件问题，只要去找个编译器高手帮忙，解决方案里就会神奇地冒出同一个需求，得再造一门小语言！
 
-Yacc and other compiler-compilers are the most delightfully recursive example.
-"Wow, writing compilers is a chore. I know, let's write a compiler to write our
-compiler for us."
+Yacc 之类的“编译器的编译器”，是这毛病最可爱、也最有递归味儿的例子。“哎呀，写编译器真麻烦。有了！咱们写个编译器，让它替咱们写编译器吧。”
 
-For the record, I don't claim immunity to this affliction.
+声明一下，我可没说自己能免俗。
 
 </aside>
 
-Later, the functional programming folks got into parser combinators, packrat
-parsers, and other sorts of things. Because, obviously, if you give a functional
-programmer a problem, the first thing they'll do is whip out a pocketful of
-higher-order functions.
+再后来，函数式编程那帮人又迷上了语法分析器组合子、Packrat 语法分析器之类的东西。毕竟这是明摆着的，你交给一个函数式程序员一个问题，他头一件事就是从兜里掏出一大把高阶函数。
 
-Over in math and algorithm analysis land, there is a long legacy of research
-into proving time and memory usage for various parsing techniques, transforming
-parsing problems into other problems and back, and assigning complexity classes
-to different grammars.
+数学和算法分析那边也有悠久的研究传统。有人证明各种语法分析技术需要多少时间和内存，有人把语法分析问题归约到其他问题，再反过来做归约，还有人研究不同的文法各自属于哪种复杂度类别。
 
-At one level, this stuff is important. If you're implementing a language, you
-want some assurance that your parser won't go exponential and take 7,000 years
-to parse a weird edge case in the grammar. Parser theory gives you that bound.
-As an intellectual exercise, learning about parsing techniques is also fun and
-rewarding.
+从某个层面上说，这些东西确实重要。实现一门语言时，你总想有点儿把握，免得自己的语法分析器一碰到文法里某个古怪的边界情况，耗时就呈指数增长，足足要分析七千年。语法分析理论能给你这样的上界保证。即便只当作一场思维训练，学习语法分析技术也既有趣又有收获。
 
-But if your goal is just to implement a language and get it in front of users,
-almost all of that stuff doesn't matter. It's really easy to get worked up by
-the enthusiasm of the people who *are* into it and think that your front end
-*needs* some whiz-bang generated combinator-parser-factory thing. I've seen
-people burn tons of time writing and rewriting their parser using whatever
-today's hot library or technique is.
+可要是你的目标只是把一门语言做出来，交到用户手里，上面那些东西几乎全都无关紧要。那些*真心痴迷*于此的人的热情，很容易把你也感染得热血沸腾，觉得自己的前端*非得*配上一套炫得晃眼的自动生成式组合子分析器工厂之类的玩意儿才行。我见过有人耗费大把时间，追着时下最火的库和技术，把语法分析器写了又重写。
 
-That's time that doesn't add any value to your user's life. If you're just
-trying to get your parser done, pick one of the bog-standard techniques, use it,
-and move on. Recursive descent, Pratt parsing, and the popular parser generators
-like ANTLR or Bison are all fine.
+这些时间花下去，用户却一点儿好处也没捞到。如果你只是想把语法分析器写完，挑个普普通通的成熟办法，用上它，然后接着往下干。递归下降、普拉特语法分析，或者 ANTLR、Bison 这些流行的语法分析器生成器，都挺好。
 
-Take the extra time you saved not rewriting your parsing code and spend it
-improving the compile error messages your compiler shows users. Good error
-handling and reporting is more valuable to users than almost anything else you
-can put time into in the front end.
+把省下来的那些重写语法分析器的时间，拿去改进编译器显示给用户的错误消息吧。在前端的种种工作中，几乎没有什么比妥善处理错误、清楚报告错误更能让用户受益了。
 
 </div>

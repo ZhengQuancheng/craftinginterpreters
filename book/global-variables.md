@@ -1,50 +1,24 @@
-> If only there could be an invention that bottled up a memory, like scent. And
-> it never faded, and it never got stale. And then, when one wanted it, the
-> bottle could be uncorked, and it would be like living the moment all over
-> again.
+> 要是能发明一样东西，把一段回忆像香水一样装进瓶子里，那该多好。它永远不会淡去，也永远不会变味。想念的时候，拔开瓶塞，就仿佛又亲身经历了一遍当时的情景。
 >
-> <cite>Daphne du Maurier, <em>Rebecca</em></cite>
+> <cite>达芙妮·杜穆里埃，<em>《蝴蝶梦》</em></cite>
 
-The [previous chapter][hash] was a long exploration of one big, deep,
-fundamental computer science data structure. Heavy on theory and concept. There
-may have been some discussion of big-O notation and algorithms. This chapter has
-fewer intellectual pretensions. There are no large ideas to learn. Instead, it's
-a handful of straightforward engineering tasks. Once we've completed them, our
-virtual machine will support variables.
+[上一章][hash]花了很大篇幅，探究一种在计算机科学中既基础又博大精深的数据结构。理论不少，概念也多。好像还聊了些大 O 记法和算法。这一章咱们就不摆学究架子了。没有什么重大的新思想要学，只有几件直截了当的工程任务。做完它们，虚拟机就能支持变量了。
 
-Actually, it will support only *global* variables. Locals are coming in the
-[next chapter][]. In jlox, we managed to cram them both into a single chapter
-because we used the same implementation technique for all variables. We built a
-chain of environments, one for each scope, all the way up to the top. That was a
-simple, clean way to learn how to manage state.
+准确地说，只支持*全局*变量。局部变量要等到[下一章][next chapter]。写 jlox 时，之所以能把两者塞进同一章，是因为我们对所有变量用的都是同一种实现办法。我们搭了一条环境链，每个作用域对应一个环境，一路连到最顶层。用这套办法来学习怎样管理状态，既简单又清爽。
 
 [next chapter]: local-variables.html
 
-But it's also *slow*. Allocating a new hash table each time you enter a block or
-call a function is not the road to a fast VM. Given how much code is concerned
-with using variables, if variables go slow, everything goes slow. For clox,
-we'll improve that by using a much more efficient strategy for <span
-name="different">local</span> variables, but globals aren't as easily optimized.
+可它也*慢*。每进一个块、每调用一次函数，都要分配一张新的哈希表，虚拟机哪能快得起来？程序里用到变量的地方那么多，变量访问一慢，干什么都慢。写 clox 时，我们会为<span name="different">局部</span>变量采用高效得多的策略，改善这个状况。不过，全局变量就没那么容易优化了。
 
 <aside name="different">
 
-This is a common meta-strategy in sophisticated language implementations. Often,
-the same language feature will have multiple implementation techniques, each
-tuned for different use patterns. For example, JavaScript VMs often have a
-faster representation for objects that are used more like instances of classes
-compared to other objects whose set of properties is more freely modified. C and
-C++ compilers usually have a variety of ways to compile `switch` statements
-based on the number of cases and how densely packed the case values are.
+这是一流的语言实现里常见的设计思路。同一项语言特性往往有多种实现方案，分别针对不同的使用模式优化。比如，有些 JavaScript 对象用起来很像类的实例，有些对象的属性集合则经常随意增删。JavaScript 虚拟机往往会给前一类对象安排一种速度更快的表示。又如，C 和 C++ 编译器通常会根据分支数量，以及各个分支的取值分布得有多密集，为 `switch` 语句选择不同的编译方式。
 
 </aside>
 
 [hash]: hash-tables.html
 
-A quick refresher on Lox semantics: Global variables in Lox are "late bound", or
-resolved dynamically. This means you can compile a chunk of code that refers to
-a global variable before it's defined. As long as the code doesn't *execute*
-before the definition happens, everything is fine. In practice, that means you
-can refer to later variables inside the body of functions.
+简要回顾一下 Lox 的语义。Lox 的全局变量采用“后期绑定”（late binding），也就是动态解析。编译一段代码时，它引用的全局变量可以还没有定义。只要这段代码别赶在变量定义之前*执行*，就没问题。实际编程时，这意味着，你可以在函数体里引用稍后才定义的变量。
 
 ```lox
 fun showVariable() {
@@ -55,33 +29,19 @@ var global = "after";
 showVariable();
 ```
 
-Code like this might seem odd, but it's handy for defining mutually recursive
-functions. It also plays nicer with the REPL. You can write a little function in
-one line, then define the variable it uses in the next.
+这种代码看上去也许有点儿奇怪，可定义相互递归的函数时相当方便。它跟 REPL 配合起来也更顺手。可以在一行里先写个小函数，下一行再定义它用到的变量。
 
-Local variables work differently. Since a local variable's declaration *always*
-occurs before it is used, the VM can resolve them at compile time, even in a
-simple single-pass compiler. That will let us use a smarter representation for
-locals. But that's for the next chapter. Right now, let's just worry about
-globals.
+局部变量就不同了。局部变量的声明*总是*写在使用之前，所以即便用简单的单遍编译器，也能在编译时把它们解析好。这样，我们就能给局部变量选一种更巧妙的表示方式。不过，那是下一章的事。现在只管全局变量。
 
-## Statements
+## 语句 <!-- #statements -->
 
-Variables come into being using variable declarations, which means now is also
-the time to add support for statements to our compiler. If you recall, Lox
-splits statements into two categories. "Declarations" are those statements that
-bind a new name to a value. The other kinds of statements -- control flow,
-print, etc. -- are just called "statements". We disallow declarations directly
-inside control flow statements, like this:
+变量是通过变量声明引入的。也就是说，现在也是让编译器支持语句的时候了。还记得吗？Lox 把广义上的语句分成两类。把新名字绑定到值上的那些叫作“声明”（declaration）。其余的，像控制流语句、打印语句等，就叫“语句”（statement）。我们不允许把声明直接放在控制流语句的主体位置，譬如下面这样。
 
 ```lox
-if (monday) var croissant = "yes"; // Error.
+if (monday) var croissant = "yes"; // 报错。
 ```
 
-Allowing it would raise confusing questions around the scope of the variable.
-So, like other languages, we prohibit it syntactically by having a separate
-grammar rule for the subset of statements that *are* allowed inside a control
-flow body.
+如果允许这种写法，变量的作用域就会变成一个让人困惑的问题。所以，我们跟其他语言一样，从语法上禁止它。专门写一条文法规则，列出*可以*直接出现在控制流主体里的那些语句。
 
 ```ebnf
 statement      → exprStmt
@@ -93,7 +53,7 @@ statement      → exprStmt
                | block ;
 ```
 
-Then we use a separate rule for the top level of a script and inside a block.
+到了脚本顶层和块内部，另用一条规则。
 
 ```ebnf
 declaration    → classDecl
@@ -102,22 +62,15 @@ declaration    → classDecl
                | statement ;
 ```
 
-The `declaration` rule contains the statements that declare names, and also
-includes `statement` so that all statement types are allowed. Since `block`
-itself is in `statement`, you can put declarations <span
-name="parens">inside</span> a control flow construct by nesting them inside a
-block.
+`declaration` 规则包含声明名字的几种语句，也包含 `statement`，所以所有类型的语句都允许出现。既然 `block` 本身也在 `statement` 里，就可以把声明包在一个块里，再把块放到控制流结构<span name="parens">内部</span>。
 
 <aside name="parens">
 
-Blocks work sort of like parentheses do for expressions. A block lets you put
-the "lower-precedence" declaration statements in places where only a
-"higher-precedence" non-declaring statement is allowed.
+块在这里起的作用，跟表达式里的括号有些像。某些地方只允许“优先级较高”的普通语句，套上一层块，就能把“优先级较低”的声明语句也放进去。
 
 </aside>
 
-In this chapter, we'll cover only a couple of statements and one
-declaration.
+本章只处理两种语句和一种声明。
 
 ```ebnf
 statement      → exprStmt
@@ -127,417 +80,299 @@ declaration    → varDecl
                | statement ;
 ```
 
-Up to now, our VM considered a "program" to be a single expression since that's
-all we could parse and compile. In a full Lox implementation, a program is a
-sequence of declarations. We're ready to support that now.
+到目前为止，在我们的虚拟机眼里，一个“程序”就是一个表达式，因为我们只会分析和编译这一种东西。完整的 Lox 实现中，程序是一连串声明。现在可以支持它了。
 
 ^code compile (1 before, 1 after)
 
-We keep compiling declarations until we hit the end of the source file. We
-compile a single declaration using this:
+我们不断编译声明，直到读到源文件末尾。每条声明的编译交给下面这个函数。
 
 ^code declaration
 
-We'll get to variable declarations later in the chapter, so for now, we simply
-forward to `statement()`.
+变量声明稍后再讲，所以目前只需把工作转交给 `statement()`。
 
 ^code statement
 
-Blocks can contain declarations, and control flow statements can contain other
-statements. That means these two functions will eventually be recursive. We may
-as well write out the forward declarations now.
+块里可以包含声明，控制流语句里可以包含其他语句。这意味着，这两个函数最终会涉及递归调用。不妨现在就把前向声明都写好。
 
 ^code forward-declarations (1 before, 1 after)
 
-### Print statements
+### 打印语句 <!-- #print-statements -->
 
-We have two statement types to support in this chapter. Let's start with `print`
-statements, which begin, naturally enough, with a `print` token. We detect that
-using this helper function:
+这一章要支持两种语句。先看 `print` 语句，它当然是以一个 `print` 词法单元开头的。用下面这个辅助函数来识别它。
 
 ^code match
 
-You may recognize it from jlox. If the current token has the given type, we
-consume the token and return `true`. Otherwise we leave the token alone and
-return `false`. This <span name="turtles">helper</span> function is implemented
-in terms of this other helper:
+也许你还记得 jlox 里的同名方法。如果当前词法单元是给定的类型，就读掉它，返回 `true`。否则，保留这个词法单元不动，返回 `false`。这个<span name="turtles">辅助</span>函数的实现又用到了另一个辅助函数。
 
 <aside name="turtles">
 
-It's helpers all the way down!
+一路往下，全是助手的助手！
 
 </aside>
 
 ^code check
 
-The `check()` function returns `true` if the current token has the given type.
-It seems a little <span name="read">silly</span> to wrap this in a function, but
-we'll use it more later, and I think short verb-named functions like this make
-the parser easier to read.
+如果当前词法单元的类型跟给定类型相同，`check()` 函数就返回 `true`。专门为这点儿事包个函数，看着似乎有点儿<span name="read">傻</span>。不过后面我们会常用它，而且我觉得这种用简短动词命名的函数，能让语法分析器读起来更顺畅。
 
 <aside name="read">
 
-This sounds trivial, but handwritten parsers for non-toy languages get pretty
-big. When you have thousands of lines of code, a utility function that turns two
-lines into one and makes the result a little more readable easily earns its
-keep.
+这话听起来琐碎，可真要给一门有实际用途的语言手写语法分析器，规模会相当大。代码写到几千行时，哪怕一个辅助函数每次只能把两行缩成一行，只要还能让代码更好读，就早已值回票价了。
 
 </aside>
 
-If we did match the `print` token, then we compile the rest of the statement
-here:
+如果确实匹配到了 `print` 词法单元，就在这里编译语句的其余部分。
 
 ^code print-statement
 
-A `print` statement evaluates an expression and prints the result, so we first
-parse and compile that expression. The grammar expects a semicolon after that,
-so we consume it. Finally, we emit a new instruction to print the result.
+`print` 语句对一个表达式求值，再打印结果。因此，我们先分析并编译这个表达式。文法规定后面要有一个分号，就把它读掉。最后，生成一条新指令来打印结果。
 
 ^code op-print (1 before, 1 after)
 
-At runtime, we execute this instruction like so:
+运行时，这条指令这样执行。
 
 ^code interpret-print (1 before, 1 after)
 
-When the interpreter reaches this instruction, it has already executed the code
-for the expression, leaving the result value on top of the stack. Now we simply
-pop and print it.
+解释器走到这条指令时，表达式对应的代码已经执行完了，求值结果就留在栈顶。现在只要把它弹出来，打印即可。
 
-Note that we don't push anything else after that. This is a key difference
-between expressions and statements in the VM. Every bytecode instruction has a
-<span name="effect">**stack effect**</span> that describes how the instruction
-modifies the stack. For example, `OP_ADD` pops two values and pushes one,
-leaving the stack one element smaller than before.
+注意，这之后我们没有往栈里压入其他东西。这是虚拟机里表达式和语句的一个关键区别。每条字节码指令都有一个<span name="effect">**栈效应**</span>（stack effect），描述它会怎样改变栈。比如，`OP_ADD` 弹出两个值，压入一个值，栈就比原来少了一个元素。
 
 <aside name="effect">
 
-The stack is one element shorter after an `OP_ADD`, so its effect is -1:
+执行 `OP_ADD` 后，栈少了一个元素，所以它的栈效应是 −1。
 
-<img src="image/global-variables/stack-effect.png" alt="The stack effect of an OP_ADD instruction." />
+<img src="image/global-variables/stack-effect.png" alt="OP_ADD 把栈顶的两个字符串 cup 和 cake 换成一个字符串 cupcake，栈效应是 −1。" />
 
 </aside>
 
-You can sum the stack effects of a series of instructions to get their total
-effect. When you add the stack effects of the series of instructions compiled
-from any complete expression, it will total one. Each expression leaves one
-result value on the stack.
+把一串指令的栈效应加起来，就得到了它们的总效应。任取一个完整表达式，把它编译出来的那串指令的栈效应相加，结果总是 1。因为每个表达式都会在栈上留下一个结果值。
 
-The bytecode for an entire statement has a total stack effect of zero. Since a
-statement produces no values, it ultimately leaves the stack unchanged, though
-it of course uses the stack while it's doing its thing. This is important
-because when we get to control flow and looping, a program might execute a long
-series of statements. If each statement grew or shrank the stack, it might
-eventually overflow or underflow.
+本章里，每条完整语句编译出来的字节码，合起来的栈效应都为零。语句不产生值，做事的过程中当然会用到栈，可做完后栈会恢复原样。这一点很重要。等学到控制流和循环，程序可能会接连执行很长一串语句。要是每执行一条语句，栈就多一点儿或少一点儿，迟早会发生栈上溢或下溢。
 
-While we're in the interpreter loop, we should delete a bit of code.
+既然还在解释器循环里，顺便删掉一小段代码。
 
 ^code op-return (1 before, 1 after)
 
-When the VM only compiled and evaluated a single expression, we had some
-temporary code in `OP_RETURN` to output the value. Now that we have statements
-and `print`, we don't need that anymore. We're one <span
-name="return">step</span> closer to the complete implementation of clox.
+先前，虚拟机只能编译一个表达式并对它求值，我们在 `OP_RETURN` 里放了几行临时代码，负责输出这个值。现在既有了语句，又有了 `print`，那几行代码就用不着了。离完整的 clox 又近了一<span name="return">步</span>。
 
 <aside name="return">
 
-We're only one step closer, though. We will revisit `OP_RETURN` again when we
-add functions. Right now, it exits the entire interpreter loop.
+也只近了一步而已。添加函数时，我们还得回过头来看 `OP_RETURN`。现在，它的作用是退出整个解释器循环。
 
 </aside>
 
-As usual, a new instruction needs support in the disassembler.
+照例，新指令也得让反汇编器认得出来。
 
 ^code disassemble-print (1 before, 1 after)
 
-That's our `print` statement. If you want, give it a whirl:
+这就是我们的 `print` 语句。想试试的话，跑跑下面这段代码。
 
 ```lox
 print 1 + 2;
 print 3 * 4;
 ```
 
-Exciting! OK, maybe not thrilling, but we can build scripts that contain as many
-statements as we want now, which feels like progress.
+激动人心！好吧，可能也没那么激动。不过，现在想在脚本里写多少条语句，就能写多少条，确实有了进展。
 
-### Expression statements
+### 表达式语句 <!-- #expression-statements -->
 
-Wait until you see the next statement. If we *don't* see a `print` keyword, then
-we must be looking at an expression statement.
+再来看看下一种语句。如果*没有*看到 `print` 关键字，那眼前就只能是表达式语句了。
 
 ^code parse-expressions-statement (1 before, 1 after)
 
-It's parsed like so:
+语法分析这样写。
 
 ^code expression-statement
 
-An "expression statement" is simply an expression followed by a semicolon.
-They're how you write an expression in a context where a statement is expected.
-Usually, it's so that you can call a function or evaluate an assignment for its
-side effect, like this:
+“表达式语句”就是一个表达式后面跟着一个分号。它让你能在需要语句的地方写下一个表达式。通常是为了调用函数，或是给变量赋值，借用这些表达式的副作用。比如这样。
 
 ```lox
 brunch = "quiche";
 eat(brunch);
 ```
 
-Semantically, an expression statement evaluates the expression and discards the
-result. The compiler directly encodes that behavior. It compiles the expression,
-and then emits an `OP_POP` instruction.
+从语义上说，表达式语句先对表达式求值，然后丢掉结果。编译器直截了当地把这个行为编进了字节码。先编译表达式，再生成一条 `OP_POP` 指令。
 
 ^code pop-op (1 before, 1 after)
 
-As the name implies, that instruction pops the top value off the stack and
-forgets it.
+顾名思义，这条指令把栈顶的值弹出来，随手丢掉。
 
 ^code interpret-pop (1 before, 1 after)
 
-We can disassemble it too.
+我们也能反汇编它。
 
 ^code disassemble-pop (1 before, 1 after)
 
-Expression statements aren't very useful yet since we can't create any
-expressions that have side effects, but they'll be essential when we
-[add functions later][functions]. The <span name="majority">majority</span> of
-statements in real-world code in languages like C are expression statements.
+眼下，表达式语句用处还不大，因为我们还写不出能产生副作用的表达式。可等到[以后添加函数][functions]，它就必不可少了。在 C 这类语言的实际代码里，<span name="majority">大多数</span>语句都是表达式语句。
 
 <aside name="majority">
 
-By my count, 80 of the 149 statements, in the version of "compiler.c" that we
-have at the end of this chapter are expression statements.
+我数了数，到本章结束时，“compiler.c”里一共有 149 条语句，其中 80 条是表达式语句。
 
 </aside>
 
 [functions]: calls-and-functions.html
 
-### Error synchronization
+### 出错后重新同步 <!-- #error-synchronization -->
 
-While we're getting this initial work done in the compiler, we can tie off a
-loose end we left [several chapters back][errors]. Like jlox, clox uses panic
-mode error recovery to minimize the number of cascaded compile errors that it
-reports. The compiler exits panic mode when it reaches a synchronization point.
-For Lox, we chose statement boundaries as that point. Now that we have
-statements, we can implement synchronization.
+趁着给编译器添这些基础功能，顺便可以了结[几章前][errors]留下的一桩事。跟 jlox 一样，clox 也用恐慌模式做错误恢复，尽量避免因一个错误而接连报出一串误导人的错误。编译器到达同步点时，退出恐慌模式。Lox 选的是语句之间的边界。现在有了语句，终于可以实现同步了。
 
 [errors]: compiling-expressions.html#handling-syntax-errors
 
 ^code call-synchronize (1 before, 1 after)
 
-If we hit a compile error while parsing the previous statement, we enter panic
-mode. When that happens, after the statement we start synchronizing.
+如果分析刚才那条语句时遇到了编译错误，就会进入恐慌模式。这时，等那条语句处理完，我们就开始同步。
 
 ^code synchronize
 
-We skip tokens indiscriminately until we reach something that looks like a
-statement boundary. We recognize the boundary by looking for a preceding token
-that can end a statement, like a semicolon. Or we'll look for a subsequent token
-that begins a statement, usually one of the control flow or declaration
-keywords.
+我们不加区分地跳过词法单元，直到碰见一个看起来像是语句边界的地方。怎么识别边界呢？可以看看前一个词法单元能否结束一条语句，比如分号。也可以看看后一个词法单元能否开始一条语句，通常是控制流或声明所用的某个关键字。
 
-## Variable Declarations
+## 变量声明 <!-- #variable-declarations -->
 
-Merely being able to *print* doesn't win your language any prizes at the
-programming language <span name="fair">fair</span>, so let's move on to
-something a little more ambitious and get variables going. There are three
-operations we need to support:
+光凭会*打印*这么点儿本事，你的语言去参加编程语言<span name="fair">博览会</span>可拿不到什么奖。来点儿更有雄心的吧，让变量运转起来。我们得支持三种操作。
 
 <aside name="fair">
 
-I can't help but imagine a "language fair" like some country 4H thing. Rows of
-straw-lined stalls full of baby languages *moo*ing and *baa*ing at each other.
+一想到“语言博览会”，我脑子里就忍不住浮现出乡下农业展的场面。铺着稻草的棚子一排排，挤满了刚出生的小语言，你冲着我*哞哞*叫，我冲着你*咩咩*叫。
 
 </aside>
 
-*   Declaring a new variable using a `var` statement.
-*   Accessing the value of a variable using an identifier expression.
-*   Storing a new value in an existing variable using an assignment expression.
+*   用 `var` 语句声明一个新变量。
+*   通过标识符表达式访问变量的值。
+*   通过赋值表达式给现有变量存入新值。
 
-We can't do either of the last two until we have some variables, so we start
-with declarations.
+后两项都得先有变量才能做，所以从声明开始。
 
 ^code match-var (1 before, 2 after)
 
-The placeholder parsing function we sketched out for the declaration grammar
-rule has an actual production now. If we match a `var` token, we jump here:
+先前，我们给文法里的声明规则写了个占位的分析函数，现在终于能给它添上一条真正的产生式了。如果匹配到 `var` 词法单元，就跳到这里。
 
 ^code var-declaration
 
-The keyword is followed by the variable name. That's compiled by
-`parseVariable()`, which we'll get to in a second. Then we look for an `=`
-followed by an initializer expression. If the user doesn't initialize the
-variable, the compiler implicitly initializes it to <span
-name="nil">`nil`</span> by emitting an `OP_NIL` instruction. Either way, we
-expect the statement to be terminated with a semicolon.
+关键字后面是变量名，由马上要讲的 `parseVariable()` 负责编译。接着，我们看看后面有没有 `=` 和跟在它后面的初始化表达式。如果用户没有给变量指定初值，编译器就生成一条 `OP_NIL` 指令，隐式地把变量初始化为 <span name="nil">`nil`</span>。无论哪种情况，语句末尾都应该有一个分号。
 
 <aside name="nil" class="bottom">
 
-Essentially, the compiler desugars a variable declaration like:
+实际上，编译器会把这样的变量声明……
 
 ```lox
 var a;
 ```
 
-into:
+……脱糖成这样。
 
 ```lox
 var a = nil;
 ```
 
-The code it generates for the former is identical to what it produces for the
-latter.
+前后两种写法，生成的代码一模一样。
 
 </aside>
 
-There are two new functions here for working with variables and identifiers.
-Here is the first:
+这里有两个处理变量和标识符的新函数。先看第一个。
 
 ^code parse-variable (2 before)
 
-It requires the next token to be an identifier, which it consumes and sends
-here:
+它要求下一个词法单元必须是标识符，读掉它，再送到这里。
 
 ^code identifier-constant (2 before)
 
-This function takes the given token and adds its lexeme to the chunk's constant
-table as a string. It then returns the index of that constant in the constant
-table.
+这个函数拿到词法单元，把它的词素作为字符串添加到字节码块的常量表里，然后返回这个常量在表中的下标。
 
-Global variables are looked up *by name* at runtime. That means the VM -- the
-bytecode interpreter loop -- needs access to the name. A whole string is too big
-to stuff into the bytecode stream as an operand. Instead, we store the string in
-the constant table and the instruction then refers to the name by its index in
-the table.
+全局变量要到运行时*按名字*查找。这就意味着，虚拟机，也就是解释字节码的那个循环，得能拿到变量名。可一整个字符串太大了，没法当作操作数直接塞进字节码流里。所以我们把字符串存进常量表，再让指令通过表中的下标引用这个名字。
 
-This function returns that index all the way to `varDeclaration()` which later
-hands it over to here:
+这个下标一路返回到 `varDeclaration()`，再由它传到下面这个函数。
 
 ^code define-variable
 
-<span name="helper">This</span> outputs the bytecode instruction that defines
-the new variable and stores its initial value. The index of the variable's name
-in the constant table is the instruction's operand. As usual in a stack-based
-VM, we emit this instruction last. At runtime, we execute the code for the
-variable's initializer first. That leaves the value on the stack. Then this
-instruction takes that value and stores it away for later.
+<span name="helper">这个函数</span>生成一条字节码指令，用来定义新变量并保存它的初值。变量名在常量表中的下标，就是这条指令的操作数。跟基于栈的虚拟机里惯用的做法一样，这条指令放在最后生成。运行时，先执行变量的初始化表达式所对应的代码，把值留在栈上。再由这条指令取出那个值，存起来备用。
 
 <aside name="helper">
 
-I know some of these functions seem pretty pointless right now. But we'll get
-more mileage out of them as we add more language features for working with
-names. Function and class declarations both declare new variables, and variable
-and assignment expressions access them.
+我知道，有几个函数现在看来实在没什么存在的必要。不过，等我们再添几项跟名字打交道的语言特性，就能把它们物尽其用了。函数声明和类声明都会声明新变量，变量表达式和赋值表达式则要访问变量。
 
 </aside>
 
-Over in the runtime, we begin with this new instruction:
+转到运行时这边，先加上这条新指令。
 
 ^code define-global-op (1 before, 1 after)
 
-Thanks to our handy-dandy hash table, the implementation isn't too hard.
+多亏有了那张顺手的哈希表，实现起来并不难。
 
 ^code interpret-define-global (1 before, 1 after)
 
-We get the name of the variable from the constant table. Then we <span
-name="pop">take</span> the value from the top of the stack and store it in a
-hash table with that name as the key.
+从常量表中取出变量名。再<span name="pop">读取</span>栈顶的值，以这个名字为键，把值存进哈希表。
 
 <aside name="pop">
 
-Note that we don't *pop* the value until *after* we add it to the hash table.
-That ensures the VM can still find the value if a garbage collection is
-triggered right in the middle of adding it to the hash table. That's a distinct
-possibility since the hash table requires dynamic allocation when it resizes.
+注意，我们等到把值放进哈希表*之后*，才把它从栈上*弹出*。这样，即便在加入哈希表的过程中恰好触发了垃圾回收，虚拟机也仍能找到这个值。这种事完全可能发生，因为哈希表扩容时需要动态分配内存。
 
 </aside>
 
-This code doesn't check to see if the key is already in the table. Lox is pretty
-lax with global variables and lets you redefine them without error. That's
-useful in a REPL session, so the VM supports that by simply overwriting the
-value if the key happens to already be in the hash table.
+这段代码并不检查表里是不是已经有这个键。Lox 对全局变量管得比较宽，重新定义也不会报错。这个特性在 REPL 会话里很好用。为了支持它，虚拟机只需在键已经存在时直接覆盖原来的值。
 
-There's another little helper macro:
+这里还有个小小的辅助宏。
 
 ^code read-string (1 before, 1 after)
 
-It reads a one-byte operand from the bytecode chunk. It treats that as an index
-into the chunk's constant table and returns the string at that index. It doesn't
-check that the value *is* a string -- it just indiscriminately casts it. That's
-safe because the compiler never emits an instruction that refers to a non-string
-constant.
+它从字节码块里读出一个占一字节的操作数，把它当作当前块的常量表下标，返回相应位置上的字符串。它不会检查那个值*到底是不是*字符串，直接就做了强制转换。这样很安全，因为凡是要用这个宏读取名字的指令，编译器都保证它们引用的是字符串常量。
 
-Because we care about lexical hygiene, we also undefine this macro at the end of
-the interpret function.
+我们做事讲究，尽量不让宏的名字跑到用不着它的地方去，所以在解释循环所在函数的末尾，也要取消这个宏的定义。
 
 ^code undef-read-string (1 before, 1 after)
 
-I keep saying "the hash table", but we don't actually have one yet. We need a
-place to store these globals. Since we want them to persist as long as clox is
-running, we store them right in the VM.
+我一直在说“那张哈希表”，可我们其实还没有这样一张表呢。全局变量得有个地方存放。既然希望它们能在 clox 运行的整个过程中一直存在，就直接存进虚拟机里。
 
 ^code vm-globals (1 before, 1 after)
 
-As we did with the string table, we need to initialize the hash table to a valid
-state when the VM boots up.
+跟字符串表一样，虚拟机启动时，得把这张哈希表初始化到有效状态。
 
 ^code init-globals (1 before, 1 after)
 
-And we <span name="tear">tear</span> it down when we exit.
+退出时，再把它<span name="tear">清理</span>掉。
 
 <aside name="tear">
 
-The process will free everything on exit, but it feels undignified to require
-the operating system to clean up our mess.
+进程退出时，操作系统会收回所有内存。不过，把自己留下的烂摊子丢给操作系统收拾，多少有点儿不体面。
 
 </aside>
 
 ^code free-globals (1 before, 1 after)
 
-As usual, we want to be able to disassemble the new instruction too.
+照例，新指令也得能反汇编。
 
 ^code disassemble-define-global (1 before, 1 after)
 
-And with that, we can define global variables. Not that users can *tell* that
-they've done so, because they can't actually *use* them. So let's fix that next.
+好了，现在可以定义全局变量了。只是用户还*看不出来*自己定义成功了，因为他们根本没法*使用*这些变量。接下来就解决这个问题。
 
-## Reading Variables
+## 读取变量 <!-- #reading-variables -->
 
-As in every programming language ever, we access a variable's value using its
-name. We hook up identifier tokens to the expression parser here:
+跟几乎所有编程语言一样，我们通过变量名来访问变量的值。在这里，把标识符词法单元接进表达式语法分析器。
 
 ^code table-identifier (1 before, 1 after)
 
-That calls this new parser function:
+它会调用下面这个新的分析函数。
 
 ^code variable-without-assign
 
-Like with declarations, there are a couple of tiny helper functions that seem
-pointless now but will become more useful in later chapters. I promise.
+跟声明那里一样，我们又有了几个眼下看着多余的小小辅助函数。后面几章里它们会越来越有用的，我保证。
 
 ^code read-named-variable
 
-This calls the same `identifierConstant()` function from before to take the
-given identifier token and add its lexeme to the chunk's constant table as a
-string. All that remains is to emit an instruction that loads the global
-variable with that name. Here's the instruction:
+这里调用的还是先前那个 `identifierConstant()` 函数。它接过标识符词法单元，把词素作为字符串加入字节码块的常量表。剩下的工作，就是生成一条按这个名字加载全局变量的指令。指令如下。
 
 ^code get-global-op (1 before, 1 after)
 
-Over in the interpreter, the implementation mirrors `OP_DEFINE_GLOBAL`.
+在解释器里，实现方式跟 `OP_DEFINE_GLOBAL` 正好相呼应。
 
 ^code interpret-get-global (1 before, 1 after)
 
-We pull the constant table index from the instruction's operand and get the
-variable name. Then we use that as a key to look up the variable's value in the
-globals hash table.
+从指令的操作数里读出常量表下标，取出变量名。再把这个名字当作键，去全局变量哈希表里查找变量的值。
 
-If the key isn't present in the hash table, it means that global variable has
-never been defined. That's a runtime error in Lox, so we report it and exit the
-interpreter loop if that happens. Otherwise, we take the value and push it
-onto the stack.
+如果哈希表里没有这个键，就说明这个全局变量从未定义过。在 Lox 里，这是个运行时错误。遇到这种情况，我们就报错并退出解释器循环。否则，取出查到的值，把它压栈。
 
 ^code disassemble-get-global (1 before, 1 after)
 
-A little bit of disassembling, and we're done. Our interpreter is now able to
-run code like this:
+再给反汇编器补几行，就齐活了。解释器现在能运行这样的代码了。
 
 ```lox
 var beverage = "cafe au lait";
@@ -545,229 +380,164 @@ var breakfast = "beignets with " + beverage;
 print breakfast;
 ```
 
-There's only one operation left.
+还剩最后一种操作。
 
-## Assignment
+## 赋值 <!-- #assignment -->
 
-Throughout this book, I've tried to keep you on a fairly safe and easy path. I
-don't avoid hard *problems*, but I try to not make the *solutions* more complex
-than they need to be. Alas, other design choices in our <span
-name="jlox">bytecode</span> compiler make assignment annoying to implement.
+写这本书时，我一直想带你走一条比较稳妥、好走的路。遇到难*问题*，我不会绕开。可只要有简单的*解法*，我也不想无端把事情弄复杂。遗憾的是，<span name="jlox">字节码</span>编译器在其他地方做的几项设计选择，让赋值实现起来有点儿烦人。
 
 <aside name="jlox">
 
-If you recall, assignment was pretty easy in jlox.
+还记得吗？在 jlox 里实现赋值，倒是挺容易的。
 
 </aside>
 
-Our bytecode VM uses a single-pass compiler. It parses and generates bytecode
-on the fly without any intermediate AST. As soon as it recognizes a piece of
-syntax, it emits code for it. Assignment doesn't naturally fit that. Consider:
+字节码虚拟机用的是单遍编译器。边做语法分析，边生成字节码，中间没有 AST。一认出一段语法，就给它生成代码。偏偏赋值跟这种做法不大合拍。看看下面这个例子。
 
 ```lox
 menu.brunch(sunday).beverage = "mimosa";
 ```
 
-In this code, the parser doesn't realize `menu.brunch(sunday).beverage` is the
-target of an assignment and not a normal expression until it reaches `=`, many
-tokens after the first `menu`. By then, the compiler has already emitted
-bytecode for the whole thing.
+在这段代码里，语法分析器得一直读到 `=`，才意识到 `menu.brunch(sunday).beverage` 原来是赋值目标，不能当成普通表达式处理。此时，开头那个 `menu` 已经过去许多个词法单元了。照原来的做法，编译器早就给这一整段生成完字节码了。
 
-The problem is not as dire as it might seem, though. Look at how the parser sees that example:
+不过，问题没有看上去那么严重。换到语法分析器的角度看看刚才的例子。
 
-<img src="image/global-variables/setter.png" alt="The 'menu.brunch(sunday).beverage = &quot;mimosa&quot;' statement, showing that 'menu.brunch(sunday)' is an expression." />
+<img src="image/global-variables/setter.png" alt="设值表达式把字符串 mimosa 存入 menu.brunch(sunday) 所得对象的 beverage 字段。" />
 
-Even though the `.beverage` part must not be compiled as a get expression,
-everything to the left of the `.` is an expression, with the normal expression
-semantics. The `menu.brunch(sunday)` part can be compiled and executed as usual.
+<div class="figure-caption">从左到右依次是求出目标对象的表达式、字段名和要写入的值。三者合起来，才是完整的设值表达式。</div>
 
-Fortunately for us, the only semantic differences on the left side of an
-assignment appear at the very right-most end of the tokens, immediately
-preceding the `=`. Even though the receiver of a setter may be an arbitrarily
-long expression, the part whose behavior differs from a get expression is only
-the trailing identifier, which is right before the `=`. We don't need much
-lookahead to realize `beverage` should be compiled as a set expression and not a
-getter.
+虽然 `.beverage` 这一段不能按取值表达式编译，可最后那个 `.` 左边的部分仍然是个表达式，语义跟普通表达式完全一样。`menu.brunch(sunday)` 这一段照常编译、照常执行就好。
 
-Variables are even easier since they are just a single bare identifier before an
-`=`. The idea then is that right *before* compiling an expression that can also
-be used as an assignment target, we look for a subsequent `=` token. If we see
-one, we compile it as an assignment or setter instead of a variable access or
-getter.
+幸运的是，赋值号左边唯一有语义差别的部分，恰好就在整串词法单元的最右端，紧挨着 `=`。设值操作的接收者可以是任意长的表达式，可跟取值相比，行为不同的只有尾巴上那个标识符，就在 `=` 前面。用不着往前多看几步，就能知道 `beverage` 该编译成设值操作，不能编译成取值操作。
 
-We don't have setters to worry about yet, so all we need to handle are variables.
+变量就更简单了，`=` 前面只有一个单独的标识符。于是，我们有了主意。凡是遇到也能用作赋值目标的表达式，就在真正编译它*之前*，先看看后面跟着的词法单元是不是 `=`。如果是，就按变量赋值或属性设值来编译。否则，才按变量读取或属性取值来编译。
+
+眼下还用不着操心属性设值，只需处理变量。
 
 ^code named-variable (1 before, 1 after)
 
-In the parse function for identifier expressions, we look for an equals sign
-after the identifier. If we find one, instead of emitting code for a variable
-access, we compile the assigned value and then emit an assignment instruction.
+在分析标识符表达式的函数里，看看标识符后面有没有等号。如果有，就跳过生成变量读取代码这一步，转而编译等号右边的表达式，再生成一条赋值指令。
 
-That's the last instruction we need to add in this chapter.
+这是本章要加的最后一条指令。
 
 ^code set-global-op (1 before, 1 after)
 
-As you'd expect, its runtime behavior is similar to defining a new variable.
+不出所料，运行时的行为跟定义一个新变量差不多。
 
 ^code interpret-set-global (1 before, 1 after)
 
-The main difference is what happens when the key doesn't already exist in the
-globals hash table. If the variable hasn't been defined yet, it's a runtime
-error to try to assign to it. Lox [doesn't do implicit variable
-declaration][implicit].
+主要区别在于，全局变量哈希表里还没有这个键时怎么办。变量尚未定义就试图给它赋值，会引发运行时错误。Lox [不支持隐式声明变量][implicit]。
 
 <aside name="delete">
 
-The call to `tableSet()` stores the value in the global variable table even if
-the variable wasn't previously defined. That fact is visible in a REPL session,
-since it keeps running even after the runtime error is reported. So we also take
-care to delete that zombie value from the table.
+即便变量原先没有定义，调用 `tableSet()` 也会把值存进全局变量表。REPL 报完运行时错误还会继续运行，用户就能看到这次写入的影响。为了不让这个变量凭空冒出来，得把误加的条目从表里删掉。
 
 </aside>
 
-The other difference is that setting a variable doesn't pop the value off the
-stack. Remember, assignment is an expression, so it needs to leave that value
-there in case the assignment is nested inside some larger expression.
+还有一个区别。给变量赋值之后，不会把值从栈顶弹出。别忘了，赋值本身是个表达式，要是它嵌在更大的表达式里面，后面还得用到这个值，所以要把它留在栈上。
 
 [implicit]: statements-and-state.html#design-note
 
-Add a dash of disassembly:
+再给反汇编器添上几笔。
 
 ^code disassemble-set-global (2 before, 1 after)
 
-So we're done, right? Well... not quite. We've made a mistake! Take a gander at:
+这样就完事了吧？嗯……还没有。我们犯了个错误！瞧瞧这个。
 
 ```lox
 a * b = c + d;
 ```
 
-According to Lox's grammar, `=` has the lowest precedence, so this should be
-parsed roughly like:
+按照 Lox 的文法，`=` 的优先级最低，所以这段代码大致应该分析成下面这样。
 
-<img src="image/global-variables/ast-good.png" alt="The expected parse, like '(a * b) = (c + d)'." />
+<img src="image/global-variables/ast-good.png" alt="按优先级应得到 (a * b) = (c + d)。" />
 
-Obviously, `a * b` isn't a <span name="do">valid</span> assignment target, so
-this should be a syntax error. But here's what our parser does:
+显然，`a * b` 不是<span name="do">合法的</span>赋值目标，所以这里本该报语法错误。可我们的语法分析器做的却是下面这些事。
 
 <aside name="do">
 
-Wouldn't it be wild if `a * b` *was* a valid assignment target, though? You
-could imagine some algebra-like language that tried to divide the assigned value
-up in some reasonable way and distribute it to `a` and `b`... that's probably
-a terrible idea.
+不过，要是 `a * b` *真能*当作合法的赋值目标，岂不是很疯狂？可以想象有一门像代数一样的语言，试着用某种合理的办法把要赋的值拆开，分给 `a` 和 `b`……嗯，这多半是个馊主意。
 
 </aside>
 
-1.  First, `parsePrecedence()` parses `a` using the `variable()` prefix parser.
-1.  After that, it enters the infix parsing loop.
-1.  It reaches the `*` and calls `binary()`.
-1.  That recursively calls `parsePrecedence()` to parse the right-hand operand.
-1.  That calls `variable()` again for parsing `b`.
-1.  Inside that call to `variable()`, it looks for a trailing `=`. It sees one
-    and thus parses the rest of the line as an assignment.
+1.  首先，`parsePrecedence()` 用前缀分析函数 `variable()` 来分析 `a`。
+2.  然后进入中缀分析循环。
+3.  读到 `*`，调用 `binary()`。
+4.  后者递归调用 `parsePrecedence()`，分析右操作数。
+5.  为了分析 `b`，又调用了一次 `variable()`。
+6.  这一次，`variable()` 检查 `b` 后面有没有 `=`。果然有，于是把这一行剩下的部分当成赋值来分析。
 
-In other words, the parser sees the above code like:
+换句话说，在语法分析器眼里，上面的代码成了这样。
 
-<img src="image/global-variables/ast-bad.png" alt="The actual parse, like 'a * (b = c + d)'." />
+<img src="image/global-variables/ast-bad.png" alt="实际却被分析成了 a * (b = c + d)。" />
 
-We've messed up the precedence handling because `variable()` doesn't take into
-account the precedence of the surrounding expression that contains the variable.
-If the variable happens to be the right-hand side of an infix operator, or the
-operand of a unary operator, then that containing expression is too high
-precedence to permit the `=`.
+优先级弄错了。问题在于，`variable()` 没有考虑包围着这个变量的表达式所要求的优先级。比如，分析乘法的右操作数或一元取负的操作数时，优先级的下限都比赋值高，容不下这个 `=`。
 
-To fix this, `variable()` should look for and consume the `=` only if it's in
-the context of a low-precedence expression. The code that knows the current
-precedence is, logically enough, `parsePrecedence()`. The `variable()` function
-doesn't need to know the actual level. It just cares that the precedence is low
-enough to allow assignment, so we pass that fact in as a Boolean.
+要修复这一点，只有当优先级的下限足够低时，`variable()` 才应该去查找并读掉 `=`。知道当前优先级的函数，理所当然就是 `parsePrecedence()`。`variable()` 无须知道确切的级别，它只关心优先级下限是否足够低，能不能接受赋值。所以，传一个布尔值告诉它就行。
 
 ^code prefix-rule (4 before, 2 after)
 
-Since assignment is the lowest-precedence expression, the only time we allow an
-assignment is when parsing an assignment expression or top-level expression like
-in an expression statement. That flag makes its way to the parser function here:
+赋值表达式的优先级最低，因此，只有在分析赋值表达式，或是从最低优先级开始分析一个完整表达式时，才允许出现赋值。表达式语句里的表达式就是后一种情况。这个标志在这里传到了分析函数。
 
 ^code variable
 
-Which passes it through a new parameter:
+再通过一个新形参往下传。
 
 ^code named-variable-signature (1 after)
 
-And then finally uses it here:
+最后，终于在这里用上了。
 
 ^code named-variable-can-assign (2 before, 1 after)
 
-That's a lot of plumbing to get literally one bit of data to the right place in
-the compiler, but arrived it has. If the variable is nested inside some
-expression with higher precedence, `canAssign` will be `false` and this will
-ignore the `=` even if there is one there. Then `namedVariable()` returns, and
-execution eventually makes its way back to `parsePrecedence()`.
+为了把区区一比特的信息送到编译器里该用它的地方，这一路可真够曲折的。好在终于送到了。如果变量嵌在一个优先级更高的表达式里，`canAssign` 就是 `false`。这时，哪怕后面真有个 `=`，这里也不会读掉它。接着，`namedVariable()` 返回，执行流程最终回到 `parsePrecedence()`。
 
-Then what? What does the compiler do with our broken example from before? Right
-now, `variable()` won't consume the `=`, so that will be the current token. The
-compiler returns back to `parsePrecedence()` from the `variable()` prefix parser
-and then tries to enter the infix parsing loop. There is no parsing function
-associated with `=`, so it skips that loop.
+然后呢？现在，编译器会怎么处理刚才那个写错的例子？`variable()` 不会读掉 `=`，所以等号仍是当前词法单元。编译器从 `variable()` 这个前缀分析函数返回 `parsePrecedence()`，接着试图进入中缀分析循环。可规则表里给 `=` 填的优先级比赋值还低，也没给它配中缀分析函数。于是循环直接跳过，控制权经由 `binary()` 回到外层的 `parsePrecedence()`。
 
-Then `parsePrecedence()` silently returns back to the caller. That also isn't
-right. If the `=` doesn't get consumed as part of the expression, nothing else
-is going to consume it. It's an error and we should report it.
+外层的中缀分析循环也会停在 `=` 前面。要是 `parsePrecedence()` 就这么一声不吭地返回，接下来就没谁来读这个 `=` 了。现在整个乘法表达式已经分析完了，外层又允许赋值，等号却还在，说明左边不是合法的赋值目标。我们应该在这里报错。
 
 ^code invalid-assign (2 before, 1 after)
 
-With that, the previous bad program correctly gets an error at compile time. OK,
-*now* are we done? Still not quite. See, we're passing an argument to one of the
-parse functions. But those functions are stored in a table of function pointers,
-so all of the parse functions need to have the same type. Even though most parse
-functions don't support being used as an assignment target -- setters are the
-<span name="index">only</span> other one -- our friendly C compiler requires
-them *all* to accept the parameter.
+这样，刚才那个有问题的程序终于能在编译时正确报错了。好，*这回*总该完了吧？还差一点儿。你看，现在我们给一个分析函数传了实参。可这些函数都放在同一张函数指针表里，所以所有分析函数的类型必须一致。绝大多数分析函数负责的表达式都不能用作赋值目标。除了变量，<span name="index">唯一</span>能当赋值目标的就只有属性了。不过，我们亲切的 C 编译器还是要求这些函数*全都*接收同一个形参。
 
 <aside name="index">
 
-If Lox had arrays and subscript operators like `array[index]` then an infix `[`
-would also allow assignment to support `array[index] = value`.
+如果 Lox 有数组和 `array[index]` 这样的下标运算符，那么作为中缀运算符的 `[` 也得允许赋值，才能支持 `array[index] = value`。
 
 </aside>
 
-So we're going to finish off this chapter with some grunt work. First, let's go
-ahead and pass the flag to the infix parse functions.
+所以，这一章要用一点儿体力活收尾。首先，把这个标志也传给中缀分析函数。
 
 ^code infix-rule (1 before, 1 after)
 
-We'll need that for setters eventually. Then we'll fix the typedef for the
-function type.
+将来处理属性设值时会用上它。再改一下用 typedef 定义的函数指针类型。
 
 ^code parse-fn-type (2 before, 2 after)
 
-And some completely tedious code to accept this parameter in all of our existing
-parse functions. Here:
+接下来这段活儿就彻底没趣了。要让所有现有的分析函数都接受这个形参。先改这里。
 
 ^code binary (1 after)
 
-And here:
+再改这里。
 
 ^code parse-literal (1 after)
 
-And here:
+还有这里。
 
 ^code grouping (1 after)
 
-And here:
+这里。
 
 ^code number (1 after)
 
-And here too:
+这里也要。
 
 ^code string (1 after)
 
-And, finally:
+最后是这里。
 
 ^code unary (1 after)
 
-Phew! We're back to a C program we can compile. Fire it up and now you can run
-this:
+呼！手里的 C 程序又能编译通过了。把它跑起来，现在你可以运行下面这段代码了。
 
 ```lox
 var breakfast = "beignets";
@@ -777,35 +547,21 @@ breakfast = "beignets with " + beverage;
 print breakfast;
 ```
 
-It's starting to look like real code for an actual language!
+这下，越来越像是用一门正经语言写出来的正经程序了！
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  The compiler adds a global variable's name to the constant table as a string
-    every time an identifier is encountered. It creates a new constant each
-    time, even if that variable name is already in a previous slot in the
-    constant table. That's wasteful in cases where the same variable is
-    referenced multiple times by the same function. That, in turn, increases the
-    odds of filling up the constant table and running out of slots since we
-    allow only 256 constants in a single chunk.
+1.  每次遇到表示全局变量的标识符，编译器都会把变量名作为字符串添加到常量表里。哪怕表里前面的某个位置已经存着同一个变量名，它也照样新建一个常量。如果同一个函数多次引用同一个变量，就会白白浪费不少位置。我们又只允许一个字节码块里放 256 个常量，这么一来，常量表就更容易被塞满了。
 
-    Optimize this. How does your optimization affect the performance of the
-    compiler compared to the runtime? Is this the right trade-off?
+    请优化这一点。你的优化对编译速度和运行速度各有什么影响？这样做划算吗？
 
-2.  Looking up a global variable by name in a hash table each time it is used
-    is pretty slow, even with a good hash table. Can you come up with a more
-    efficient way to store and access global variables without changing the
-    semantics?
+2.  每次使用全局变量都要去哈希表里按名字查找，即便哈希表写得很好，速度也不算快。能不能在保持语义不变的前提下，想出一种更高效的全局变量存储和访问方式？
 
-3.  When running in the REPL, a user might write a function that references an
-    unknown global variable. Then, in the next line, they declare the variable.
-    Lox should handle this gracefully by not reporting an "unknown variable"
-    compile error when the function is first defined.
+3.  使用 REPL 时，用户可能先写了一个函数，里面引用了一个还不知道是什么的全局变量，下一行才声明这个变量。Lox 应该能妥善应付这种情况。刚定义函数时，不能急着报“未知变量”的编译错误。
 
-    But when a user runs a Lox *script*, the compiler has access to the full
-    text of the entire program before any code is run. Consider this program:
+    不过，当用户运行的是 Lox *脚本*时，在执行任何代码之前，编译器就能看到整个程序的全文。考虑这个程序。
 
     ```lox
     fun useVar() {
@@ -815,13 +571,8 @@ It's starting to look like real code for an actual language!
     var ooops = "too many o's!";
     ```
 
-    Here, we can tell statically that `oops` will not be defined because there
-    is *no* declaration of that global anywhere in the program. Note that
-    `useVar()` is never called either, so even though the variable isn't
-    defined, no runtime error will occur because it's never used either.
+    这里，我们可以静态地断定 `oops` 不会得到定义，因为整个程序里*没有一处*声明了这个全局变量。注意，`useVar()` 始终没有被调用，所以即使这个变量没定义，也不会引发运行时错误，因为实际上从来没用到它。
 
-    We could report mistakes like this as compile errors, at least when running
-    from a script. Do you think we should? Justify your answer. What do other
-    scripting languages you know do?
+    至少在运行脚本时，我们可以把这样的失误报告为编译错误。你觉得应该这么做吗？说说你的理由。你熟悉的其他脚本语言是怎么处理的？
 
 </div>

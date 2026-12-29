@@ -1,82 +1,55 @@
-> You are my creator, but I am your master; Obey!
+> 你创造了我，可我才是你的主人。听我的命令！
 >
-> <cite>Mary Shelley, <em>Frankenstein</em></cite>
+> <cite>玛丽·雪莱，<em>《弗兰肯斯坦》</em></cite>
 
-If you want to properly set the mood for this chapter, try to conjure up a
-thunderstorm, one of those swirling tempests that likes to yank open shutters at
-the climax of the story. Maybe toss in a few bolts of lightning. In this
-chapter, our interpreter will take breath, open its eyes, and execute some code.
+想给这一章烘托出恰到好处的气氛，不妨召来一场雷雨。就要那种每到故事高潮，便会卷起一阵狂风，猛地把百叶窗掀开的暴风雨。兴许还该添上几道闪电。这一章，我们的解释器就要有了呼吸，睁开双眼，开始执行代码了。
 
 <span name="spooky"></span>
 
-<img src="image/evaluating-expressions/lightning.png" alt="A bolt of lightning strikes a Victorian mansion. Spooky!" />
+<img src="image/evaluating-expressions/lightning.png" alt="一道闪电劈中了维多利亚时代的大宅。阴森森的！" />
 
 <aside name="spooky">
 
-A decrepit Victorian mansion is optional, but adds to the ambiance.
+破败的维多利亚式大宅倒不是必需品，不过有了它更有气氛。
 
 </aside>
 
-There are all manner of ways that language implementations make a computer do
-what the user's source code commands. They can compile it to machine code,
-translate it to another high-level language, or reduce it to some bytecode
-format for a virtual machine to run. For our first interpreter, though, we are
-going to take the simplest, shortest path and execute the syntax tree itself.
+要让计算机照着用户的源代码行事，语言实现有各式各样的办法。可以把源码编译成机器码，可以转译成另一门高级语言，也可以把它编译成某种字节码，交给虚拟机运行。不过，写第一个解释器时，我们要走最简单、最短的那条路，直接执行语法树。
 
-Right now, our parser only supports expressions. So, to "execute" code, we will
-evaluate an expression and produce a value. For each kind of expression syntax
-we can parse -- literal, operator, etc. -- we need a corresponding chunk of code
-that knows how to evaluate that tree and produce a result. That raises two
-questions:
+目前，语法分析器只支持表达式。所以，所谓“执行”代码，就是对一个表达式求值，得出一个结果。每一种能被语法分析器识别的表达式，不管是字面量还是运算符表达式，我们都得写一段对应的代码，沿着语法树算出它的值。这就引出了两个问题。
 
-1. What kinds of values do we produce?
+1. 我们要产生哪些种类的值？
 
-2. How do we organize those chunks of code?
+2. 这些求值代码该怎么组织？
 
-Taking them on one at a time...
+一个问题一个问题来……
 
-## Representing Values
+## 值的表示 <!-- #representing-values -->
 
-In Lox, <span name="value">values</span> are created by literals, computed by
-expressions, and stored in variables. The user sees these as *Lox* objects, but
-they are implemented in the underlying language our interpreter is written in.
-That means bridging the lands of Lox's dynamic typing and Java's static types. A
-variable in Lox can store a value of any (Lox) type, and can even store values
-of different types at different points in time. What Java type might we use to
-represent that?
+在 Lox 里，<span name="value">值</span>可以由字面量直接给出，也可以由表达式计算出来，还可以存放在变量里。用户眼里看到的是 *Lox* 的对象，可在底层，它们得靠我们用来编写解释器的语言来实现。这就要在 Lox 的动态类型和 Java 的静态类型之间架一座桥。Lox 里的变量能存放任意一种 Lox 类型的值，甚至能在不同时间存放不同类型的值。在 Java 里，该用什么类型来表示它呢？
 
 <aside name="value">
 
-Here, I'm using "value" and "object" pretty much interchangeably.
+这里说的“值”和“对象”，基本上是一个意思。
 
-Later in the C interpreter we'll make a slight distinction between them, but
-that's mostly to have unique terms for two different corners of the
-implementation -- in-place versus heap-allocated data. From the user's
-perspective, the terms are synonymous.
+到了后面的 C 版解释器里，我们会稍加区分，主要是为了给实现中两类不同的数据各起一个名字，一类就地存放，一类分配在堆上。从用户的角度看，这两个词还是同义的。
 
 </aside>
 
-Given a Java variable with that static type, we must also be able to determine
-which kind of value it holds at runtime. When the interpreter executes a `+`
-operator, it needs to tell if it is adding two numbers or concatenating two
-strings. Is there a Java type that can hold numbers, strings, Booleans, and
-more? Is there one that can tell us what its runtime type is? There is! Good old
-java.lang.Object.
+选定了 Java 里的静态类型还不够。拿到一个这种类型的变量，我们还得能在运行时判断它里面装的究竟是哪种值。解释器执行 `+` 运算时，得知道要做的是两个数相加，还是两个字符串拼接。Java 里有没有一种类型，既能装数值、字符串、布尔值等各种值，又能让我们看出值在运行时的实际类型？有！老朋友 java.lang.Object。
 
-In places in the interpreter where we need to store a Lox value, we can use
-Object as the type. Java has boxed versions of its primitive types that all
-subclass Object, so we can use those for Lox's built-in types:
+解释器里凡是要存放 Lox 值的地方，都可以用 Object 作为类型。Java 的每种基本类型都有对应的装箱类型，而且这些包装类都继承自 Object。正好可以拿它们来表示 Lox 的内置类型。
 
 <table>
 <thead>
 <tr>
-  <td>Lox type</td>
-  <td>Java representation</td>
+  <td>Lox 类型</td>
+  <td>Java 中的表示</td>
 </tr>
 </thead>
 <tbody>
 <tr>
-  <td>Any Lox value</td>
+  <td>任意 Lox 值</td>
   <td>Object</td>
 </tr>
 <tr>
@@ -84,618 +57,407 @@ subclass Object, so we can use those for Lox's built-in types:
   <td><code>null</code></td>
 </tr>
 <tr>
-  <td>Boolean</td>
+  <td>布尔值</td>
   <td>Boolean</td>
 </tr>
 <tr>
-  <td>number</td>
+  <td>数值</td>
   <td>Double</td>
 </tr>
 <tr>
-  <td>string</td>
+  <td>字符串</td>
   <td>String</td>
 </tr>
 </tbody>
 </table>
 
-Given a value of static type Object, we can determine if the runtime value is a
-number or a string or whatever using Java's built-in `instanceof` operator. In
-other words, the <span name="jvm">JVM</span>'s own object representation
-conveniently gives us everything we need to implement Lox's built-in types.
-We'll have to do a little more work later when we add Lox's notions of
-functions, classes, and instances, but Object and the boxed primitive classes
-are sufficient for the types we need right now.
+拿到一个静态类型为 Object 的值，我们可以用 Java 内置的 `instanceof` 运算符，判断它在运行时究竟是数值、字符串，还是别的什么。换句话说，实现 Lox 内置类型所需的一切，<span name="jvm">JVM</span> 自己的对象表示都替我们准备好了。以后往 Lox 里加函数、类和实例时，还得多做些工作。就眼下需要的这些类型而言，Object 加上各个基本类型的包装类，足够了。
 
 <aside name="jvm">
 
-Another thing we need to do with values is manage their memory, and Java does
-that too. A handy object representation and a really nice garbage collector are
-the main reasons we're writing our first interpreter in Java.
+值还牵涉另一件事，得有人管它们占用的内存。Java 连这个也包了。方便的对象表示和十分出色的垃圾回收器，正是我们选 Java 写第一个解释器的两大原因。
 
 </aside>
 
-## Evaluating Expressions
+## 表达式求值 <!-- #evaluating-expressions -->
 
-Next, we need blobs of code to implement the evaluation logic for each kind of
-expression we can parse. We could stuff that code into the syntax tree classes
-in something like an `interpret()` method. In effect, we could tell each syntax
-tree node, "Interpret thyself". This is the Gang of Four's
-[Interpreter design pattern][]. It's a neat pattern, but like I mentioned
-earlier, it gets messy if we jam all sorts of logic into the tree classes.
+接下来，语法分析器能处理几种表达式，我们就得为它们分别写出求值逻辑。可以把这些代码塞进语法树节点类里，比如写个 `interpret()` 方法。相当于对树上的每个节点说：“解释你自己吧。”这就是“四人帮”提出的[解释器模式][interpreter design pattern]。这模式挺巧妙，不过前面也说过，什么逻辑都往树节点类里塞，迟早会乱成一团。
 
 [interpreter design pattern]: https://en.wikipedia.org/wiki/Interpreter_pattern
 
-Instead, we're going to reuse our groovy [Visitor pattern][]. In the previous
-chapter, we created an AstPrinter class. It took in a syntax tree and
-recursively traversed it, building up a string which it ultimately returned.
-That's almost exactly what a real interpreter does, except instead of
-concatenating strings, it computes values.
+所以，咱们再用一回趁手的[访问者模式][visitor pattern]。前面写过一个 AstPrinter 类，接收一棵语法树，递归遍历它，一路拼出一个字符串，最后返回。真正的解释器做的事情几乎一模一样，只不过它一路计算的是值。
 
 [visitor pattern]: representing-code.html#the-visitor-pattern
 
-We start with a new class.
+先建一个新类。
 
 ^code interpreter-class
 
-The class declares that it's a visitor. The return type of the visit methods
-will be Object, the root class that we use to refer to a Lox value in our Java
-code. To satisfy the Visitor interface, we need to define visit methods for each
-of the four expression tree classes our parser produces. We'll start with the
-simplest...
+这个类声明自己是一个访问者。各个访问方法的返回类型都是 Object，也就是 Java 代码里用来指代任意 Lox 值的那个根类。语法分析器目前能生成四种表达式节点。要实现 Visitor 接口，我们得为每一种各写一个访问方法。先从最简单的开始……
 
-### Evaluating literals
+### 字面量求值 <!-- #evaluating-literals -->
 
-The leaves of an expression tree -- the atomic bits of syntax that all other
-expressions are composed of -- are <span name="leaf">literals</span>. Literals
-are almost values already, but the distinction is important. A literal is a *bit
-of syntax* that produces a value. A literal always appears somewhere in the
-user's source code. Lots of values are produced by computation and don't exist
-anywhere in the code itself. Those aren't literals. A literal comes from the
-parser's domain. Values are an interpreter concept, part of the runtime's world.
+表达式树的叶子，是组成其他一切表达式的基本语法成分。目前，这些叶子都是<span name="leaf">字面量</span>。字面量跟值几乎是一回事，不过，二者之间的差别很重要。字面量是能产生一个值的*一小段语法*，一定出现在用户源代码的某个地方。许多值是算出来的，在代码里哪儿也找不到，这些就不是字面量。字面量属于语法分析器的地盘，值则是解释器的概念，生活在运行时的世界里。
 
 <aside name="leaf">
 
-In the [next chapter][vars], when we implement variables, we'll add identifier
-expressions, which are also leaf nodes.
+到[下一章][vars]实现变量时，我们还会加上标识符表达式，它们也是叶节点。
 
 [vars]: statements-and-state.html
 
 </aside>
 
-So, much like we converted a literal *token* into a literal *syntax tree node*
-in the parser, now we convert the literal tree node into a runtime value. That
-turns out to be trivial.
+之前在语法分析器里，我们把表示字面量的*词法单元*转换成了字面量*语法树节点*。现在，我们要把这个节点转换成运行时的值。做起来简单得很。
 
 ^code visit-literal
 
-We eagerly produced the runtime value way back during scanning and stuffed it in
-the token. The parser took that value and stuck it in the literal tree node,
-so to evaluate a literal, we simply pull it back out.
+对于数值和字符串，早在扫描阶段，我们就迫不及待地生成了运行时的值，塞进了词法单元里。语法分析器把这些值取出来，放进字面量节点。至于布尔值和 `nil`，语法分析器看到相应的关键字，就直接把对应的值放进节点。现在给字面量求值，只消再把它取出来。
 
-### Evaluating parentheses
+### 圆括号内的表达式求值 <!-- #evaluating-parentheses -->
 
-The next simplest node to evaluate is grouping -- the node you get as a result
-of using explicit parentheses in an expression.
+接下来，最容易求值的就数分组节点了。只要在表达式里用圆括号显式分组，就会得到这样的节点。
 
 ^code visit-grouping
 
-A <span name="grouping">grouping</span> node has a reference to an inner node
-for the expression contained inside the parentheses. To evaluate the grouping
-expression itself, we recursively evaluate that subexpression and return it.
+<span name="grouping">分组</span>节点持有一个指向内部节点的引用，内部节点代表括号里的表达式。要给分组表达式本身求值，递归地求出子表达式的值，再把这个值返回就可以了。
 
-We rely on this helper method which simply sends the expression back into the
-interpreter's visitor implementation:
+这里用到了下面这个辅助方法，它只是把表达式交回给解释器实现的访问者去处理。
 
 <aside name="grouping">
 
-Some parsers don't define tree nodes for parentheses. Instead, when parsing a
-parenthesized expression, they simply return the node for the inner expression.
-We do create a node for parentheses in Lox because we'll need it later to
-correctly handle the left-hand sides of assignment expressions.
+有些语法分析器不给圆括号单设节点，分析完括号里的表达式，就直接返回内层表达式的节点。在 Lox 里，我们会为圆括号创建节点，因为稍后要正确处理赋值表达式的左侧，还得靠它。
 
 </aside>
 
 ^code evaluate
 
-### Evaluating unary expressions
+### 一元表达式求值 <!-- #evaluating-unary-expressions -->
 
-Like grouping, unary expressions have a single subexpression that we must
-evaluate first. The difference is that the unary expression itself does a little
-work afterwards.
+和分组一样，一元表达式只有一个子表达式，得先给它求值。区别在于，求完之后，一元表达式自己还得干点儿活。
 
 ^code visit-unary
 
-First, we evaluate the operand expression. Then we apply the unary operator
-itself to the result of that. There are two different unary expressions,
-identified by the type of the operator token.
+先给充当操作数的表达式求值，再把一元运算符作用于这个结果。我们有两种一元表达式，凭运算符的词法单元类型就能区分。
 
-Shown here is `-`, which negates the result of the subexpression. The
-subexpression must be a number. Since we don't *statically* know that in Java,
-we <span name="cast">cast</span> it before performing the operation. This type
-cast happens at runtime when the `-` is evaluated. That's the core of what makes
-a language dynamically typed right there.
+这里先列出 `-`，它把子表达式的结果取负。子表达式的值必须是个数。由于 Java 在*编译时*并不知道这一点，执行运算之前，我们先做一次<span name="cast">强制类型转换</span>。真正执行这次类型转换，是在运行时对 `-` 求值的时候。这恰恰是动态类型语言的核心所在。
 
 <aside name="cast">
 
-You're probably wondering what happens if the cast fails. Fear not, we'll get
-into that soon.
+你大概在想，要是类型转换失败了怎么办？放心，马上就会讲到。
 
 </aside>
 
-You can start to see how evaluation recursively traverses the tree. We can't
-evaluate the unary operator itself until after we evaluate its operand
-subexpression. That means our interpreter is doing a **post-order traversal** --
-each node evaluates its children before doing its own work.
+现在可以看出，求值过程是怎样递归遍历语法树的了。得先对操作数这个子表达式求值，才能执行一元运算本身。因此，解释器做的是**后序遍历**，每个节点都要先给自己的子节点求值，再做自己的工作。
 
-The other unary operator is logical not.
+另一个一元运算符是逻辑非。
 
 ^code unary-bang (1 before, 1 after)
 
-The implementation is simple, but what is this "truthy" thing about? We need to
-make a little side trip to one of the great questions of Western philosophy:
-*What is truth?*
+实现很简单，可这个“truthy”是什么意思？咱们得稍微绕个弯，探讨一下西方哲学的重大问题之一：*何为真？*
 
-### Truthiness and falsiness
+### 哪些值算真，哪些值算假 <!-- #truthiness-and-falsiness -->
 
-OK, maybe we're not going to really get into the universal question, but at
-least inside the world of Lox, we need to decide what happens when you use
-something other than `true` or `false` in a logic operation like `!` or any
-other place where a Boolean is expected.
+好吧，宇宙间的终极问题姑且不论，至少在 Lox 的世界里，这事得有个说法。在 `!` 这样的逻辑运算里，或者在其他需要布尔值的地方，要是用户给的既不是 `true` 也不是 `false`，会发生什么？
 
-We *could* just say it's an error because we don't roll with implicit
-conversions, but most dynamically typed languages aren't that ascetic. Instead,
-they take the universe of values of all types and partition them into two sets,
-one of which they define to be "true", or "truthful", or (my favorite) "truthy",
-and the rest which are "false" or "falsey". This partitioning is somewhat
-arbitrary and gets <span name="weird">weird</span> in a few languages.
+既然我们不喜欢隐式类型转换，那*大可以*直接判错。可大多数动态类型语言没这么严。它们不分类型，把所有的值分成两组，一组算作“真”，英文有 true、truthful，还有我最喜欢的说法 truthy。剩下的算作“假”，英文叫 false 或 falsey。这条分界线多少有些随意，在个别语言里还挺<span name="weird">古怪</span>。
 
 <aside name="weird" class="bottom">
 
-In JavaScript, strings are truthy, but empty strings are not. Arrays are truthy
-but empty arrays are... also truthy. The number `0` is falsey, but the *string*
-`"0"` is truthy.
+JavaScript 里，字符串算真，空字符串却算假。数组算真，空数组呢……也算真。数值 `0` 算假，*字符串* `"0"` 却算真。
 
-In Python, empty strings are falsey like in JS, but other empty sequences are
-falsey too.
+Python 里，空字符串也算假，其他空序列同样算假。
 
-In PHP, both the number `0` and the string `"0"` are falsey. Most other
-non-empty strings are truthy.
+PHP 里，数值 `0` 和字符串 `"0"` 都算假。其他非空字符串都算真。
 
-Get all that?
+都记住了吗？
 
 </aside>
 
-Lox follows Ruby's simple rule: `false` and `nil` are falsey, and everything else
-is truthy. We implement that like so:
+Lox 沿用 Ruby 的简单规则，`false` 和 `nil` 算假，其他一切值都算真。实现如下。
 
 ^code is-truthy
 
-### Evaluating binary operators
+### 二元运算符求值 <!-- #evaluating-binary-operators -->
 
-On to the last expression tree class, binary operators. There's a handful of
-them, and we'll start with the arithmetic ones.
+现在轮到最后一种表达式树节点，二元运算符。这样的运算符有好几个，我们先看算术运算符。
 
 ^code visit-binary
 
 <aside name="left">
 
-Did you notice we pinned down a subtle corner of the language semantics here?
-In a binary expression, we evaluate the operands in left-to-right order. If
-those operands have side effects, that choice is user visible, so this isn't
-simply an implementation detail.
+你注意到了吗？我们在这里敲定了语言语义里一个微妙的细节。二元表达式的操作数按从左到右的顺序求值。如果操作数带有副作用，用户就能察觉到这个选择的影响，所以它不单单是实现细节。
 
-If we want our two interpreters to be consistent (hint: we do), we'll need to
-make sure clox does the same thing.
+要想让两个解释器的行为一致（提示：我们当然想），就得保证 clox 也按这个顺序来。
 
 </aside>
 
-I think you can figure out what's going on here. The main difference from the
-unary negation operator is that we have two operands to evaluate.
+这里发生了什么，我想你一看就明白了。跟一元取负相比，主要区别就是现在有两个操作数要先求值。
 
-I left out one arithmetic operator because it's a little special.
+我有意漏掉了一个算术运算符，因为它有点特殊。
 
 ^code binary-plus (3 before, 1 after)
 
-The `+` operator can also be used to concatenate two strings. To handle that, we
-don't just assume the operands are a certain type and *cast* them, we
-dynamically *check* the type and choose the appropriate operation. This is why
-we need our object representation to support `instanceof`.
+`+` 运算符还可以用来拼接两个字符串。为了处理这种情况，我们不能认定操作数是某个类型就直接*强制转换*，得在运行时*检查*它们的类型，再选择相应的操作。这就是为什么我们需要一种能用 `instanceof` 来检查类型的对象表示。
 
 <aside name="plus">
 
-We could have defined an operator specifically for string concatenation. That's
-what Perl (`.`), Lua (`..`), Smalltalk (`,`), Haskell (`++`), and others do.
+我们也可以为字符串拼接单独定义一个运算符。Perl（`.`）、Lua（`..`）、Smalltalk（`,`）、Haskell（`++`）等语言就这么做。
 
-I thought it would make Lox a little more approachable to use the same syntax as
-Java, JavaScript, Python, and others. This means that the `+` operator is
-**overloaded** to support both adding numbers and concatenating strings. Even in
-languages that don't use `+` for strings, they still often overload it for
-adding both integers and floating-point numbers.
+我觉得沿用 Java、JavaScript 和 Python 等语言的写法，Lox 会更容易上手些。这样，`+` 运算符就被**重载**了，既能用于数值相加，也能用于字符串拼接。即便有些语言不用 `+` 拼接字符串，也常常会重载这个运算符，让它既能做整数加法，又能做浮点数加法。
 
 </aside>
 
-Next up are the comparison operators.
+接下来是比较运算符。
 
 ^code binary-comparison (1 before, 1 after)
 
-They are basically the same as arithmetic. The only difference is that where the
-arithmetic operators produce a value whose type is the same as the operands
-(numbers or strings), the comparison operators always produce a Boolean.
+写法跟算术运算基本一样。唯一区别是，算术运算的结果跟操作数同类型，可能是数值，也可能是字符串。比较运算的结果则一定是布尔值。
 
-The last pair of operators are equality.
+最后一对是判等运算符。
 
 ^code binary-equality
 
-Unlike the comparison operators which require numbers, the equality operators
-support operands of any type, even mixed ones. You can't ask Lox if 3 is *less*
-than `"three"`, but you can ask if it's <span name="equal">*equal*</span> to
-it.
+比较运算符要求操作数必须是数值，判等运算符却接受任何类型的操作数，连两边类型不同也行。你不能问 Lox，3 是不是*小于* `"three"`，却可以问它，两者是否<span name="equal">*相等*</span>。
 
 <aside name="equal">
 
-Spoiler alert: it's not.
+提前剧透一下，不相等。
 
 </aside>
 
-Like truthiness, the equality logic is hoisted out into a separate method.
+和判断真假一样，判断相等的逻辑也提出来，单独放进一个方法。
 
 ^code is-equal
 
-This is one of those corners where the details of how we represent Lox objects
-in terms of Java matter. We need to correctly implement *Lox's* notion of
-equality, which may be different from Java's.
+在这种地方，用 Java 表示 Lox 对象时的细节就变得很重要了。我们要准确实现的是 *Lox* 对“相等”的定义，它未必跟 Java 的定义一样。
 
-Fortunately, the two are pretty similar. Lox doesn't do implicit conversions in
-equality and Java does not either. We do have to handle `nil`/`null` specially
-so that we don't throw a NullPointerException if we try to call `equals()` on
-`null`. Otherwise, we're fine. Java's <span name="nan">`equals()`</span> method
-on Boolean, Double, and String have the behavior we want for Lox.
+好在两者大体相近。Lox 判等时不做隐式类型转换，Java 这里用到的对象判等方法也一样。我们确实得特别处理 `nil` 和 `null`，免得对 `null` 调用 `equals()` 时抛出 NullPointerException。除此之外就好办了。Java 里 Boolean、Double 和 String 的 <span name="nan">`equals()`</span> 方法，基本符合 Lox 的需要。
 
 <aside name="nan">
 
-What do you expect this to evaluate to:
+猜猜下面这个表达式会得出什么结果？
 
 ```lox
 (0 / 0) == (0 / 0)
 ```
 
-According to [IEEE 754][], which specifies the behavior of double-precision
-numbers, dividing a zero by zero gives you the special **NaN** ("not a number")
-value. Strangely enough, NaN is *not* equal to itself.
+双精度浮点数的行为由 [IEEE 754][ieee 754] 标准规定。按这份标准，零除以零会得到一个特殊的值 **NaN**（Not a Number，非数）。奇怪的是，NaN 跟它自己也*不*相等。
 
-In Java, the `==` operator on primitive doubles preserves that behavior, but the
-`equals()` method on the Double class does not. Lox uses the latter, so doesn't
-follow IEEE. These kinds of subtle incompatibilities occupy a dismaying fraction
-of language implementers' lives.
+在 Java 里，对基本类型 double 使用 `==` 运算符，会保留这一行为。但 Double 类的 `equals()` 方法却把两个 NaN 判为相等。这里的 Lox 实现用的是后者，所以在这一点上不遵循 IEEE 标准。做编程语言的人，一辈子花在这种细微的不兼容问题上的时间，多得叫人心酸。
 
 [ieee 754]: https://en.wikipedia.org/wiki/IEEE_754
 
 </aside>
 
-And that's it! That's all the code we need to correctly interpret a valid Lox
-expression. But what about an *invalid* one? In particular, what happens when a
-subexpression evaluates to an object of the wrong type for the operation being
-performed?
+这就完了！要正确解释一个合法的 Lox 表达式，所需的代码全在这儿了。可要是表达式*不合法*呢？具体来说，要是子表达式求出的对象，类型不符合接下来那项运算的要求，会发生什么？
 
-## Runtime Errors
+## 运行时错误 <!-- #runtime-errors -->
 
-I was cavalier about jamming casts in whenever a subexpression produces an
-Object and the operator requires it to be a number or a string. Those casts can
-fail. Even though the user's code is erroneous, if we want to make a <span
-name="fail">usable</span> language, we are responsible for handling that error
-gracefully.
+前面我写得很随意，子表达式求出来是个 Object，运算符要的是数值或字符串，我就塞个强制类型转换进去。这种转换是有可能失败的。代码写错了固然是用户的问题，可要让一门语言<span name="fail">好用</span>，我们就有责任妥善处理这种错误。
 
 <aside name="fail">
 
-We could simply not detect or report a type error at all. This is what C does if
-you cast a pointer to some type that doesn't match the data that is actually
-being pointed to. C gains flexibility and speed by allowing that, but is
-also famously dangerous. Once you misinterpret bits in memory, all bets are off.
+我们也可以对类型错误不做任何检查，连报也不报。比如在 C 里，你可以把指针强制转换成另一种指针类型，哪怕它跟所指数据的实际类型并不相符。这样做带来了灵活性和速度，也让 C 以危险著称。一旦你用错误的方式解读内存里的比特，什么事都有可能发生。
 
-Few modern languages accept unsafe operations like that. Instead, most are
-**memory safe** and ensure -- through a combination of static and runtime checks
--- that a program can never incorrectly interpret the value stored in a piece of
-memory.
+现代语言很少允许这类不安全的操作。大多数语言都具备**内存安全性**，通过静态检查和运行时检查相配合，保证程序绝不会用错误的类型去解释某块内存中存放的值。
 
 </aside>
 
-It's time for us to talk about **runtime errors**. I spilled a lot of ink in the
-previous chapters talking about error handling, but those were all *syntax* or
-*static* errors. Those are detected and reported before *any* code is executed.
-Runtime errors are failures that the language semantics demand we detect and
-report while the program is running (hence the name).
+该谈谈**运行时错误**（runtime error）了。前几章，我花了不少笔墨讲错误处理，不过，那些都是*语法错误*或其他*静态错误*。在*任何*代码开始执行之前，这些错误就能被发现并报告。还有些错误，语言的语义要求我们在程序运行期间检测并报告它们，运行时错误由此得名。
 
-Right now, if an operand is the wrong type for the operation being performed,
-the Java cast will fail and the JVM will throw a ClassCastException. That
-unwinds the whole stack and exits the application, vomiting a Java stack trace
-onto the user. That's probably not what we want. The fact that Lox is
-implemented in Java should be a detail hidden from the user. Instead, we want
-them to understand that a *Lox* runtime error occurred, and give them an error
-message relevant to our language and their program.
+按目前的写法，假如运算要求一个数，我们却传了个字符串，Java 的强制类型转换就会失败，JVM 随即抛出 ClassCastException。整个调用栈一路展开，应用程序退出，劈头盖脸甩给用户一份 Java 栈跟踪。这大概不是我们想要的。Lox 是用 Java 实现的，这种细节本该对用户隐藏。我们想告诉用户的是，*Lox* 程序在运行时出了错。报错时也该用 Lox 的术语，指出用户自己的程序哪里出了问题。
 
-The Java behavior does have one thing going for it, though. It correctly stops
-executing any code when the error occurs. Let's say the user enters some
-expression like:
+不过，Java 的做法有一点是对的。一旦出错，就不再继续执行代码。假设用户输入了这么一个表达式。
 
 ```lox
 2 * (3 / -"muffin")
 ```
 
-You can't negate a <span name="muffin">muffin</span>, so we need to report a
-runtime error at that inner `-` expression. That in turn means we can't evaluate
-the `/` expression since it has no meaningful right operand. Likewise for the
-`*`. So when a runtime error occurs deep in some expression, we need to escape
-all the way out.
+总不能对一块<span name="muffin">松饼</span>取负吧？因此，我们要在最里面那个 `-` 表达式处报告运行时错误。这么一来，`/` 表达式就没有可用的右操作数了，也就没法求值。再外面的 `*` 也一样。所以，即使运行时错误发生在表达式深处，我们也得一路退到最外层。
 
 <aside name="muffin">
 
-I don't know, man, *can* you negate a muffin?
+等等，松饼这东西，*真不能*取负吗？
 
-<img src="image/evaluating-expressions/muffin.png" alt="A muffin, negated." />
+<img src="image/evaluating-expressions/muffin.png" alt="一块被取了负的松饼。" />
 
 </aside>
 
-We could print a runtime error and then abort the process and exit the
-application entirely. That has a certain melodramatic flair. Sort of the
-programming language interpreter equivalent of a mic drop.
+我们可以打印一条运行时错误消息，随即中止进程，整个应用程序直接退出。倒也颇有戏剧效果，搁在解释器界，就相当于撂下话筒，转身下台。
 
-Tempting as that is, we should probably do something a little less cataclysmic.
-While a runtime error needs to stop evaluating the *expression*, it shouldn't
-kill the *interpreter*. If a user is running the REPL and has a typo in a line
-of code, they should still be able to keep the session going and enter more code
-after that.
+这主意虽然诱人，咱们还是把动静闹小点吧。运行时错误应该终止当前*表达式*的求值，可不该顺便把*解释器*也干掉。用户在 REPL 里敲错一行代码，应该还能留在同一次会话里，接着输入更多代码。
 
-### Detecting runtime errors
+### 检测运行时错误 <!-- #detecting-runtime-errors -->
 
-Our tree-walk interpreter evaluates nested expressions using recursive method
-calls, and we need to unwind out of all of those. Throwing an exception in Java
-is a fine way to accomplish that. However, instead of using Java's own cast
-failure, we'll define a Lox-specific one so that we can handle it how we want.
+树遍历解释器通过递归调用方法给嵌套表达式求值。现在我们得从所有这些调用中退出来。在 Java 里，抛个异常正好能办到。不过，我们要为 Lox 定义一种专用异常，不再依赖 Java 自己的类型转换异常。这样就能按我们的意愿来处理它。
 
-Before we do the cast, we check the object's type ourselves. So, for unary `-`,
-we add:
+做强制类型转换之前，我们自己先检查对象的类型。因此，对一元 `-` 来说，要加上下面这一行。
 
 ^code check-unary-operand (1 before, 1 after)
 
-The code to check the operand is:
+检查操作数的代码如下。
 
 ^code check-operand
 
-When the check fails, it throws one of these:
+检查不通过时，就抛出一个这样的异常。
 
 ^code runtime-error-class
 
-Unlike the Java cast exception, our <span name="class">class</span> tracks the
-token that identifies where in the user's code the runtime error came from. As
-with static errors, this helps the user know where to fix their code.
+和 Java 的类型转换异常相比，我们的<span name="class">异常类</span>还记下了一个词法单元，它能指出运行时错误源自用户代码里的什么地方。跟静态错误一样，这有助于用户找准该改的地方。
 
 <aside name="class">
 
-I admit the name "RuntimeError" is confusing since Java defines a
-RuntimeException class. An annoying thing about building interpreters is your
-names often collide with ones already taken by the implementation language. Just
-wait until we support Lox classes.
+我承认，“RuntimeError”这个名字容易让人糊涂，毕竟 Java 已经定义了一个 RuntimeException 类。写解释器有件烦心事，就是你起的名字老跟实现语言已经占用的名字撞车。等我们写到 Lox 的类，你就知道了。
 
 </aside>
 
-We need similar checking for the binary operators. Since I promised you every
-single line of code needed to implement the interpreters, I'll run through them
-all.
+二元运算符也得做类似的检查。我答应过，写解释器所需的每一行代码都会给出来，那咱们就挨个儿过一遍。
 
-Greater than:
+先是大于。
 
 ^code check-greater-operand (1 before, 1 after)
 
-Greater than or equal to:
+再是大于等于。
 
 ^code check-greater-equal-operand (1 before, 1 after)
 
-Less than:
+小于。
 
 ^code check-less-operand (1 before, 1 after)
 
-Less than or equal to:
+小于等于。
 
 ^code check-less-equal-operand (1 before, 1 after)
 
-Subtraction:
+减法。
 
 ^code check-minus-operand (1 before, 1 after)
 
-Division:
+除法。
 
 ^code check-slash-operand (1 before, 1 after)
 
-Multiplication:
+乘法。
 
 ^code check-star-operand (1 before, 1 after)
 
-All of those rely on this validator, which is virtually the same as the unary
-one:
+这些地方都要用下面这个检查方法，它跟检查一元操作数的方法几乎一样。
 
 ^code check-operands
 
 <aside name="operand">
 
-Another subtle semantic choice: We evaluate *both* operands before checking the
-type of *either*. Imagine we have a function `say()` that prints its argument
-then returns it. Using that, we write:
+又有一处微妙的语义选择。在检查*任一*操作数的类型之前，我们先对*两个*操作数都求了值。假设有个函数 `say()`，会把实参打印出来，再原样返回。我们拿它写下这样一行。
 
 ```lox
 say("left") - say("right");
 ```
 
-Our interpreter prints "left" and "right" before reporting the runtime error. We
-could have instead specified that the left operand is checked before even
-evaluating the right.
+我们的解释器会先打印“left”和“right”，然后才报运行时错误。其实也可以另作规定，先检查左操作数的类型，检查通过了再给右操作数求值。
 
 </aside>
 
-The last remaining operator, again the odd one out, is addition. Since `+` is
-overloaded for numbers and strings, it already has code to check the types. All
-we need to do is fail if neither of the two success cases match.
+最后剩下的又是那个不合群的加法。既然 `+` 已经重载为既能处理数值又能处理字符串，检查类型的代码早就有了。现在只需在两种合法情形都不匹配时报告错误。
 
 ^code string-wrong-type (3 before, 1 after)
 
-That gets us detecting runtime errors deep in the innards of the evaluator. The
-errors are getting thrown. The next step is to write the code that catches them.
-For that, we need to wire up the Interpreter class into the main Lox class that
-drives it.
+这样，在求值器内部再深的地方，我们也能检测到运行时错误了。异常已经抛出来了，接下来得写代码接住它。要做到这一点，得把 Interpreter 类接到负责驱动它的主类 Lox 上。
 
-## Hooking Up the Interpreter
+## 接入解释器 <!-- #hooking-up-the-interpreter -->
 
-The visit methods are sort of the guts of the Interpreter class, where the real
-work happens. We need to wrap a skin around them to interface with the rest of
-the program. The Interpreter's public API is simply one method.
+真正干活的访问方法好比 Interpreter 类的五脏六腑。还得在外面包上一层，才能跟程序的其余部分打交道。Interpreter 对外公开的接口只有一个方法。
 
 ^code interpret
 
-This takes in a syntax tree for an expression and evaluates it. If that
-succeeds, `evaluate()` returns an object for the result value. `interpret()`
-converts that to a string and shows it to the user. To convert a Lox value to a
-string, we rely on:
+它接收一棵表示表达式的语法树，对它求值。如果一切顺利，`evaluate()` 就会返回一个代表结果值的对象。`interpret()` 把它转换成字符串，显示给用户。把 Lox 值转换为字符串，靠的是下面这个方法。
 
 ^code stringify
 
-This is another of those pieces of code like `isTruthy()` that crosses the
-membrane between the user's view of Lox objects and their internal
-representation in Java.
+跟 `isTruthy()` 一样，这段代码也把用户眼中的 Lox 对象和它在 Java 里的内部表示联系了起来。
 
-It's pretty straightforward. Since Lox was designed to be familiar to someone
-coming from Java, things like Booleans look the same in both languages. The two
-edge cases are `nil`, which we represent using Java's `null`, and numbers.
+逻辑相当直接。设计 Lox 时有意照顾了 Java 程序员的习惯，所以布尔值之类的东西在两门语言里长得一样。需要特别处理的有两种情形，一种是我们用 Java 的 `null` 来表示的 `nil`，另一种是数值。
 
-Lox uses double-precision numbers even for integer values. In that case, they
-should print without a decimal point. Since Java has both floating point and
-integer types, it wants you to know which one you're using. It tells you by
-adding an explicit `.0` to integer-valued doubles. We don't care about that, so
-we <span name="number">hack</span> it off the end.
+在 Lox 里，哪怕值是整数，存的也是双精度浮点数。可打印出来时，整数就该有个整数的样子。Java 既有浮点类型又有整数类型，为了让你一眼看出两者的区别，用普通十进制写法打印浮点数时，哪怕小数部分是零，Java 也会特意在末尾补上 `.0`。我们不在乎这层区别，干脆把这个尾巴<span name="number">砍掉</span>。
 
 <aside name="number">
 
-Yet again, we take care of this edge case with numbers to ensure that jlox and
-clox work the same. Handling weird corners of the language like this will drive
-you crazy but is an important part of the job.
+这里费心处理数值的边界情形，又是为了让 jlox 和 clox 的行为保持一致。处理这些稀奇古怪的语言细节，常常能把人逼疯，可这也是工作中很重要的一部分。
 
-Users rely on these details -- either deliberately or inadvertently -- and if
-the implementations aren't consistent, their program will break when they run it
-on different interpreters.
+用户有意无意都会依赖这些细节。如果不同实现的行为不一致，同一个程序换个解释器来跑，可能就出问题了。
 
 </aside>
 
-### Reporting runtime errors
+### 报告运行时错误 <!-- #reporting-runtime-errors -->
 
-If a runtime error is thrown while evaluating the expression, `interpret()`
-catches it. This lets us report the error to the user and then gracefully
-continue. All of our existing error reporting code lives in the Lox class, so we
-put this method there too:
+如果给表达式求值时抛出了运行时错误，`interpret()` 会把它捕获。这样，我们就能向用户报告错误，然后从容地继续运行。现有的报错代码都在 Lox 类里，这个方法也放在那儿。
 
 ^code runtime-error-method
 
-We use the token associated with the RuntimeError to tell the user what line of
-code was executing when the error occurred. Even better would be to give the
-user an entire call stack to show how they *got* to be executing that code. But
-we don't have function calls yet, so I guess we don't have to worry about it.
+借助 RuntimeError 携带的词法单元，我们可以告诉用户，出错时程序正执行到哪一行。更理想的做法是给用户一份完整的调用栈，让他们看看程序*怎么会走到*出错的那行代码。不过我们连函数调用都还没有，暂时也就用不着操这份心了。
 
-After showing the error, `runtimeError()` sets this field:
+显示完错误，`runtimeError()` 会设置下面这个字段。
 
 ^code had-runtime-error-field (1 before, 1 after)
 
-That field plays a small but important role.
+这个字段起的作用很小，却很重要。
 
 ^code check-runtime-error (4 before, 1 after)
 
-If the user is running a Lox <span name="repl">script from a file</span> and a
-runtime error occurs, we set an exit code when the process quits to let the
-calling process know. Not everyone cares about shell etiquette, but we do.
+如果用户正在<span name="repl">从文件运行脚本</span>，Lox 遇到运行时错误，就会在退出进程时设置相应的退出码，通知调用它的进程。不是人人都讲究命令行里的这些礼数，咱们可讲究。
 
 <aside name="repl">
 
-If the user is running the REPL, we don't care about tracking runtime errors.
-After they are reported, we simply loop around and let them input new code and
-keep going.
+如果用户运行的是 REPL，就无须根据这个标志处理运行时错误。报告错误后，直接回到循环开头，让用户输入新代码，接着往下走。
 
 </aside>
 
-### Running the interpreter
+### 运行解释器 <!-- #running-the-interpreter -->
 
-Now that we have an interpreter, the Lox class can start using it.
+现在有了解释器，Lox 类就可以用上它了。
 
 ^code interpreter-instance (1 before, 1 after)
 
-We make the field static so that successive calls to `run()` inside a REPL
-session reuse the same interpreter. That doesn't make a difference now, but it
-will later when the interpreter stores global variables. Those variables should
-persist throughout the REPL session.
+我们把这个字段设为静态字段，这样在同一次 REPL 会话里反复调用 `run()`，用的就是同一个解释器。现在还看不出区别，以后解释器要保存全局变量时，这一点就很重要了。这些变量应该在整个 REPL 会话期间一直存在。
 
-Finally, we remove the line of temporary code from the [last chapter][] for
-printing the syntax tree and replace it with this:
+最后，删掉[上一章][last chapter]临时用来打印语法树的那行代码，换成下面这一行。
 
 [last chapter]: parsing-expressions.html
 
 ^code interpreter-interpret (3 before, 1 after)
 
-We have an entire language pipeline now: scanning, parsing, and
-execution. Congratulations, you now have your very own arithmetic calculator.
+从扫描到语法分析，再到执行，整条语言处理流水线已经打通。恭喜你，现在你有了一台亲手制作的算术计算器。
 
-As you can see, the interpreter is pretty bare bones. But the Interpreter class
-and the Visitor pattern we've set up today form the skeleton that later chapters
-will stuff full of interesting guts -- variables, functions, etc. Right now, the
-interpreter doesn't do very much, but it's alive!
+看得出来，这个解释器眼下还只是一副骨架。好在今天有了 Interpreter 类和访问者模式，骨架就搭好了。往后几章，我们会给它装上变量、函数和其他有意思的五脏六腑。眼下这家伙还没多少本事，可它活过来啦！
 
-<img src="image/evaluating-expressions/skeleton.png" alt="A skeleton waving hello." />
+<img src="image/evaluating-expressions/skeleton.png" alt="一副挥手打招呼的骷髅架子。" />
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Allowing comparisons on types other than numbers could be useful. The
-    operators might have a reasonable interpretation for strings. Even
-    comparisons among mixed types, like `3 < "pancake"` could be handy to enable
-    things like ordered collections of heterogeneous types. Or it could simply
-    lead to bugs and confusion.
+1.  除了数值，让其他类型的值也能比较大小，可能会很有用。比如，比较运算符用在字符串上，也许就有很合理的解释。哪怕允许 `3 < "pancake"` 这样不同类型间的比较，兴许也能派上用场，比如用来实现能容纳多种类型元素的有序集合。当然，也可能只会惹出 bug，把人弄糊涂。
 
-    Would you extend Lox to support comparing other types? If so, which pairs of
-    types do you allow and how do you define their ordering? Justify your
-    choices and compare them to other languages.
+    你会扩充 Lox，允许其他类型的值也参与比较吗？如果会，允许哪些类型两两比较？怎样定义它们的顺序？说明你的理由，再跟其他语言的做法比较一下。
 
-2.  Many languages define `+` such that if *either* operand is a string, the
-    other is converted to a string and the results are then concatenated. For
-    example, `"scone" + 4` would yield `scone4`. Extend the code in
-    `visitBinaryExpr()` to support that.
+2.  许多语言对 `+` 有这样的规定，只要*任一*操作数是字符串，就把另一个也转换成字符串，然后把两者拼起来。比如，`"scone" + 4` 会得到 `scone4`。请扩充 `visitBinaryExpr()` 中的代码，支持这种行为。
 
-3.  What happens right now if you divide a number by zero? What do you think
-    should happen? Justify your choice. How do other languages you know handle
-    division by zero, and why do they make the choices they do?
+3.  按目前的实现，用一个数除以零会发生什么？你觉得应该发生什么？说说理由。你熟悉的其他语言是怎样处理除零的？它们为什么这么选？
 
-    Change the implementation in `visitBinaryExpr()` to detect and report a
-    runtime error for this case.
+    修改 `visitBinaryExpr()` 的实现，检测这种情况并报告运行时错误。
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Static and Dynamic Typing
+## 设计笔记：静态类型与动态类型
 
-Some languages, like Java, are statically typed which means type errors are
-detected and reported at compile time before any code is run. Others, like Lox,
-are dynamically typed and defer checking for type errors until runtime right
-before an operation is attempted. We tend to consider this a black-and-white
-choice, but there is actually a continuum between them.
+有些语言采用静态类型，比如 Java，类型错误在编译时就能发现并报告，这时候还没执行任何代码。另一些语言采用动态类型，比如 Lox，把类型检查推迟到运行时，等真正要执行某项操作之前再做。我们习惯于把二者看成非此即彼的选择，其实它们之间有一系列过渡地带。
 
-It turns out even most statically typed languages do *some* type checks at
-runtime. The type system checks most type rules statically, but inserts runtime
-checks in the generated code for other operations.
+实际上，大多数静态类型语言也会把*一部分*类型检查放到运行时。大多数类型规则可以在编译时检查。对于剩下那部分操作，编译器会在生成的代码里插入运行时检查。
 
-For example, in Java, the *static* type system assumes a cast expression will
-always safely succeed. After you cast some value, you can statically treat it as
-the destination type and not get any compile errors. But downcasts can fail,
-obviously. The only reason the static checker can presume that casts always
-succeed without violating the language's soundness guarantees, is because the
-cast is checked *at runtime* and throws an exception on failure.
+比如，Java 的*静态*类型系统在分析一条合法的强制类型转换表达式时，可以假定转换会成功。转换过后，就能把结果当作目标类型来用，编译器不会报错。可向下转型显然有可能失败。静态检查器之所以能放心做出这个假定，同时又不违背语言对类型可靠性的保证，恰恰是因为程序在*运行时*还要检查这次转换，失败了就抛出异常。
 
-A more subtle example is [covariant arrays][] in Java and C#. The static
-subtyping rules for arrays allow operations that are not sound. Consider:
+一个更微妙的例子是 Java 和 C# 的[数组协变][covariant arrays]。它们关于数组的静态子类型规则，允许一些并不安全的操作通过类型检查。比如下面这段代码。
 
 [covariant arrays]: https://en.wikipedia.org/wiki/Covariance_and_contravariance_(computer_science)#Covariant_arrays_in_Java_and_C.23
 
@@ -704,32 +466,12 @@ Object[] stuff = new Integer[1];
 stuff[0] = "not an int!";
 ```
 
-This code compiles without any errors. The first line upcasts the Integer array
-and stores it in a variable of type Object array. The second line stores a
-string in one of its cells. The Object array type statically allows that
--- strings *are* Objects -- but the actual Integer array that `stuff` refers to
-at runtime should never have a string in it! To avoid that catastrophe, when you
-store a value in an array, the JVM does a *runtime* check to make sure it's an
-allowed type. If not, it throws an ArrayStoreException.
+这段代码编译起来不会报任何错。第一行把 Integer 数组向上转型，存进一个类型为 Object 数组的变量。第二行往其中一个位置写入字符串。从 Object 数组的静态类型来看，这么做完全合法，字符串*确实是* Object。可在运行时，`stuff` 实际指向的是一个 Integer 数组，里面怎么能放字符串呢！为了避免酿成大祸，每次往这种引用类型的数组里存值，JVM 都要做一次*运行时*检查，确认值的类型符合要求。否则，就抛出 ArrayStoreException。
 
-Java could have avoided the need to check this at runtime by disallowing the
-cast on the first line. It could make arrays *invariant* such that an array of
-Integers is *not* an array of Objects. That's statically sound, but it prohibits
-common and safe patterns of code that only read from arrays. Covariance is safe
-if you never *write* to the array. Those patterns were particularly important
-for usability in Java 1.0 before it supported generics. James Gosling and the
-other Java designers traded off a little static safety and performance -- those
-array store checks take time -- in return for some flexibility.
+Java 要是禁止第一行的类型转换，就可以免去这项运行时检查。它可以把数组设计成*不变*的，让 Integer 数组*不再是* Object 数组的子类型。这样做在静态类型上是可靠的，却也会禁止一些常用而且安全的写法，那些代码只会从数组里读数据。只要从不向数组里*写入*，协变就是安全的。Java 1.0 还不支持泛型，这些写法对语言是否好用尤为重要。于是詹姆斯·高斯林和其他 Java 设计者牺牲了一点静态安全性和性能（写入数组时的检查毕竟要花时间），换来了一些灵活性。
 
-There are few modern statically typed languages that don't make that trade-off
-*somewhere*. Even Haskell will let you run code with non-exhaustive matches. If
-you find yourself designing a statically typed language, keep in mind that you
-can sometimes give users more flexibility without sacrificing *too* many of the
-benefits of static safety by deferring some type checks until runtime.
+现代静态类型语言几乎都在*某些地方*做过这类取舍。就连 Haskell，也允许你运行模式匹配没有穷尽所有情况的代码。如果哪天你要设计一门静态类型语言，不妨记住，有时只要把少数类型检查推迟到运行时，就能让用户写起代码来更灵活，同时保住静态类型安全带来的*大部分*好处。
 
-On the other hand, a key reason users choose statically typed languages is
-because of the confidence the language gives them that certain kinds of errors
-can *never* occur when their program is run. Defer too many type checks until
-runtime, and you erode that confidence.
+另一方面，用户之所以选择静态类型语言，一个重要原因就是语言给了他们一份信心，某些错误在程序运行期间*绝不可能*发生。要是把太多类型检查都推迟到运行时，这份信心就会被一点点消磨掉。
 
 </div>

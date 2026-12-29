@@ -1,91 +1,47 @@
-> I wanna, I wanna,<br />
-> I wanna, I wanna,<br />
-> I wanna be trash.<br />
+> 我想，我想，<br />我想，我想，<br />我想当垃圾。<br />
 >
-> <cite>The Whip, &ldquo;Trash&rdquo;</cite>
+> <cite>The Whip 乐队，〈垃圾〉（Trash）</cite>
 
-We say Lox is a "high-level" language because it frees programmers from worrying
-about details irrelevant to the problem they're solving. The user becomes an
-executive, giving the machine abstract goals and letting the lowly computer
-figure out how to get there.
+我们说 Lox 是一门“高级”语言，因为它让程序员不必操心那些跟手头问题无关的细枝末节。用户摇身一变，成了只管给机器下达抽象目标的大老板。至于具体怎么做，就让底下跑腿的计算机自己琢磨去吧。
 
-Dynamic memory allocation is a perfect candidate for automation. It's necessary
-for a working program, tedious to do by hand, and yet still error-prone. The
-inevitable mistakes can be catastrophic, leading to crashes, memory corruption,
-or security violations. It's the kind of risky-yet-boring work that machines
-excel at over humans.
+动态内存分配正是特别适合交给机器自动做的一件事。程序要运行，离不开它。手工做起来既繁琐，又容易出错。而那些难免会犯的错误，有时足以酿成大祸，导致程序崩溃、内存损坏，甚至引发安全问题。这种既危险又无聊的活儿，机器可比人擅长多了。
 
-This is why Lox is a **managed language**, which means that the language
-implementation manages memory allocation and freeing on the user's behalf. When
-a user performs an operation that requires some dynamic memory, the VM
-automatically allocates it. The programmer never worries about deallocating
-anything. The machine ensures any memory the program is using sticks around as
-long as needed.
+所以，Lox 是一门**托管语言**（managed language）。也就是说，内存的分配和释放都由语言实现替用户管理。每当用户执行的操作需要一块动态内存，虚拟机就会自动分配。程序员从来无须操心释放的问题。程序正在用的内存，只要还需要，机器就会一直替它留着。
 
-Lox provides the illusion that the computer has an infinite amount of memory.
-Users can allocate and allocate and allocate and never once think about where
-all these bytes are coming from. Of course, computers do not yet *have* infinite
-memory. So the way managed languages maintain this illusion is by going behind
-the programmer's back and reclaiming memory that the program no longer needs.
-The component that does this is called a **garbage <span
-name="recycle">collector</span>**.
+Lox 给人一种错觉，仿佛计算机的内存无穷无尽。用户只管分配、分配、再分配，一次也用不着想这些字节是从哪儿冒出来的。当然，计算机还没有*真的*拥有无限的内存。为了维持这个假象，托管语言会在程序员看不见的地方，把程序不再需要的内存收回来。负责这项工作的部件，就叫作**垃圾<span name="recycle">回收器</span>**（garbage collector，简称 GC）。
 
 <aside name="recycle">
 
-Recycling would really be a better metaphor for this. The GC doesn't *throw
-away* the memory, it reclaims it to be reused for new data. But managed
-languages are older than Earth Day, so the inventors went with the analogy they
-knew.
+英语里，garbage collection 本来是指清运垃圾。其实，用“资源回收”来打比方更贴切。GC 并没有把内存*扔掉*，而是把它回收再利用，拿来存放新数据。不过，托管语言诞生得比世界地球日还早，发明它的人就用了当时更熟悉的比喻。
 
-<img src="image/garbage-collection/recycle.png" class="above" alt="A recycle bin full of bits." />
+<img src="image/garbage-collection/recycle.png" class="above" alt="一个装满比特的回收箱。" />
 
 </aside>
 
-## Reachability
+## 可达性 <!-- #reachability -->
 
-This raises a surprisingly difficult question: how does a VM tell what memory is
-*not* needed? Memory is only needed if it is read in the future, but short of
-having a time machine, how can an implementation tell what code the program
-*will* execute and which data it *will* use? Spoiler alert: VMs cannot travel
-into the future. Instead, the language makes a <span
-name="conservative">conservative</span> approximation: it considers a piece of
-memory to still be in use if it *could possibly* be read in the future.
+这就引出了一个出奇难答的问题。虚拟机怎么知道哪些内存已经*不*需要了？只有将来还会读到的内存才需要留下。可要是没有时光机，语言实现怎么知道程序将来*会*执行哪些代码，又*会*用到哪些数据？先剧透一下，虚拟机并不能穿越到未来。于是，语言实现采用一种<span name="conservative">保守</span>的估计。只要一块内存今后*还有可能*被读取，就当它仍在使用。
 
 <aside name="conservative">
 
-I'm using "conservative" in the general sense. There is such a thing as a
-"conservative garbage collector" which means something more specific. All
-garbage collectors are "conservative" in that they keep memory alive if it
-*could* be accessed, instead of having a Magic 8-Ball that lets them more
-precisely know what data *will* be accessed.
+这里的“保守”取的是日常含义。有一类垃圾回收器专门叫作“保守式垃圾回收器”，这个术语的含义更具体。从一般意义上说，垃圾回收器都很“保守”。只要一块内存*可能*被访问，就得留着。毕竟它们手里没有一颗能预知未来的魔法球，没法更精确地知道程序*一定会*访问哪些数据。
 
-A **conservative GC** is a special kind of collector that considers any piece of
-memory to be a pointer if the value in there looks like it could be an address.
-This is in contrast to a **precise GC** -- which is what we'll implement -- that
-knows exactly which words in memory are pointers and which store other kinds of
-values like numbers or strings.
+**保守式垃圾回收器**（conservative GC）是一类特殊的回收器。内存里某个位置上的数据，只要看起来像个地址，它就当成指针来处理。我们要实现的是**精确式垃圾回收器**（precise GC）。它确切知道内存里哪些机器字存的是指针，哪些存的是数字、字符数据之类的其他内容。
 
 </aside>
 
-That sounds *too* conservative. Couldn't *any* bit of memory potentially be
-read? Actually, no, at least not in a memory-safe language like Lox. Here's an
-example:
+这听起来也*太*保守了吧？难道不是*任何*一块内存都有可能被读取吗？其实不然。至少在 Lox 这样内存安全的语言里，并非如此。看个例子。
 
 ```lox
 var a = "first value";
 a = "updated";
-// GC here.
+// 假设此时触发垃圾回收。
 print a;
 ```
 
-Say we run the GC after the assignment has completed on the second line. The
-string "first value" is still sitting in memory, but there is no way for the
-user's program to ever get to it. Once `a` got reassigned, the program lost any
-reference to that string. We can safely free it. A value is **reachable** if
-there is some way for a user program to reference it. Otherwise, like the string
-"first value" here, it is **unreachable**.
+假设第二行赋值完成之后，我们运行一次 GC。字符串“first value”还在内存里，可从用户程序的角度看，已经没有办法再用到它了。`a` 一被重新赋值，程序就失去了对那个字符串的引用，因而可以安全地回收它。只要用户程序还有办法引用一个值，就说这个值是**可达的**（reachable）。否则，就像这里的“first value”一样，是**不可达的**（unreachable）。（译注：这个例子只考虑用户代码里的引用。实际的 clox 还会保留字节码常量表中的字符串字面量，所以只要脚本函数仍然可达，回收器就会保留这个字符串。）
 
-Many values can be directly accessed by the VM. Take a look at:
+许多值都是虚拟机能直接访问到的。来看看这段代码。
 
 ```lox
 var global = "string";
@@ -95,27 +51,15 @@ var global = "string";
 }
 ```
 
-Pause the program right after the two strings have been concatenated but before
-the `print` statement has executed. The VM can reach `"string"` by looking
-through the global variable table and finding the entry for `global`. It can
-find `"another"` by walking the value stack and hitting the slot for the local
-variable `local`. It can even find the concatenated string `"stringanother"`
-since that temporary value is also sitting on the VM's stack at the point when
-we paused our program.
+在两个字符串刚拼接完、`print` 语句还没来得及打印结果时，暂停程序。虚拟机去全局变量表里找到 `global` 对应的那一项，就能拿到 `"string"`。顺着值栈找到局部变量 `local` 所在的栈槽，就能拿到 `"another"`。它甚至能找到拼接出来的 `"stringanother"`，因为程序暂停的这一刻，这个临时值也在虚拟机的栈上。
 
-All of these values are called **roots**. A root is any object that the VM can
-reach directly without going through a reference in some other object. Most
-roots are global variables or on the stack, but as we'll see, there are a couple
-of other places the VM stores references to objects that it can find.
+这些值统称为**根**（root）。只要虚拟机不必经过另一个对象里的引用，就能直接找到某个对象，这个对象就是根。大多数根都在全局变量表或栈上。不过，稍后还会看到，虚拟机在另外几个地方也存放了可以直接找到的对象引用。
 
-Other values can be found by going through a reference inside another value.
-<span name="class">Fields</span> on instances of classes are the most obvious
-case, but we don't have those yet. Even without those, our VM still has indirect
-references. Consider:
+另一些值，则可以顺着别的值内部的引用找到。最明显的例子就是类实例的<span name="class">字段</span>，只是我们暂时还没有它们。即便如此，虚拟机里已经有间接引用了。来看下面这段代码。
 
 <aside name="class">
 
-We'll get there [soon][classes], though!
+不过，[很快][classes]就会有了！
 
 [classes]: classes-and-instances.html
 
@@ -131,1163 +75,684 @@ fun makeClosure() {
 
 {
   var closure = makeClosure();
-  // GC here.
+  // 假设此时触发垃圾回收。
   closure();
 }
 ```
 
-Say we pause the program on the marked line and run the garbage collector. When
-the collector is done and the program resumes, it will call the closure, which
-will in turn print `"data"`. So the collector needs to *not* free that string.
-But here's what the stack looks like when we pause the program:
+假设让程序停在注释标出的那一行，运行垃圾回收器。等回收结束、程序恢复执行，它就会调用那个闭包，接着闭包会打印 `"data"`。所以回收器*不能*释放这个字符串。可程序暂停时，栈是这样的。
 
-<img src="image/garbage-collection/stack.png" alt="The stack, containing only the script and closure." />
+<img src="image/garbage-collection/stack.png" alt="栈上只有脚本函数和闭包。" />
 
-The `"data"` string is nowhere on it. It has already been hoisted off the stack
-and moved into the closed upvalue that the closure uses. The closure itself is
-on the stack. But to get to the string, we need to trace through the closure and
-its upvalue array. Since it *is* possible for the user's program to do that, all
-of these indirectly accessible objects are also considered reachable.
+栈上哪儿也找不着 `"data"`。它已经离开栈，搬进闭包用到的那个已关闭的上值里了。闭包本身倒在栈上，但要找到字符串，得一路跟着引用，经过闭包和它的上值数组。既然用户程序*确实*有办法走通这条路，这些间接访问得到的对象也都算可达。
 
-<img src="image/garbage-collection/reachable.png" class="wide" alt="All of the referenced objects from the closure, and the path to the 'data' string from the stack." />
+<img src="image/garbage-collection/reachable.png" class="wide" alt="闭包引用的各个对象，以及从栈出发，经闭包、上值数组和上值到达字符串 data 的路径。" />
 
-This gives us an inductive definition of reachability:
+由此，我们可以给可达性下一个归纳定义。
 
-*   All roots are reachable.
+*   所有的根都可达。
 
-*   Any object referred to from a reachable object is itself reachable.
+*   可达对象引用的任何对象，本身也可达。
 
-These are the values that are still "live" and need to stay in memory. Any value
-that *doesn't* meet this definition is fair game for the collector to reap.
-That recursive pair of rules hints at a recursive algorithm we can use to free
-up unneeded memory:
+这些值都还“活着”，得留在内存里。凡是*不*满足这个定义的值，回收器就尽可以去收割了。这两条递归定义的规则也提示了一种递归算法，可以用来释放不再需要的内存。
 
-1.  Starting with the roots, traverse through object references to find the
-    full set of reachable objects.
+1.  从根出发，沿着对象间的引用遍历，找出所有可达对象，组成一个集合。
 
-2.  Free all objects *not* in that set.
+2.  释放所有*不在*这个集合里的对象。
 
-Many <span name="handbook">different</span> garbage collection algorithms are in
-use today, but they all roughly follow that same structure. Some may interleave
-the steps or mix them, but the two fundamental operations are there. They mostly
-differ in *how* they perform each step.
+如今有<span name="handbook">许多种</span>垃圾回收算法在用，不过大体上都遵循同样的思路。有些算法会穿插着执行这两步，或是把它们合在一起，但两个基本操作都在。它们的主要区别在于，每一步具体*怎么做*。
 
 <aside name="handbook">
 
-If you want to explore other GC algorithms,
-[*The Garbage Collection Handbook*][gc book] (Jones, et al.) is the canonical
-reference. For a large book on such a deep, narrow topic, it is quite enjoyable
-to read. Or perhaps I have a strange idea of fun.
+想了解其他 GC 算法，琼斯等人合著的[《*垃圾回收手册*》][gc book]是公认的权威参考书。一本这么厚的书，钻研的又是这么专、这么深的题目，读起来却相当有趣。当然，也可能是我对“有趣”的理解有点儿怪。
 
 [gc book]: http://gchandbook.org/
 
 </aside>
 
-## Mark-Sweep Garbage Collection
+## 标记清除式垃圾回收 <!-- #mark-sweep-garbage-collection -->
 
-The first managed language was Lisp, the second "high-level" language to be
-invented, right after Fortran. John McCarthy considered using manual memory
-management or reference counting, but <span
-name="procrastination">eventually</span> settled on (and coined) garbage
-collection -- once the program was out of memory, it would go back and find
-unused storage it could reclaim.
+第一门托管语言是 Lisp。它紧随 Fortran 之后，是最早问世的“高级”语言之一。约翰·麦卡锡（John McCarthy）考虑过手工管理内存，也考虑过引用计数，<span name="procrastination">最终</span>选定了一种办法，还给它起了“垃圾回收”这个名字。程序一旦用光了内存，就回过头去，找出已经不用、可以收回来的存储空间。
 
 <aside name="procrastination">
 
-In John McCarthy's "History of Lisp", he notes: "Once we decided on garbage
-collection, its actual implementation could be postponed, because only toy
-examples were being done." Our choice to procrastinate adding the GC to clox
-follows in the footsteps of giants.
+约翰·麦卡锡在《Lisp 史》中写道，“一旦决定采用垃圾回收，具体的实现就可以先往后放放，反正当时跑的都是些玩具例子。”我们拖到现在才给 clox 加上 GC，走的可是巨人走过的路啊。
 
 </aside>
 
-He designed the very first, simplest garbage collection algorithm, called
-**mark-and-sweep** or just **mark-sweep**. Its description fits in three short
-paragraphs in the initial paper on Lisp. Despite its age and simplicity, the
-same fundamental algorithm underlies many modern memory managers. Some corners
-of CS seem to be timeless.
+他设计出了最早也最简单的垃圾回收算法，叫作**标记清除**（mark-and-sweep，或简称 **mark-sweep**）。最初介绍 Lisp 的论文里，短短三段话就把它讲清楚了。别看它年头久、原理简单，许多现代内存管理器的底子仍然是这套算法。计算机科学里有些东西，似乎永远也不会过时。
 
-As the name implies, mark-sweep works in two phases:
+顾名思义，标记清除算法分两个阶段工作。
 
-*   **Marking:** We start with the roots and traverse or <span
-    name="trace">*trace*</span> through all of the objects those roots refer to.
-    This is a classic graph traversal of all of the reachable objects. Each time
-    we visit an object, we *mark* it in some way. (Implementations differ in how
-    they record the mark.)
+*   **标记。** 从根出发，遍历所有能从这些根沿引用找到的对象。我们把沿着引用寻找对象的过程叫作<span name="trace">*追踪*</span>。这就是一次经典的图遍历，范围是所有可达对象。每访问一个对象，就用某种方式给它做个*标记*。（不同实现记录标记的办法各有不同。）
 
-*   **Sweeping:** Once the mark phase completes, every reachable object
-    in the heap has been marked. That means any unmarked object is unreachable and
-    ripe for reclamation. We go through all the unmarked objects and free each
-    one.
+*   **清除。** 标记阶段一结束，堆上所有可达对象都已经做了标记。这就意味着，凡是没做标记的对象都不可达，可以回收了。我们逐一找出这些没有标记的对象，把它们释放掉。
 
-It looks something like this:
+整个过程大致如下图。
 
-<img src="image/garbage-collection/mark-sweep.png" class="wide" alt="Starting from a graph of objects, first the reachable ones are marked, the remaining are swept, and then only the reachable remain." />
+<img src="image/garbage-collection/mark-sweep.png" class="wide" alt="从一张对象引用图开始，先标记可达对象，再清除没有标记的对象，最后只剩下可达对象。" />
+
+<div class="figure-caption">从左往右依次是回收前、标记、清除、回收后。星号代表根。沿着箭头从根走不到的对象，哪怕彼此引用，也会一起被清除。</div>
 
 <aside name="trace">
 
-A **tracing garbage collector** is any algorithm that traces through the graph
-of object references. This is in contrast with reference counting, which has a
-different strategy for tracking the reachable objects.
+凡是沿着对象引用图做追踪的垃圾回收算法，都属于**追踪式垃圾回收**。引用计数采用的是另一套办法来跟踪可达对象。
 
 </aside>
 
-That's what we're gonna implement. Whenever we decide it's time to reclaim some
-bytes, we'll trace everything and mark all the reachable objects, free what
-didn't get marked, and then resume the user's program.
+这就是我们要实现的算法。每当我们觉得该回收些内存了，就顺着引用追踪一遍，给所有可达的对象做上标记，释放没有标记的那些对象，然后让用户程序继续运行。
 
-### Collecting garbage
+### 回收垃圾 <!-- #collecting-garbage -->
 
-This entire chapter is about implementing this one <span
-name="one">function</span>:
+这一整章，就是为了实现这一个<span name="one">函数</span>。
 
 <aside name="one">
 
-Of course, we'll end up adding a bunch of helper functions too.
+当然啦，到头来还得添上一大堆辅助函数。
 
 </aside>
 
 ^code collect-garbage-h (1 before, 1 after)
 
-We'll work our way up to a full implementation starting with this empty shell:
+先写个空壳，再一步步把它填满。
 
 ^code collect-garbage
 
-The first question you might ask is, When does this function get called? It
-turns out that's a subtle question that we'll spend some time on later in the
-chapter. For now we'll sidestep the issue and build ourselves a handy diagnostic
-tool in the process.
+你大概首先想知道，什么时候调用这个函数？答案还真有点儿讲究，这一章稍后会专门花些时间来讨论。现在先绕开这个问题，顺手给自己做个好用的诊断工具。
 
 ^code define-stress-gc (1 before, 2 after)
 
-We'll add an optional "stress test" mode for the garbage collector. When this
-flag is defined, the GC runs as often as it possibly can. This is, obviously,
-horrendous for performance. But it's great for flushing out memory management
-bugs that occur only when a GC is triggered at just the right moment. If *every*
-moment triggers a GC, you're likely to find those bugs.
+给垃圾回收器加个可选的“压力测试”模式。只要定义了这个标志，GC 就会抓住一切机会运行。对性能来说，这当然是一场灾难。可有些内存管理的 bug，非得在恰好那个节骨眼上触发一次 GC 才会暴露。要是*每个*节骨眼上都会触发 GC，那就很有希望把它们揪出来。
 
 ^code call-collect (1 before, 1 after)
 
-Whenever we call `reallocate()` to acquire more memory, we force a collection to
-run. The if check is because `reallocate()` is also called to free or shrink an
-allocation. We don't want to trigger a GC for that -- in particular because the
-GC itself will call `reallocate()` to free memory.
+每当调用 `reallocate()` 来获取更多内存时，我们都强制执行一次垃圾回收。之所以有个 if 判断，是因为释放内存或缩小已分配的内存块时，也会调用 `reallocate()`。这时我们可不想触发回收，尤其要知道，GC 自己也要调用 `reallocate()` 来释放内存。
 
-Collecting right before <span name="demand">allocation</span> is the classic way
-to wire a GC into a VM. You're already calling into the memory manager, so it's
-an easy place to hook in the code. Also, allocation is the only time when you
-really *need* some freed up memory so that you can reuse it. If you *don't* use
-allocation to trigger a GC, you have to make sure every possible place in code
-where you can loop and allocate memory also has a way to trigger the collector.
-Otherwise, the VM can get into a starved state where it needs more memory but
-never collects any.
+在<span name="demand">分配</span>内存之前执行回收，是把 GC 接入虚拟机的经典做法。反正都要调用内存管理器，在这里接入回收代码很方便。而且，只有分配内存时，我们才*真的需要*腾出些内存来重新利用。如果*不靠*分配内存触发 GC，就得确保代码里每个可能循环分配内存的地方，都有机会触发回收。否则，虚拟机就可能陷入内存饥饿的境地，一直需要更多内存，却怎么也等不来一次回收。
 
 <aside name="demand">
 
-More sophisticated collectors might run on a separate thread or be interleaved
-periodically during program execution -- often at function call boundaries or
-when a backward jump occurs.
+更复杂的回收器可能在单独的线程里运行，也可能在程序执行期间见缝插针地做点儿回收工作，常选的时机是调用函数、从函数返回或往回跳转的时候。
 
 </aside>
 
-### Debug logging
+### 调试日志 <!-- #debug-logging -->
 
-While we're on the subject of diagnostics, let's put some more in. A real
-challenge I've found with garbage collectors is that they are opaque. We've been
-running lots of Lox programs just fine without any GC *at all* so far. Once we
-add one, how do we tell if it's doing anything useful? Can we tell only if we
-write programs that plow through acres of memory? How do we debug that?
+既然说到诊断工具，索性再添一点儿。我发现，写垃圾回收器的一大难处在于，看不见它在干什么。到现在为止，我们*根本没有* GC，许多 Lox 程序不也跑得好好的吗？等加上一个，怎么知道它究竟有没有干点儿有用的事？非得写个吃掉海量内存的程序才能看出来吗？又该怎么调试呢？
 
-An easy way to shine a light into the GC's inner workings is with some logging.
+想看清 GC 内部的运转情况，有个简单的办法，记点儿日志。
 
 ^code define-log-gc (1 before, 2 after)
 
-When this is enabled, clox prints information to the console when it does
-something with dynamic memory.
+启用了这个选项，clox 就会把对象的分配和释放、垃圾回收的过程等信息打印到控制台。
 
-We need a couple of includes.
+得包含两个头文件。
 
 ^code debug-log-includes (1 before, 2 after)
 
-We don't have a collector yet, but we can start putting in some of the logging
-now. We'll want to know when a collection run starts.
+回收器还没写，不过有些日志现在就可以加上了。我们会想知道一轮回收从什么时候开始。
 
 ^code log-before-collect (1 before, 1 after)
 
-Eventually we will log some other operations during the collection, so we'll
-also want to know when the show's over.
+稍后我们还会记录回收过程中的其他操作，所以也得知道这一轮什么时候收场。
 
 ^code log-after-collect (2 before, 1 after)
 
-We don't have any code for the collector yet, but we do have functions for
-allocating and freeing, so we can instrument those now.
+回收器的代码还没写，分配和释放内存的函数却是现成的，现在就可以往里面加日志。
 
 ^code debug-log-allocate (1 before, 1 after)
 
-And at the end of an object's lifespan:
+对象走到生命尽头时，也记上一笔。
 
 ^code log-free-object (1 before, 1 after)
 
-With these two flags, we should be able to see that we're making progress as we
-work through the rest of the chapter.
+有了这两个标志，接着往下写的时候，应该就能看出我们一步步取得的进展了。
 
-## Marking the Roots
+## 标记根 <!-- #marking-the-roots -->
 
-Objects are scattered across the heap like stars in the inky night sky. A
-reference from one object to another forms a connection, and these
-constellations are the graph that the mark phase traverses. Marking begins at
-the roots.
+对象散布在堆上，就像繁星散落在墨色的夜空中。一个对象引用另一个对象，就在两颗星之间牵起一条线。这样连成的一个个星座，就是标记阶段要遍历的图。标记从根开始。
 
 ^code call-mark-roots (3 before, 2 after)
 
-Most roots are local variables or temporaries sitting right in the VM's stack,
-so we start by walking that.
+大多数根就是虚拟机栈上的局部变量和临时值，所以先遍历栈。
 
 ^code mark-roots
 
-To mark a Lox value, we use this new function:
+标记一个 Lox 值，要用到这个新函数。
 
 ^code mark-value-h (1 before, 1 after)
 
-Its implementation is here:
+实现在这里。
 
 ^code mark-value
 
-Some Lox values -- numbers, Booleans, and `nil` -- are stored directly inline in
-Value and require no heap allocation. The garbage collector doesn't need to
-worry about them at all, so the first thing we do is ensure that the value is an
-actual heap object. If so, the real work happens in this function:
+有些 Lox 值，比如数字、布尔值和 `nil`，直接存放在 Value 里面，无须在堆上分配内存。垃圾回收器完全不用操心它们。所以第一步，先确认这个值确实是个堆对象。如果是，就交给下面这个函数去做真正的标记工作。
 
 ^code mark-object-h (1 before, 1 after)
 
-Which is defined here:
+定义在这里。
 
 ^code mark-object
 
-The `NULL` check is unnecessary when called from `markValue()`. A Lox Value that
-is some kind of Obj type will always have a valid pointer. But later we will
-call this function directly from other code, and in some of those places, the
-object being pointed to is optional.
+由 `markValue()` 调用时，检查 `NULL` 是多余的。一个 Lox 的 Value 只要属于某种 Obj 类型，里面就一定是个有效的指针。不过，稍后我们还会从其他代码里直接调用这个函数，有些地方指针指向的对象不一定存在。
 
-Assuming we do have a valid object, we mark it by setting a flag. That new field
-lives in the Obj header struct all objects share.
+有了有效的对象，就设置一个标志来标记它。这个新字段放在所有对象共用的 Obj 头部结构体里。
 
 ^code is-marked-field (1 before, 1 after)
 
-Every new object begins life unmarked because we haven't yet determined if it is
-reachable or not.
+每个新对象刚诞生时都没有标记，因为我们还没判断过它是否可达。
 
 ^code init-is-marked (1 before, 2 after)
 
-Before we go any farther, let's add some logging to `markObject()`.
+继续之前，先给 `markObject()` 添几行日志。
 
 ^code log-mark-object (2 before, 1 after)
 
-This way we can see what the mark phase is doing. Marking the stack takes care
-of local variables and temporaries. The other main source of roots are the
-global variables.
+这样就能看到标记阶段干了些什么。标记完栈，局部变量和临时值就都照顾到了。根的另一个主要来源，是全局变量。
 
 ^code mark-globals (2 before, 1 after)
 
-Those live in a hash table owned by the VM, so we'll declare another helper
-function for marking all of the objects in a table.
+全局变量存放在虚拟机自己的一张哈希表里。所以，我们再声明一个辅助函数，用来标记一张表里的所有对象。
 
 ^code mark-table-h (2 before, 2 after)
 
-We implement that in the "table" module here:
+在 table 模块里实现它。
 
 ^code mark-table
 
-Pretty straightforward. We walk the entry array. For each one, we mark its
-value. We also mark the key strings for each entry since the GC manages those
-strings too.
+很简单。遍历条目数组，标记每个条目里的值。还要标记用作键的字符串，因为这些字符串也归 GC 管。
 
-### Less obvious roots
+### 不那么显眼的根 <!-- #less-obvious-roots -->
 
-Those cover the roots that we typically think of -- the values that are
-obviously reachable because they're stored in variables the user's program can
-see. But the VM has a few of its own hidey-holes where it squirrels away
-references to values that it directly accesses.
+通常一说到根，我们先想到的就是上面这些值。它们存放在用户程序能看到的变量里，显然可达。不过，虚拟机自己也有几个藏东西的角落，在里面悄悄存着一些指向它能直接访问的值的引用。
 
-Most function call state lives in the value stack, but the VM maintains a
-separate stack of CallFrames. Each CallFrame contains a pointer to the closure
-being called. The VM uses those pointers to access constants and upvalues, so
-those closures need to be kept around too.
+函数调用的大部分状态都在值栈上，不过虚拟机还另外维护着一个 CallFrame 栈。每个 CallFrame 里都有一个指针，指向正在调用的闭包。虚拟机得通过这些指针访问常量和上值，所以这些闭包也要保留下来。
 
 ^code mark-closures (1 before, 2 after)
 
-Speaking of upvalues, the open upvalue list is another set of values that the
-VM can directly reach.
+说到上值，开放上值链表上也有一批虚拟机能直接够到的值。
 
 ^code mark-open-upvalues (3 before, 2 after)
 
-Remember also that a collection can begin during *any* allocation. Those
-allocations don't just happen while the user's program is running. The compiler
-itself periodically grabs memory from the heap for literals and the constant
-table. If the GC runs while we're in the middle of compiling, then any values
-the compiler directly accesses need to be treated as roots too.
+还得记住，*任何*一次内存分配都可能引发垃圾回收。分配内存的事可不光发生在用户程序运行的时候。编译器自己也时不时得从堆上拿些内存，存放字面量和常量表。如果编译到一半，GC 跑了起来，编译器能直接访问的值也都得当作根。
 
-To keep the compiler module cleanly separated from the rest of the VM, we'll do
-that in a separate function.
+为了让编译器模块和虚拟机的其他部分保持清晰的分工，我们把这件事单独放进一个函数。
 
 ^code call-mark-compiler-roots (1 before, 1 after)
 
-It's declared here:
+声明放在这里。
 
 ^code mark-compiler-roots-h (1 before, 2 after)
 
-Which means the "memory" module needs an include.
+这样，memory 模块就得包含一个头文件。
 
 ^code memory-include-compiler (2 before, 1 after)
 
-And the definition is over in the "compiler" module.
+函数定义则放在 compiler 模块里。
 
 ^code mark-compiler-roots
 
-Fortunately, the compiler doesn't have too many values that it hangs on to. The
-only object it uses is the ObjFunction it is compiling into. Since function
-declarations can nest, the compiler has a linked list of those and we walk the
-whole list.
+好在编译器手里攥着的值并不多。每个编译器直接用到的对象只有一个，就是它正在往里编译代码的 ObjFunction。由于函数声明可以嵌套，负责它们的编译器串成了一条链表，我们顺着整条链走一遍。
 
-Since the "compiler" module is calling `markObject()`, it also needs an include.
+compiler 模块现在要调用 `markObject()`，所以也得包含一个头文件。
 
 ^code compiler-include-memory (1 before, 1 after)
 
-Those are all the roots. After running this, every object that the VM -- runtime
-and compiler -- can get to *without* going through some other object has its
-mark bit set.
+根都找齐了。跑完这段代码，凡是虚拟机（包括运行时和编译器）*不必*经过其他对象就能找到的对象，标记位就都设好了。
 
-## Tracing Object References
+## 追踪对象引用 <!-- #tracing-object-references -->
 
-The next step in the marking process is tracing through the graph of references
-between objects to find the indirectly reachable values. We don't have instances
-with fields yet, so there aren't many objects that contain references, but we do
-have <span name="some">some</span>. In particular, ObjClosure has the list of
-ObjUpvalues it closes over as well as a reference to the raw ObjFunction that it
-wraps. ObjFunction, in turn, has a constant table containing references to all
-of the literals created in the function's body. This is enough to build a fairly
-complex web of objects for our collector to crawl through.
+标记过程的下一步，是沿着对象之间的引用关系图做追踪，找出间接可达的值。我们还没做带字段的实例，所以包含引用的对象不算多，不过也<span name="some">有一些</span>。尤其是 ObjClosure，既有它捕获的 ObjUpvalue 列表，也有对包在里面的原始 ObjFunction 的引用。ObjFunction 又有一张常量表，里面存着函数体中用到的常量，有些常量本身就是对象引用。这些就足以织成一张相当复杂的对象网，等着回收器在上面爬了。
 
 <aside name="some">
 
-I slotted this chapter into the book right here specifically *because* we now
-have closures which give us interesting objects for the garbage collector to
-process.
+我*特意*把这一章安排在这里，正是因为现在有了闭包，垃圾回收器终于有些有趣的对象可以处理了。
 
 </aside>
 
-Now it's time to implement that traversal. We can go breadth-first, depth-first,
-or in some other order. Since we just need to find the *set* of all reachable
-objects, the order we visit them <span name="dfs">mostly</span> doesn't matter.
+该来实现遍历算法了。可以广度优先，可以深度优先，也可以用别的顺序。我们只想找出所有可达对象组成的*集合*，访问它们的顺序<span name="dfs">通常</span>无关紧要。
 
 <aside name="dfs">
 
-I say "mostly" because some garbage collectors move objects in the order that
-they are visited, so traversal order determines which objects end up adjacent in
-memory. That impacts performance because the CPU uses locality to determine
-which memory to preload into the caches.
+之所以说“通常”，是因为有些垃圾回收器会按访问顺序搬动对象，所以遍历顺序决定了最后哪些对象会在内存里挨在一起。这会影响性能，毕竟 CPU 会利用访问的局部性来决定把哪些内存预先加载到缓存里。
 
-Even when traversal order does matter, it's not clear which order is *best*.
-It's very difficult to determine which order objects will be used in in the
-future, so it's hard for the GC to know which order will help performance.
+就算遍历顺序确实很重要，也很难说哪种顺序*最好*。将来会按什么顺序使用这些对象，实在难以预料。GC 也就很难知道按哪种顺序排列才有助于提高性能。
 
 </aside>
 
-### The tricolor abstraction
+### 三色抽象 <!-- #the-tricolor-abstraction -->
 
-As the collector wanders through the graph of objects, we need to make sure it
-doesn't lose track of where it is or get stuck going in circles. This is
-particularly a concern for advanced implementations like incremental GCs that
-interleave marking with running pieces of the user's program. The collector
-needs to be able to pause and then pick up where it left off later.
+回收器在对象图里穿行时，我们得保证它既不会迷路，也不会陷入兜圈子的困境。对增量式 GC 这样更高级的实现来说，这一点尤为重要。它们会让标记工作和用户程序的执行交替进行。回收器得能随时停下来，过一阵子再从停下的地方继续。
 
-To help us soft-brained humans reason about this complex process, VM hackers
-came up with a metaphor called the <span name="color"></span>**tricolor
-abstraction**. Each object has a conceptual "color" that tracks what state the
-object is in, and what work is left to do.
+为了帮我们这些脑子不太够用的人理清这么复杂的过程，虚拟机开发者想出一个叫作<span name="color"></span>**三色抽象**（tricolor abstraction）的比喻。设想每个对象都有一种“颜色”，表示它目前处在什么状态，还有什么工作没做完。
 
 <aside name="color">
 
-Advanced garbage collection algorithms often add other colors to the
-abstraction. I've seen multiple shades of gray, and even purple in some designs.
-My puce-chartreuse-fuchsia-malachite collector paper was, alas, not accepted for
-publication.
+高级的垃圾回收算法往往还会给这套抽象添上别的颜色。有的设计里，我见过好几种深浅不同的灰色，甚至还有紫色。可惜，我那篇介绍酱紫、黄绿、品红、孔雀石绿四色回收器的论文，没能发表。
 
 </aside>
 
-*   **<img src="image/garbage-collection/white.png" alt="A white circle."
-    class="dot" /> White:** At the beginning of a garbage collection, every
-    object is white. This color means we have not reached or processed the
-    object at all.
+*   **<img src="image/garbage-collection/white.png" alt="白色圆点。" class="dot" /> 白色。** 一轮垃圾回收开始时，所有对象都是白色的。这个颜色表示，我们还没到过这个对象，更没处理过它。
 
-*   **<img src="image/garbage-collection/gray.png" alt="A gray circle."
-    class="dot" /> Gray:** During marking, when we first reach an object, we
-    darken it gray. This color means we know the object itself is reachable and
-    should not be collected. But we have not yet traced *through* it to see what
-    *other* objects it references. In graph algorithm terms, this is the
-    *worklist* -- the set of objects we know about but haven't processed yet.
+*   **<img src="image/garbage-collection/gray.png" alt="用斜线填充的灰色圆点。" class="dot" /> 灰色。** 标记过程中，第一次到达一个对象时，就把它涂成灰色。灰色表示，我们已经知道这个对象本身可达，不应该被回收，但还没*沿着*它的引用往下追踪，看看它指向哪些*别的*对象。用图算法的术语说，这些灰色对象就组成了*工作列表*（worklist），也就是已经发现但尚未处理的对象的集合。
 
-*   **<img src="image/garbage-collection/black.png" alt="A black circle."
-    class="dot" /> Black:** When
-    we take a gray object and mark all of the objects it references, we then
-    turn the gray object black. This color means the mark phase is done
-    processing that object.
+*   **<img src="image/garbage-collection/black.png" alt="黑色圆点。" class="dot" /> 黑色。** 取出一个灰色对象，把它引用的所有对象都标记好之后，就把这个灰色对象涂成黑色。黑色表示，标记阶段对这个对象的处理已经全部完成。
 
-In terms of that abstraction, the marking process now looks like this:
+用这套抽象来描述，标记过程就是下面这样。
 
-1.  Start off with all objects white.
+1.  一开始，所有对象都是白色。
 
-2.  Find all the roots and mark them gray.
+2.  找到所有根，把它们标成灰色。
 
-3.  Repeat as long as there are still gray objects:
+3.  只要还有灰色对象，就重复下面两步。
 
-    1.  Pick a gray object. Turn any white objects that the object mentions to
-        gray.
+    1.  选出一个灰色对象。它引用的对象里，凡是白色的，都涂成灰色。
 
-    2.  Mark the original gray object black.
+    2.  把原来选出的那个灰色对象涂成黑色。
 
-I find it helps to visualize this. You have a web of objects with references
-between them. Initially, they are all little white dots. Off to the side are
-some incoming edges from the VM that point to the roots. Those roots turn gray.
-Then each gray object's siblings turn gray while the object itself turns black.
-The full effect is a gray wavefront that passes through the graph, leaving a
-field of reachable black objects behind it. Unreachable objects are not touched
-by the wavefront and stay white.
+我觉得把这个过程画出来很有帮助。眼前是一张对象织成的网，对象之间用引用相连。一开始，它们都是白色的小圆点。图的边上，从虚拟机伸进来几条边，指向根。这些根先变成灰色。接着，一个个灰色对象把它们指向的白色对象染成灰色，自己则变成黑色。整个过程看上去，就像一道灰色的波前扫过整张图，身后留下一片黑色的可达对象。波前没碰到的那些不可达对象，依旧是白色。
 
-<img src="image/garbage-collection/tricolor-trace.png" class="wide" alt="A gray wavefront working through a graph of nodes." />
+<img src="image/garbage-collection/tricolor-trace.png" class="wide" alt="灰色的波前在对象图中逐步推进。经过的节点变成黑色，不可达的节点始终是白色。" />
 
-At the <span name="invariant">end</span>, you're left with a sea of reached,
-black objects sprinkled with islands of white objects that can be swept up and
-freed. Once the unreachable objects are freed, the remaining objects -- all
-black -- are reset to white for the next garbage collection cycle.
+到<span name="invariant">最后</span>，眼前是一片由可达对象组成的黑色海洋，星星点点散落着些白色的小岛。岛上的对象都可以清除、释放。等不可达的对象释放完毕，剩下的对象全是黑色的。把它们重新涂白，准备迎接下一轮垃圾回收。
 
 <aside name="invariant">
 
-Note that at every step of this process no black node ever points to a white
-node. This property is called the **tricolor invariant**. The traversal process
-maintains this invariant to ensure that no reachable object is ever collected.
+注意，在标记阶段的每一步，都不会有黑色节点指向白色节点。这条性质叫作**三色不变式**（tricolor invariant）。遍历过程中始终维持这条不变式，就能保证可达对象不会被误收。
 
 </aside>
 
-### A worklist for gray objects
+### 给灰色对象一张工作列表 <!-- #a-worklist-for-gray-objects -->
 
-In our implementation we have already marked the roots. They're all gray. The
-next step is to start picking them and traversing their references. But we don't
-have any easy way to find them. We set a field on the object, but that's it. We
-don't want to have to traverse the entire object list looking for objects with
-that field set.
+在我们的实现里，根已经都做过标记，变成灰色了。下一步，该把它们一个个挑出来，遍历各自的引用。可我们没有什么方便的办法找到它们。我们只在对象上设了一个字段，别的什么都没做。总不能为了找出设过这个字段的对象，把整个对象链表从头扫一遍吧。
 
-Instead, we'll create a separate worklist to keep track of all of the gray
-objects. When an object turns gray, in addition to setting the mark field we'll
-also add it to the worklist.
+为此，单独建一张工作列表，记录所有灰色对象。每当一个对象变为灰色，除了设置标记字段，还要把它加到工作列表里。
 
 ^code add-to-gray-stack (1 before, 1 after)
 
-We could use any kind of data structure that lets us put items in and take them
-out easily. I picked a stack because that's the simplest to implement with a
-dynamic array in C. It works mostly like other dynamic arrays we've built in
-Lox, *except*, note that it calls the *system* `realloc()` function and not our
-own `reallocate()` wrapper. The memory for the gray stack itself is *not*
-managed by the garbage collector. We don't want growing the gray stack during a
-GC to cause the GC to recursively start a new GC. That could tear a hole in the
-space-time continuum.
+只要能方便地放进元素、取出元素，什么数据结构都行。我选了栈，因为在 C 里用动态数组实现它最省事。它的工作方式跟我们为 Lox 写过的其他动态数组基本相同，*不过*，注意看，这里调用的是*系统*的 `realloc()` 函数，没有用我们自己包装的 `reallocate()`。灰色对象栈本身占用的内存*不归*垃圾回收器管。我们可不希望正在做 GC 的时候，给灰色对象栈扩个容，竟然又递归地启动了一轮 GC。那还不得把时空撕个洞。
 
-We'll manage its memory ourselves, explicitly. The VM owns the gray stack.
+这块内存由我们自己显式管理。灰色对象栈归虚拟机所有。
 
 ^code vm-gray-stack (1 before, 1 after)
 
-It starts out empty.
+一开始栈是空的。
 
 ^code init-gray-stack (1 before, 2 after)
 
-And we need to free it when the VM shuts down.
+虚拟机关停时，得把它释放掉。
 
 ^code free-gray-stack (2 before, 1 after)
 
-<span name="robust">We</span> take full responsibility for this array. That
-includes allocation failure. If we can't create or grow the gray stack, then we
-can't finish the garbage collection. This is bad news for the VM, but
-fortunately rare since the gray stack tends to be pretty small. It would be nice
-to do something more graceful, but to keep the code in this book simple, we just
-abort.
+这个数组的一切都由<span name="robust">我们</span>负责，包括处理内存分配失败的情况。要是没法创建灰色对象栈，或是没法给它扩容，这轮垃圾回收就完不成了。对虚拟机来说，这是个坏消息。好在灰色对象栈通常很小，这种情况很少发生。能有个更体面的处理办法当然好，不过，为了让书里的代码保持简单，我们就直接终止程序。
 
 <aside name="robust">
 
-To be more robust, we can allocate a "rainy day fund" block of memory when we
-start the VM. If the gray stack allocation fails, we free the rainy day block
-and try again. That may give us enough wiggle room on the heap to create the
-gray stack, finish the GC, and free up more memory.
+想做得更健壮些，可以在虚拟机启动时预留一块内存，当作“应急储备”。如果给灰色对象栈分配内存失败，就把这块备用内存释放掉，再试一次。这样，堆上腾出的空间也许刚好够我们建好灰色对象栈，做完这轮 GC，释放出更多内存。
 
 </aside>
 
 ^code exit-gray-stack (2 before, 1 after)
 
-### Processing gray objects
+### 处理灰色对象 <!-- #processing-gray-objects -->
 
-OK, now when we're done marking the roots, we have both set a bunch of fields
-and filled our work list with objects to chew through. It's time for the next
-phase.
+好，现在标记完所有根，我们既设好了一批标记字段，工作列表里也装满了等着处理的对象。该进入下一步了。
 
 ^code call-trace-references (1 before, 2 after)
 
-Here's the implementation:
+实现如下。
 
 ^code trace-references
 
-It's as close to that textual algorithm as you can get. Until the stack empties,
-we keep pulling out gray objects, traversing their references, and then marking
-them black. Traversing an object's references may turn up new white objects that
-get marked gray and added to the stack. So this function swings back and forth
-between turning white objects gray and gray objects black, gradually advancing
-the entire wavefront forward.
+这几乎就是把前面用文字描述的算法逐字写成了代码。只要栈还没空，就不断取出灰色对象，遍历它的引用，再把它标成黑色。遍历一个对象的引用时，可能会发现新的白色对象，把它们标成灰色，再压入栈里。于是，这个函数一会儿把白色对象涂灰，一会儿把灰色对象涂黑，整道波前就渐渐向前推移。
 
-Here's where we traverse a single object's references:
+在这里遍历单个对象的引用。
 
 ^code blacken-object
 
-Each object <span name="leaf">kind</span> has different fields that might
-reference other objects, so we need a specific blob of code for each type. We
-start with the easy ones -- strings and native function objects contain no
-outgoing references so there is nothing to traverse.
+不同<span name="leaf">种类</span>的对象，可能引用其他对象的字段也各不相同，所以每种对象都得单独写一段代码。先从最简单的开始。字符串和原生函数对象没有指向其他托管对象的引用，什么都不用遍历。
 
 <aside name="leaf">
 
-An easy optimization we could do in `markObject()` is to skip adding strings and
-native functions to the gray stack at all since we know they don't need to be
-processed. Instead, they could darken from white straight to black.
+在 `markObject()` 里可以做个很简单的优化。既然知道字符串和原生函数无须处理，干脆别让它们进灰色对象栈，直接从白变黑。
 
 </aside>
 
-Note that we don't set any state in the traversed object itself. There is no
-direct encoding of "black" in the object's state. A black object is any object
-whose `isMarked` field is <span name="field">set</span> and that is no longer in
-the gray stack.
+注意，遍历完一个对象，我们并没有改动它本身的任何状态。对象的状态里没有哪个字段直接用来表示“黑色”。只要一个对象的 `isMarked` 字段已经<span name="field">置位</span>，而且它已经不在灰色对象栈里，它就是黑色对象。
 
 <aside name="field">
 
-You may rightly wonder why we have the `isMarked` field at all. All in good
-time, friend.
+你很有理由问，既然如此，到底为什么还要有 `isMarked` 这个字段？别急，朋友，马上就讲。
 
 </aside>
 
-Now let's start adding in the other object types. The simplest is upvalues.
+现在，把其余几种对象也加进来。最简单的是上值。
 
 ^code blacken-upvalue (2 before, 1 after)
 
-When an upvalue is closed, it contains a reference to the closed-over value.
-Since the value is no longer on the stack, we need to make sure we trace the
-reference to it from the upvalue.
+上值一旦关闭，里面就存着被捕获的值。这个值已经不在栈上了。如果它引用了对象，就必须保证回收器能从上值这里追踪到那个对象。
 
-Next are functions.
+接下来是函数。
 
 ^code blacken-function (1 before, 1 after)
 
-Each function has a reference to an ObjString containing the function's name.
-More importantly, the function has a constant table packed full of references to
-other objects. We trace all of those using this helper:
+每个有名字的函数都引用了一个存放函数名的 ObjString。更重要的是，函数还有一张常量表，里面满是对其他对象的引用。用这个辅助函数逐一追踪它们。
 
 ^code mark-array
 
-The last object type we have now -- we'll add more in later chapters -- is
-closures.
+目前最后一种对象是闭包。后面几章还会添加更多类型。
 
 ^code blacken-closure (1 before, 1 after)
 
-Each closure has a reference to the bare function it wraps, as well as an array
-of pointers to the upvalues it captures. We trace all of those.
+每个闭包都引用了它包装的那个原始函数，还有一个数组，里面存放着指向它所捕获的各个上值的指针。这些引用统统都得追踪。
 
-That's the basic mechanism for processing a gray object, but there are two loose
-ends to tie up. First, some logging.
+处理灰色对象的基本机制就是这样，还有两件小事要收尾。先加点儿日志。
 
 ^code log-blacken-object (1 before, 1 after)
 
-This way, we can watch the tracing percolate through the object graph. Speaking
-of which, note that I said *graph*. References between objects are directed, but
-that doesn't mean they're *acyclic!* It's entirely possible to have cycles of
-objects. When that happens, we need to ensure our collector doesn't get stuck in
-an infinite loop as it continually re-adds the same series of objects to the
-gray stack.
+这样，就能看到回收器是怎样一步步遍历整张对象图的。说到这儿，注意我说的是*图*。对象之间的引用有方向，可不代表它们就*没有环*！对象之间完全可能构成环。遇到这种情况，得确保回收器不会一遍又一遍地把同一串对象压进灰色对象栈，从此陷入死循环。
 
-The fix is easy.
+修起来倒简单。
 
 ^code check-is-marked (1 before, 1 after)
 
-If the object is already marked, we don't mark it again and thus don't add it to
-the gray stack. This ensures that an already-gray object is not redundantly
-added and that a black object is not inadvertently turned back to gray. In other
-words, it keeps the wavefront moving forward through only the white objects.
+对象要是已经做过标记，就不再标记，也就不会再进灰色对象栈。这样既能防止灰色对象重复入栈，也能防止黑色对象一不留神又变回了灰色。换句话说，波前始终只向白色对象所在的地方推进。
 
-## Sweeping Unused Objects
+## 清除不再使用的对象 <!-- #sweeping-unused-objects -->
 
-When the loop in `traceReferences()` exits, we have processed all the objects we
-could get our hands on. The gray stack is empty, and every object in the heap is
-either black or white. The black objects are reachable, and we want to hang on to
-them. Anything still white never got touched by the trace and is thus garbage.
-All that's left is to reclaim them.
+等 `traceReferences()` 里的循环结束，凡是够得着的对象，我们都已经处理过了。灰色对象栈空了，堆上每个对象非黑即白。黑色对象可达，要留下。仍是白色的对象，追踪过程中连碰都没碰到过，也就是垃圾。剩下的事就是把它们回收掉。
 
 ^code call-sweep (1 before, 2 after)
 
-All of the logic lives in one function.
+所有逻辑都在这一个函数里。
 
 ^code sweep
 
-I know that's kind of a lot of code and pointer shenanigans, but there isn't
-much to it once you work through it. The outer `while` loop walks the linked
-list of every object in the heap, checking their mark bits. If an object is
-marked (black), we leave it alone and continue past it. If it is unmarked
-(white), we unlink it from the list and free it using the `freeObject()`
-function we already wrote.
+我知道，代码看着挺多，指针也绕来绕去，可理顺了就会发现，事情其实很简单。外层的 `while` 循环沿着堆上所有对象组成的链表往下走，检查各个对象的标记位。标记过的对象（黑色）留着，继续往下走。没标记的对象（白色），就从链表上摘下来，交给先前写好的 `freeObject()` 函数释放。
 
-<img src="image/garbage-collection/unlink.png" alt="A recycle bin full of bits." />
+<img src="image/garbage-collection/unlink.png" alt="让 previous 的 next 指针跳过未标记的对象，直接指向它的后继。再把 object 移到这个后继上，释放刚才跳过的对象。" />
 
-Most of the other code in here deals with the fact that removing a node from a
-singly linked list is cumbersome. We have to continuously remember the previous
-node so we can unlink its next pointer, and we have to handle the edge case
-where we are freeing the first node. But, otherwise, it's pretty simple --
-delete every node in a linked list that doesn't have a bit set in it.
+剩下的大部分代码，都花在了从单向链表里删除节点这件麻烦事上。我们得一路记着前一个节点，好在摘除当前节点时改接前一个节点的后继指针。还得处理恰好要释放第一个节点的特殊情况。撇开这些，事情简单得很。链表里哪个节点的标记位没置位，就删掉哪个。
 
-There's one little addition:
+还有一丁点儿要补上。
 
 ^code unmark (1 before, 1 after)
 
-After `sweep()` completes, the only remaining objects are the live black ones
-with their mark bits set. That's correct, but when the *next* collection cycle
-starts, we need every object to be white. So whenever we reach a black object,
-we go ahead and clear the bit now in anticipation of the next run.
+照现在的写法，`sweep()` 结束时，剩下的全是活着的黑色对象，标记位还都设着。这固然没错，可等到*下一轮*回收开始，我们需要所有对象都是白色的。所以每遇到一个黑色对象，干脆顺手就把标记位清掉，为下一轮做好准备。
 
-### Weak references and the string pool
+### 弱引用与字符串池 <!-- #weak-references-and-the-string-pool -->
 
-We are almost done collecting. There is one remaining corner of the VM that has
-some unusual requirements around memory. Recall that when we added strings to
-clox we made the VM intern them all. That means the VM has a hash table
-containing a pointer to every single string in the heap. The VM uses this to
-de-duplicate strings.
+垃圾回收差不多做完了。虚拟机里还有一处地方，对内存管理有些特别的要求。还记得给 clox 添加字符串时，我们让虚拟机把所有字符串都驻留起来了吗？这意味着虚拟机有一张哈希表，堆上每个字符串在表里都有一个指针指向它。虚拟机靠这张表给字符串去重。
 
-During the mark phase, we deliberately did *not* treat the VM's string table as
-a source of roots. If we had, no <span name="intern">string</span> would *ever*
-be collected. The string table would grow and grow and never yield a single byte
-of memory back to the operating system. That would be bad.
+在标记阶段，我们特意*没有*把虚拟机的字符串表当作根的来源。要是把它算进去，就*永远*不会有任何<span name="intern">字符串</span>被回收。字符串表只会越长越大，连一个字节也不肯还给操作系统。那就糟了。
 
 <aside name="intern">
 
-This can be a real problem. Java does not intern *all* strings, but it does
-intern string *literals*. It also provides an API to add strings to the string
-table. For many years, the capacity of that table was fixed, and strings added
-to it could never be removed. If users weren't careful about their use of
-`String.intern()`, they could run out of memory and crash.
+这还真会惹出麻烦。Java 并不驻留*所有*字符串，却会驻留字符串*字面量*。它还提供了一个 API，允许用户把字符串加进驻留表。过去有很长一段时间，有些 Java 实现里的驻留表容量固定，驻留的字符串也很难回收。用户使用 `String.intern()` 时一不小心，就可能耗尽内存，让程序崩溃。
 
-Ruby had a similar problem for years where symbols -- interned string-like
-values -- were not garbage collected. Both eventually enabled the GC to collect
-these strings.
+Ruby 也有过多年的类似问题。“符号”是一种驻留起来的、类似字符串的值，过去一直不受垃圾回收器管理。后来，两门语言的实现都让 GC 能够回收这类不再使用的对象了。
 
 </aside>
 
-At the same time, if we *do* let the GC free strings, then the VM's string table
-will be left with dangling pointers to freed memory. That would be even worse.
+可另一方面，要是*真的*让 GC 释放了字符串，虚拟机的字符串表里就会留下指向已释放内存的悬空指针。那就更糟了。
 
-The string table is special and we need special support for it. In particular,
-it needs a special kind of reference. The table should be able to refer to a
-string, but that link should not be considered a root when determining
-reachability. That implies that the referenced object can be freed. When that
-happens, the dangling reference must be fixed too, sort of like a magic,
-self-clearing pointer. This particular set of semantics comes up frequently
-enough that it has a name: a [**weak reference**][weak].
+字符串表需要一种特殊的引用。表里要有指向字符串的指针，可判断可达性时，又不能把这些指针当作根。这样一来，被引用的对象就可能被释放。真到释放时，那个即将悬空的引用也得清理掉，就像一根会自动清空自己的神奇指针。这套语义相当常见，还有个专门的名字，叫作[**弱引用**][weak]（weak reference）。
 
 [weak]: https://en.wikipedia.org/wiki/Weak_reference
 
-We have already implicitly implemented half of the string table's unique
-behavior by virtue of the fact that we *don't* traverse it during marking. That
-means it doesn't force strings to be reachable. The remaining piece is clearing
-out any dangling pointers for strings that are freed.
+这套特殊行为，我们已经不知不觉实现了一半。标记时*没有*遍历字符串表，这张表本身就不会迫使字符串保持可达。另一半工作，是把那些即将随字符串释放而悬空的指针清除掉。
 
-To remove references to unreachable strings, we need to know which strings *are*
-unreachable. We don't know that until after the mark phase has completed. But we
-can't wait until after the sweep phase is done because by then the objects --
-and their mark bits -- are no longer around to check. So the right time is
-exactly between the marking and sweeping phases.
+要去掉对不可达字符串的引用，先得知道*哪些*字符串不可达。标记阶段完成之后才知道答案。可也不能等到清除阶段结束，那时对象都没了，更别说去查它们的标记位。所以，最合适的时机恰好就在标记和清除两个阶段之间。
 
 ^code sweep-strings (1 before, 1 after)
 
-The logic for removing the about-to-be-deleted strings exists in a new function
-in the "table" module.
+从表中移除即将被回收的字符串，这段逻辑放在 table 模块的一个新函数里。
 
 ^code table-remove-white-h (2 before, 2 after)
 
-The implementation is here:
+实现在这里。
 
 ^code table-remove-white
 
-We walk every entry in the table. The string intern table uses only the key of
-each entry -- it's basically a hash *set* not a hash *map*. If the key string
-object's mark bit is not set, then it is a white object that is moments from
-being swept away. We delete it from the hash table first and thus ensure we
-won't see any dangling pointers.
+逐一检查表里的条目。字符串驻留表只用到了各个条目的键，它实质上是个哈希*集合*，并不需要键到值的*映射*。如果作为键的字符串对象没有设置标记位，它就是个白色对象，马上要被清除。赶在那之前把它从哈希表里删掉，就不会留下悬空指针了。
 
-## When to Collect
+## 何时回收 <!-- #when-to-collect -->
 
-We have a fully functioning mark-sweep garbage collector now. When the stress
-testing flag is enabled, it gets called all the time, and with the logging
-enabled too, we can watch it do its thing and see that it is indeed reclaiming
-memory. But, when the stress testing flag is off, it never runs at all. It's
-time to decide when the collector should be invoked during normal program
-execution.
+现在，我们有了一个功能完整的标记清除式垃圾回收器。打开压力测试开关，每次申请更多内存，它都要跑上一趟。再把日志也打开，就能看见它忙前忙后，确实在回收内存。可一关掉压力测试，它就一次都不运行了。该决定在程序正常执行期间，什么时候请回收器出场了。
 
-As far as I can tell, this question is poorly answered by the literature. When
-garbage collectors were first invented, computers had a tiny, fixed amount of
-memory. Many of the early GC papers assumed that you set aside a few thousand
-words of memory -- in other words, most of it -- and invoked the collector
-whenever you ran out. Simple.
+就我所见，文献对这个问题回答得并不好。垃圾回收器刚发明出来时，计算机的内存少得可怜，容量也是固定的。早期许多讨论 GC 的论文都假设，你先划出几千个机器字的内存，换句话说，差不多就是全部家当，什么时候用光了，就什么时候调用回收器。简单明了。
 
-Modern machines have gigs of physical RAM, hidden behind the operating system's
-even larger virtual memory abstraction, which is shared among a slew of other
-programs all fighting for their chunk of memory. The operating system will let
-your program request as much as it wants and then page in and out from the disc
-when physical memory gets full. You never really "run out" of memory, you just
-get slower and slower.
+现代机器动辄就有好几 GB 的物理内存。操作系统又在上面提供了一层容量更大的虚拟内存抽象，背后还有一大群程序争着分一杯羹。操作系统往往会允许你的程序继续申请内存，等物理内存紧张了，就在内存和磁盘之间来回换页。于是，还没等你真把内存“用完”，程序可能早就跑得越来越慢了。
 
-### Latency and throughput
+### 延迟与吞吐量 <!-- #latency-and-throughput -->
 
-It no longer makes sense to wait until you "have to", to run the GC, so we need
-a more subtle timing strategy. To reason about this more precisely, it's time to
-introduce two fundamental numbers used when measuring a memory manager's
-performance: *throughput* and *latency*.
+等到“非回收不可”再运行 GC，已经不太管用了。我们得有个更讲究的办法来把握时机。为了说得更准确些，先介绍衡量内存管理器性能的两个基本指标，*吞吐量*和*延迟*。
 
-Every managed language pays a performance price compared to explicit,
-user-authored deallocation. The time spent actually freeing memory is the same,
-but the GC spends cycles figuring out *which* memory to free. That is time *not*
-spent running the user's code and doing useful work. In our implementation,
-that's the entirety of the mark phase. The goal of a sophisticated garbage
-collector is to minimize that overhead.
+跟用户在代码里显式释放内存相比，托管语言得为自动回收付出一些性能代价。先把释放内存本身的时间看作相同，GC 还得花费 CPU 周期去判断*哪些*内存该释放。花在这里的时间，就*没法*用来运行用户代码，干用户想干的事。在我们的实现里，整个标记阶段都属于这笔开销。设计精良的垃圾回收器，目标就是尽量减少这笔开销。
 
-There are two key metrics we can use to understand that cost better:
+要更好地理解这笔代价，可以看两个关键指标。
 
-*   **Throughput** is the total fraction of time spent running user code versus
-    doing garbage collection work. Say you run a clox program for ten seconds
-    and it spends a second of that inside `collectGarbage()`. That means the
-    throughput is 90% -- it spent 90% of the time running the program and 10%
-    on GC overhead.
+*   **吞吐量**衡量的是总时间里有多大比例用来运行用户代码，余下的时间则花在垃圾回收上。假如一个 clox 程序跑了十秒，其中一秒花在 `collectGarbage()` 里，那么吞吐量就是 90%。也就是说，90% 的时间在运行程序，10% 的时间花在 GC 上。
 
-    Throughput is the most fundamental measure because it tracks the total cost
-    of collection overhead. All else being equal, you want to maximize
-    throughput. Up until this chapter, clox had no GC at all and thus <span
-    name="hundred">100%</span> throughput. That's pretty hard to beat. Of
-    course, it came at the slight expense of potentially running out of memory
-    and crashing if the user's program ran long enough. You can look at the goal
-    of a GC as fixing that "glitch" while sacrificing as little throughput as
-    possible.
+    吞吐量是最基本的指标，因为它反映了垃圾回收的总开销。其他条件相同，当然希望吞吐量越高越好。这一章之前，clox 根本没有 GC，所以吞吐量高达 <span name="hundred">100%</span>。想超过它可不容易。当然，为此付出的那一点点小代价是，用户的程序要是跑得够久，没准会耗光内存，直接崩溃。可以把 GC 的目标理解为，修好这个“小毛病”，同时尽量少牺牲吞吐量。
 
 <aside name="hundred">
 
-Well, not *exactly* 100%. It did still put the allocated objects into a linked
-list, so there was some tiny overhead for setting those pointers.
+好吧，*严格说来*也没有 100%。分配出来的对象毕竟还得串成链表，设置那些指针多少也有一点儿开销。
 
 </aside>
 
-*   **Latency** is the longest *continuous* chunk of time where the user's
-    program is completely paused while garbage collection happens. It's a
-    measure of how "chunky" the collector is. Latency is an entirely different
-    metric than throughput.
+*   **延迟**指的是垃圾回收期间，用户程序完全暂停的最长一段*连续*时间。它衡量的是回收器一口气干起活来，最多会占用多长时间。这跟吞吐量是两码事。
 
-    Consider two runs of a clox program that both take ten seconds. In the first
-    run, the GC kicks in once and spends a solid second in `collectGarbage()` in
-    one massive collection. In the second run, the GC gets invoked five times,
-    each for a fifth of a second. The *total* amount of time spent collecting is
-    still a second, so the throughput is 90% in both cases. But in the second
-    run, the latency is only 1/5th of a second, five times less than in the
-    first.
+    设想一个 clox 程序跑了两次，每次都是十秒。第一次，GC 只启动了一次，在 `collectGarbage()` 里整整花了一秒，来了场大扫除。第二次，GC 启动了五次，每次花五分之一秒。两次运行花在垃圾回收上的*总*时间都是一秒，所以吞吐量都是 90%。可是第二次的延迟只有五分之一秒，是第一次的五分之一。
 
 <span name="latency"></span>
 
-<img src="image/garbage-collection/latency-throughput.png" alt="A bar representing execution time with slices for running user code and running the GC. The largest GC slice is latency. The size of all of the user code slices is throughput." />
+<img src="image/garbage-collection/latency-throughput.png" alt="时间条分为执行用户代码和执行 GC 两种片段。最长的一段 GC 时间是延迟，所有用户代码片段合起来占总时间的比例是吞吐量。" />
 
 <aside name="latency">
 
-The bar represents the execution of a program, divided into time spent running
-user code and time spent in the GC. The size of the largest single slice of time
-running the GC is the latency. The size of all of the user code slices added up
-is the throughput.
+这根长条代表程序执行的全过程，划分成运行用户代码和运行 GC 的各个时间段。单次运行 GC 占用的最长时间就是延迟。把运行用户代码的各段时间加起来，除以总时间，就是吞吐量。
 
 </aside>
 
-If you like analogies, imagine your program is a bakery selling fresh-baked
-bread to customers. Throughput is the total number of warm, crusty baguettes you
-can serve to customers in a single day. Latency is how long the unluckiest
-customer has to wait in line before they get served.
+喜欢打比方的话，不妨想象你的程序是一家面包店，专卖新鲜出炉的面包。吞吐量就像一天里总共能卖出多少根外皮酥脆、热气腾腾的法棍。延迟呢，就是最倒霉的那位顾客从开始排队到有人招呼他，得等多久。
 
-<span name="dishwasher">Running</span> the garbage collector is like shutting
-down the bakery temporarily to go through all of the dishes, sort out the dirty
-from the clean, and then wash the used ones. In our analogy, we don't have
-dedicated dishwashers, so while this is going on, no baking is happening. The
-baker is washing up.
+<span name="dishwasher">运行</span>垃圾回收器，就好比面包店得暂停营业，把所有碗盘过一遍，分拣出脏的，再把用过的那些洗干净。在这个比方里，店里没有专门洗碗的人。所以一到洗碗的时候，就没人烤面包了。面包师正忙着刷碗呢。
 
 <aside name="dishwasher">
 
-If each person represents a thread, then an obvious optimization is to have
-separate threads running garbage collection, giving you a **concurrent garbage
-collector**. In other words, hire some dishwashers to clean while others bake.
-This is how very sophisticated GCs work because it does let the bakers
--- the worker threads -- keep running user code with little interruption.
+如果每个人代表一个线程，那有个显而易见的优化办法，另开线程来做垃圾回收。这样，就有了**并发垃圾回收器**。也就是雇几个洗碗工，有人烤面包，有人同时刷碗。一些很先进的 GC 就是这样工作的。这的确能让面包师，也就是工作线程，几乎不受打扰地一直运行用户代码。
 
-However, coordination is required. You don't want a dishwasher grabbing a bowl
-out of a baker's hands! This coordination adds overhead and a lot of complexity.
-Concurrent collectors are fast, but challenging to implement correctly.
+不过，大家还得协调好。总不能让洗碗工从面包师手里一把抢走正在用的碗吧！协调本身有开销，还会让实现复杂得多。并发回收器速度快，想写对却很有挑战。
 
-<img src="image/garbage-collection/baguette.png" class="above" alt="Un baguette." />
+<img src="image/garbage-collection/baguette.png" class="above" alt="一根刚切下两片的法棍，旁边放着一把面包刀。" />
 
 </aside>
 
-Selling fewer loaves of bread a day is bad, and making any particular customer
-sit and wait while you clean all the dishes is too. The goal is to maximize
-throughput and minimize latency, but there is no free lunch, even inside a
-bakery. Garbage collectors make different trade-offs between how much throughput
-they sacrifice and latency they tolerate.
+一天少卖了面包，不好。让某个顾客干坐着，等你把店里的碗全洗完，也不好。我们想让吞吐量尽可能高，延迟尽可能低。可天下没有免费的午餐，哪怕在面包店里也一样。愿意牺牲多少吞吐量，又能容忍多高的延迟，各种垃圾回收器做出了不同的取舍。
 
-Being able to make these trade-offs is useful because different user programs
-have different needs. An overnight batch job that is generating a report from a
-terabyte of data just needs to get as much work done as fast as possible.
-Throughput is queen. Meanwhile, an app running on a user's smartphone needs to
-always respond immediately to user input so that dragging on the screen feels
-<span name="butter">buttery</span> smooth. The app can't freeze for a few
-seconds while the GC mucks around in the heap.
+能做这样的取舍很有用，因为不同程序有不同的需求。一个夜里跑的批处理任务，从 1 TB 的数据里生成一份报表，它只想尽快干完尽可能多的活儿。这时吞吐量称王。可用户手机上的应用得随时响应操作。手指一滑，画面就该跟着动，流畅得像抹了<span name="butter">黄油</span>一样。总不能 GC 在堆里翻腾几下，应用就卡上好几秒吧。
 
 <aside name="butter">
 
-Clearly the baking analogy is going to my head.
+看来，刚才那个烤面包的比方真让我入了迷。
 
 </aside>
 
-As a garbage collector author, you control some of the trade-off between
-throughput and latency by your choice of collection algorithm. But even within a
-single algorithm, we have a lot of control over *how frequently* the collector
-runs.
+作为垃圾回收器的作者，你选择什么回收算法，多少决定了吞吐量和延迟之间的取舍。不过，即使选定了某一种算法，仍然有很大余地决定回收器*多久运行一次*。
 
-Our collector is a <span name="incremental">**stop-the-world GC**</span> which
-means the user's program is paused until the entire garbage collection process
-has completed. If we wait a long time before we run the collector, then a large
-number of dead objects will accumulate. That leads to a very long pause while
-the collector runs, and thus high latency. So, clearly, we want to run the
-collector really frequently.
+我们的回收器采用<span name="incremental">**全停顿式垃圾回收**</span>（stop-the-world GC，简称 STW）。也就是说，从垃圾回收开始到结束，用户程序一直处于暂停状态。要是隔了很久才运行一次回收器，就会攒下一大堆已经死掉的对象。回收器一运行，程序就得停上很久，延迟也就高了。所以很显然，应该让回收器频繁地运行。
 
 <aside name="incremental">
 
-In contrast, an **incremental garbage collector** can do a little collection,
-then run some user code, then collect a little more, and so on.
+而**增量式垃圾回收器**可以先做一点儿回收工作，运行一段用户代码，再做一点儿回收工作，如此交替进行。
 
 </aside>
 
-But every time the collector runs, it spends some time visiting live objects.
-That doesn't really *do* anything useful (aside from ensuring that they don't
-incorrectly get deleted). Time visiting live objects is time not freeing memory
-and also time not running user code. If you run the GC *really* frequently, then
-the user's program doesn't have enough time to even generate new garbage for the
-VM to collect. The VM will spend all of its time obsessively revisiting the same
-set of live objects over and over, and throughput will suffer. So, clearly, we
-want to run the collector really *in*frequently.
+可是，回收器每运行一次，都要花些时间访问活对象。这件事（除了确保活对象不会被误删之外）其实没*干成*多少有用的事。访问活对象的时间，既没用来释放内存，也没用来执行用户代码。要是 GC 跑得*特别*勤，用户程序甚至来不及制造新垃圾供虚拟机回收。虚拟机就会把时间全花在翻来覆去地查看同一批活对象上，吞吐量自然跟着遭殃。所以很显然，回收器应该跑得越*少*越好。
 
-In fact, we want something in the middle, and the frequency of when the
-collector runs is one of our main knobs for tuning the trade-off between latency
-and throughput.
+其实，我们想要的是两者之间的某个平衡点。调节回收器的运行频率，是权衡延迟与吞吐量的主要手段之一。
 
-### Self-adjusting heap
+### 自动调整堆的回收阈值 <!-- #self-adjusting-heap -->
 
-We want our GC to run frequently enough to minimize latency but infrequently
-enough to maintain decent throughput. But how do we find the balance between
-these when we have no idea how much memory the user's program needs and how
-often it allocates? We could pawn the problem onto the user and force them to
-pick by exposing GC tuning parameters. Many VMs do this. But if we, the GC
-authors, don't know how to tune it well, odds are good most users won't either.
-They deserve a reasonable default behavior.
+我们希望 GC 跑得够勤，好把延迟压到最低，又不能太勤，好让吞吐量过得去。可是，用户程序需要多少内存、分配得有多频繁，我们一无所知，怎么找这个平衡点呢？可以把难题扔给用户，开放一些调节 GC 的参数，逼他们自己选。很多虚拟机都这么做。可要是我们这些写 GC 的人都不知道怎么调才好，大多数用户恐怕也不知道。起码应该给他们一套合理的默认行为。
 
-I'll be honest with you, this is not my area of expertise. I've talked to a
-number of professional GC hackers -- this is something you can build an entire
-career on -- and read a lot of the literature, and all of the answers I got
-were... vague. The strategy I ended up picking is common, pretty simple, and (I
-hope!) good enough for most uses.
+实话实说，这不是我的专长。我跟好几位以研究 GC 为业的高手聊过（这事儿真够你干一辈子），也读了不少文献，得到的回答都……有点儿含糊。最后我挑了一个常见的策略，办法挺简单，应该（但愿如此！）足以应付大多数用途。
 
-The idea is that the collector frequency automatically adjusts based on the live
-size of the heap. We track the total number of bytes of managed memory that the
-VM has allocated. When it goes above some threshold, we trigger a GC. After
-that, we note how many bytes of memory remain -- how many were *not* freed. Then
-we adjust the threshold to some value larger than that.
+思路是，根据堆上活对象占用的内存大小，自动调节回收频率。我们记录虚拟机已分配的托管内存的总字节数。超过某个阈值，就触发一次 GC。之后再看还剩多少字节，也就是有多少内存*没有*被释放。然后，把阈值调到一个比这个数更大的值。
 
-The result is that as the amount of live memory increases, we collect less
-frequently in order to avoid sacrificing throughput by re-traversing the growing
-pile of live objects. As the amount of live memory goes down, we collect more
-frequently so that we don't lose too much latency by waiting too long.
+这样一来，活对象占用的内存越多，两次回收之间允许新分配的内存也越多。即便活对象越来越多，也不至于因为遍历得太频繁而拖累吞吐量。活对象占用的内存少了，回收也就相应频繁一些，免得等得太久，导致单次停顿过长。
 
-The implementation requires two new bookkeeping fields in the VM.
+要实现这套策略，得给虚拟机添两个记账用的字段。
 
 ^code vm-fields (1 before, 1 after)
 
-The first is a running total of the number of bytes of managed memory the VM has
-allocated. The second is the threshold that triggers the next collection. We
-initialize them when the VM starts up.
+第一个字段实时记录虚拟机已经分配、尚未释放的托管内存的总字节数。第二个字段是触发下一轮回收的阈值。虚拟机启动时，初始化这两个字段。
 
 ^code init-gc-fields (1 before, 2 after)
 
-The starting threshold here is <span name="lab">arbitrary</span>. It's similar
-to the initial capacity we picked for our various dynamic arrays. The goal is to
-not trigger the first few GCs *too* quickly but also to not wait too long. If we
-had some real-world Lox programs, we could profile those to tune this. But since
-all we have are toy programs, I just picked a number.
+这里的初始阈值是<span name="lab">随手挑的</span>。跟给各种动态数组选初始容量时差不多，我们希望头几轮 GC 不要来得*太*快，也别等得太久。要是手头有些实际使用的 Lox 程序，就能分析它们的性能来调整这个值。可我们只有玩具程序，我就随便选了个数。
 
 <aside name="lab">
 
-A challenge with learning garbage collectors is that it's *very* hard to
-discover the best practices in an isolated lab environment. You don't see how a
-collector actually performs unless you run it on the kind of large, messy
-real-world programs it is actually intended for. It's like tuning a rally car
--- you need to take it out on the course.
+学垃圾回收有个难处。关起门来在实验室里做试验，*很难*摸索出最佳做法。回收器是为现实世界里那些庞大又杂乱的程序设计的。只有真拿这样的程序来跑，才能看清它的表现。这就跟调校拉力赛车一样，你得把它开到赛道上去。
 
 </aside>
 
-Every time we allocate or free some memory, we adjust the counter by that delta.
+每次分配或释放内存，都按内存用量的变化调整这个计数器。
 
 ^code updated-bytes-allocated (1 before, 1 after)
 
-When the total crosses the limit, we run the collector.
+总数一旦越过阈值，就运行回收器。
 
 ^code collect-on-next (2 before, 1 after)
 
-Now, finally, our garbage collector actually does something when the user runs a
-program without our hidden diagnostic flag enabled. The sweep phase frees
-objects by calling `reallocate()`, which lowers the value of `bytesAllocated`,
-so after the collection completes, we know how many live bytes remain. We adjust
-the threshold of the next GC based on that.
+这下，即便用户运行程序时没开我们藏着的诊断开关，垃圾回收器也终于真能干点儿事了。清除阶段调用 `reallocate()` 来释放对象，`bytesAllocated` 的值随之减小。所以回收结束时，我们就知道还有多少字节的内存活着。以此为依据，调整下一次 GC 的阈值。
 
 ^code update-next-gc (1 before, 2 after)
 
-The threshold is a multiple of the heap size. This way, as the amount of memory
-the program uses grows, the threshold moves farther out to limit the total time
-spent re-traversing the larger live set. Like other numbers in this chapter, the
-scaling factor is basically arbitrary.
+下一次回收的阈值等于本轮回收后占用的内存量乘以一个增长系数。这里取的是 2。这样，随着程序用的内存越来越多，下一道门槛也会离得越来越远，从而限制反复遍历日益庞大的活对象集合所花的总时间。跟这一章的其他数字一样，这个增长倍数基本也是随手定的。
 
 ^code heap-grow-factor (1 before, 2 after)
 
-You'd want to tune this in your implementation once you had some real programs
-to benchmark it on. Right now, we can at least log some of the statistics that
-we have. We capture the heap size before the collection.
+等你手上有了些真正的程序，可以用来做基准测试，就该好好调一调自己实现里的这个数了。眼下，至少可以把手头的一些统计数字记进日志。先记下回收之前的堆大小。
 
 ^code log-before-size (1 before, 1 after)
 
-And then print the results at the end.
+再在回收结束时打印结果。
 
 ^code log-collected-amount (1 before, 1 after)
 
-This way we can see how much the garbage collector accomplished while it ran.
+这样就能看出，垃圾回收器这一趟到底干出了多少成果。
 
-## Garbage Collection Bugs
+## 垃圾回收中的 bug <!-- #garbage-collection-bugs -->
 
-In theory, we are all done now. We have a GC. It kicks in periodically, collects
-what it can, and leaves the rest. If this were a typical textbook, we would wipe
-the dust from our hands and bask in the soft glow of the flawless marble edifice
-we have created.
+照理论说，到这儿就大功告成了。我们有了 GC，它时不时跑一趟，能收的收走，该留的留下。要是换本普通的教科书，咱们这会儿就该拍拍手上的灰，站在亲手建成的、完美无瑕的大理石殿堂前，陶醉在它柔和的光辉里了。
 
-But I aim to teach you not just the theory of programming languages but the
-sometimes painful reality. I am going to roll over a rotten log and show you the
-nasty bugs that live under it, and garbage collector bugs really are some of the
-grossest invertebrates out there.
+可我想教给你的，除了编程语言的理论，还有时不时会让人吃苦头的现实。我要翻过来一截朽木，让你瞧瞧底下藏着的那些恶心的虫子。要给最讨人嫌的无脊椎动物排个名，垃圾回收器里的 bug 绝对榜上有名。
 
-The collector's job is to free dead objects and preserve live ones. Mistakes are
-easy to make in both directions. If the VM fails to free objects that aren't
-needed, it slowly leaks memory. If it frees an object that is in use, the user's
-program can access invalid memory. These failures often don't immediately cause
-a crash, which makes it hard for us to trace backward in time to find the bug.
+回收器的任务是释放死对象，保留活对象。两头都容易出错。虚拟机要是没能释放已经用不着的对象，内存就会一点点泄漏。要是把还在用的对象释放了，用户程序就可能访问无效的内存。这些错误往往不会马上引起崩溃，要沿着时间往回追，找到 bug 在哪儿，就很费劲。
 
-This is made harder by the fact that we don't know when the collector will run.
-Any call that eventually allocates some memory is a place in the VM where a
-collection could happen. It's like musical chairs. At any point, the GC might
-stop the music. Every single heap-allocated object that we want to keep needs to
-find a chair quickly -- get marked as a root or stored as a reference in some
-other object -- before the sweep phase comes to kick it out of the game.
+更麻烦的是，谁也不知道回收器什么时候会运行。虚拟机里，任何一次最终会分配内存的调用，都可能引发回收。这就像玩抢椅子的游戏。GC 随时可能把音乐停掉。堆上每一个我们想留下的对象，都得赶紧抢到一把椅子，或是被标记为根，或是让另一个可达对象持有对它的引用。不然，清除阶段一到，就要被淘汰出局。
 
-How is it possible for the VM to use an object later -- one that the GC itself
-doesn't see? How can the VM find it? The most common answer is through a pointer
-stored in some local variable on the C stack. The GC walks the *VM's* value and
-CallFrame stacks, but the C stack is <span name="c">hidden</span> to it.
+虚拟机以后怎么还会用到一个连 GC 都没看见的对象呢？它上哪儿去找？最常见的答案是，指针存在 C 栈上的某个局部变量里。GC 遍历的是*虚拟机*的值栈和 CallFrame 栈，C 栈对它来说是<span name="c">看不见的</span>。
 
 <aside name="c">
 
-Our GC can't find addresses in the C stack, but many can. Conservative garbage
-collectors look all through memory, including the native stack. The most
-well-known of this variety is the [**Boehm–Demers–Weiser garbage
-collector**][boehm], usually just called the "Boehm collector". (The shortest
-path to fame in CS is a last name that's alphabetically early so that it shows
-up first in sorted lists of names.)
+我们的 GC 找不到 C 栈里的地址，别的 GC 却有不少能找到。保守式垃圾回收器会遍查内存，包括本机栈。这一类里最有名的当属 [**Boehm–Demers–Weiser 垃圾回收器**][boehm]，通常简称“Boehm 回收器”。（在计算机科学界扬名立万的捷径，就是有个按字母顺序排在前面的姓，这样按姓氏排序的名单上就数你最显眼。）
 
 [boehm]: https://en.wikipedia.org/wiki/Boehm_garbage_collector
 
-Many precise GCs walk the C stack too. Even those have to be careful about
-pointers to live objects that exist only in *CPU registers*.
+许多精确式 GC 也会遍历 C 栈。即便如此，它们也得当心，有些指向活对象的指针只存在于 *CPU 寄存器*里。
 
 </aside>
 
-In previous chapters, we wrote seemingly pointless code that pushed an object
-onto the VM's value stack, did a little work, and then popped it right back off.
-Most times, I said this was for the GC's benefit. Now you see why. The code
-between pushing and popping potentially allocates memory and thus can trigger a
-GC. We had to make sure the object was on the value stack so that the
-collector's mark phase would find it and keep it alive.
+前几章，我们写过一些看起来毫无意义的代码。把一个对象压到虚拟机的值栈上，干一点儿活儿，转头又把它弹掉。多数时候，我都说这是为了照顾 GC。现在知道为什么了吧。压栈和弹栈之间的代码有可能分配内存，从而触发 GC。我们得确保这个对象在值栈上，回收器才能在标记阶段找到它，留它一条命。
 
-I wrote the entire clox implementation before splitting it into chapters and
-writing the prose, so I had plenty of time to find all of these corners and
-flush out most of these bugs. The stress testing code we put in at the beginning
-of this chapter and a pretty good test suite were very helpful.
+我先把整个 clox 实现写完，再把它拆成一章章，动手写正文。所以我有充足的时间找到这些犄角旮旯，把大多数 bug 都揪出来。这一章开头加上的压力测试代码，还有一套挺不错的测试，都帮了大忙。
 
-But I fixed only *most* of them. I left a couple in because I want to give you a
-hint of what it's like to encounter these bugs in the wild. If you enable the
-stress test flag and run some toy Lox programs, you can probably stumble onto a
-few. Give it a try and *see if you can fix any yourself*.
+不过，我只修了其中的*大多数*。我特意留了几个，想让你也尝尝在实际开发中撞见这类 bug 的滋味。打开压力测试开关，随便跑几个小小的 Lox 程序，没准儿就能撞上。动手试试，*看看自己能不能修好几个*。
 
 
-### Adding to the constant table
+### 向常量表添加元素 <!-- #adding-to-the-constant-table -->
 
-You are very likely to hit the first bug. The constant table each chunk owns is
-a dynamic array. When the compiler adds a new constant to the current function's
-table, that array may need to grow. The constant itself may also be some
-heap-allocated object like a string or a nested function.
+第一个 bug，你很可能就会碰上。每个字节码块都有一张常量表，底下用的是动态数组。编译器给当前函数的常量表添个新常量时，数组可能需要扩容。新常量本身也可能是个分配在堆上的对象，比如字符串或嵌套函数。
 
-The new object being added to the constant table is passed to `addConstant()`.
-At that moment, the object can be found only in the parameter to that function
-on the C stack. That function appends the object to the constant table. If the
-table doesn't have enough capacity and needs to grow, it calls `reallocate()`.
-That in turn triggers a GC, which fails to mark the new constant object and
-thus sweeps it right before we have a chance to add it to the table. Crash.
+要加进常量表的新对象会传给 `addConstant()`。这时，可能只有 C 栈上这个函数的形参还引用着它。函数要把对象追加到常量表末尾。如果表的容量不够，需要扩容，就得调用 `reallocate()`。后者又触发了 GC。GC 没能标记这个新的常量对象，于是，眼看我们就要把它放进表里，它却被清除掉了。砰，崩了。
 
-The fix, as you've seen in other places, is to push the constant onto the stack
-temporarily.
+修法你已经在别的地方见过了，先临时把常量压栈。
 
 ^code add-constant-push (1 before, 1 after)
 
-Once the constant table contains the object, we pop it off the stack.
+等常量表里有了这个对象，再把它弹出栈。
 
 ^code add-constant-pop (1 before, 1 after)
 
-When the GC is marking roots, it walks the chain of compilers and marks each of
-their functions, so the new constant is reachable now. We do need an include
-to call into the VM from the "chunk" module.
+GC 标记根时会遍历编译器链，标记每个编译器手里的函数，所以新常量现在已经可达了。要从 chunk 模块调用虚拟机的函数，还得包含一个头文件。
 
 ^code chunk-include-vm (1 before, 2 after)
 
-### Interning strings
+### 驻留字符串 <!-- #interning-strings -->
 
-Here's another similar one. All strings are interned in clox, so whenever we
-create a new string, we also add it to the intern table. You can see where this
-is going. Since the string is brand new, it isn't reachable anywhere. And
-resizing the string pool can trigger a collection. Again, we go ahead and stash
-the string on the stack first.
+再来个类似的。clox 里的字符串全都要驻留，所以每当创建一个新字符串，我们还要把它加到驻留表里。你大概已经看出接下来会发生什么了。字符串刚刚诞生，从哪里都还找不到它。偏偏给字符串池扩容又可能触发回收。还是老办法，先把字符串藏到栈上。
 
 ^code push-string (2 before, 1 after)
 
-And then pop it back off once it's safely nestled in the table.
+等它在表里安了家，就把它从栈上弹掉。
 
 ^code pop-string (1 before, 2 after)
 
-This ensures the string is safe while the table is being resized. Once it
-survives that, `allocateString()` will return it to some caller which can then
-take responsibility for ensuring the string is still reachable before the next
-heap allocation occurs.
+这样就能保证，表在扩容的时候，字符串是安全的。过了这一关，`allocateString()` 就会把它交还给调用者。接下来，赶在下一次堆内存分配之前确保字符串仍然可达，就成了调用者的责任。
 
-### Concatenating strings
+### 拼接字符串 <!-- #concatenating-strings -->
 
-One last example: Over in the interpreter, the `OP_ADD` instruction can be used
-to concatenate two strings. As it does with numbers, it pops the two operands
-from the stack, computes the result, and pushes that new value back onto the
-stack. For numbers that's perfectly safe.
+最后再举一个例子。在解释器里，`OP_ADD` 指令可以用来拼接两个字符串。原来的做法跟处理数字一样，先把两个操作数从栈上弹出，算出结果，再把新值压回栈里。对数字来说，这么做完全安全。
 
-But concatenating two strings requires allocating a new character array on the
-heap, which can in turn trigger a GC. Since we've already popped the operand
-strings by that point, they can potentially be missed by the mark phase and get
-swept away. Instead of popping them off the stack eagerly, we peek them.
+可是，拼接两个字符串需要在堆上分配一个新的字符数组，这又可能触发 GC。到那时，两个作为操作数的字符串都已经弹出了栈，标记阶段可能会漏掉它们，清除阶段就把它们收走了。所以，先别急着弹栈，只在栈上看一眼，把它们读出来。
 
 ^code concatenate-peek (1 before, 2 after)
 
-That way, they are still hanging out on the stack when we create the result
-string. Once that's done, we can safely pop them off and replace them with the
-result.
+这样，创建结果字符串时，它们都还好好地待在栈上。等结果创建完毕，就可以放心地把它们弹掉，换成结果了。
 
 ^code concatenate-pop (1 before, 1 after)
 
-Those were all pretty easy, especially because I *showed* you where the fix was.
-In practice, *finding* them is the hard part. All you see is an object that
-*should* be there but isn't. It's not like other bugs where you're looking for
-the code that *causes* some problem. You're looking for the *absence* of code
-which fails to *prevent* a problem, and that's a much harder search.
+这些 bug 修起来都挺容易，尤其是我已经把该改哪儿*指给*你看了。到了实际开发中，难就难在*找到*它们。你只看见一个*本该*在那儿的对象不见了。找别的 bug，通常是去找哪段代码*造成了*问题。找这种 bug，却是去找哪儿*少了*一段本该用来*防止*问题发生的代码。后者可难找多了。
 
-But, for now at least, you can rest easy. As far as I know, we've found all of
-the collection bugs in clox, and now we have a working, robust, self-tuning,
-mark-sweep garbage collector.
+不过，至少现在，你可以松口气了。据我所知，我们已经找出了 clox 里所有跟垃圾回收有关的 bug。现在，我们有了一个能正常工作、健壮可靠、还会自动调节的标记清除式垃圾回收器。
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  The Obj header struct at the top of each object now has three fields:
-    `type`, `isMarked`, and `next`. How much memory do those take up (on your
-    machine)? Can you come up with something more compact? Is there a runtime
-    cost to doing so?
+1.  现在，每个对象开头的 Obj 头部结构体都有三个字段，分别是 `type`、`isMarked` 和 `next`。在你的机器上，它们一共占多少内存？能想出一种更紧凑的表示吗？这样做会带来运行时开销吗？
 
-1.  When the sweep phase traverses a live object, it clears the `isMarked`
-    field to prepare it for the next collection cycle. Can you come up with a
-    more efficient approach?
+2.  在清除阶段，每经过一个活对象，都要清掉它的 `isMarked` 字段，为下一轮回收做准备。你能想出更高效的办法吗？
 
-1.  Mark-sweep is only one of a variety of garbage collection algorithms out
-    there. Explore those by replacing or augmenting the current collector with
-    another one. Good candidates to consider are reference counting, Cheney's
-    algorithm, or the Lisp 2 mark-compact algorithm.
+3.  标记清除只是形形色色的垃圾回收算法中的一种。试着用另一种算法来替换或扩充当前的回收器，借此探索其他做法。可以考虑引用计数、切尼算法（Cheney’s algorithm），或 Lisp 2 的标记压缩算法。
 
 </div>
 
 <div class="design-note">
 
-## Design Note: Generational Collectors
+## 设计笔记：分代垃圾回收器
 
-A collector loses throughput if it spends a long time re-visiting objects that
-are still alive. But it can increase latency if it avoids collecting and
-accumulates a large pile of garbage to wade through. If only there were some way
-to tell which objects were likely to be long-lived and which weren't. Then the
-GC could avoid revisiting the long-lived ones as often and clean up the
-ephemeral ones more frequently.
+回收器要是在反复访问仍然活着的对象上花太多时间，吞吐量就会下降。可要是总不回收，攒下好大一堆垃圾再慢慢清理，延迟又会升高。要是有个办法，能分辨出哪些对象可能会长寿，哪些不会，那该多好。这样，GC 就不用那么频繁地去看那些长寿的对象，转而可以更勤快地清理那些短命的对象。
 
-It turns out there kind of is. Many years ago, GC researchers gathered metrics
-on the lifetime of objects in real-world running programs. They tracked every
-object when it was allocated, and eventually when it was no longer needed, and
-then graphed out how long objects tended to live.
+还真有点儿办法。许多年前，研究 GC 的人收集了实际程序运行时对象寿命的统计数据。他们跟踪每个对象，记下它什么时候分配、什么时候不再需要，再把对象寿命的分布画成图。
 
-They discovered something they called the **generational hypothesis**, or the
-much less tactful term **infant mortality**. Their observation was that most
-objects are very short-lived but once they survive beyond a certain age, they
-tend to stick around quite a long time. The longer an object *has* lived, the
-longer it likely will *continue* to live. This observation is powerful because
-it gave them a handle on how to partition objects into groups that benefit from
-frequent collections and those that don't.
+他们从中发现了一条规律，称为**分代假说**（generational hypothesis）。还有个不太委婉的说法，叫作**夭折现象**（infant mortality）。他们观察到，绝大多数对象的寿命都很短，可一旦活过了某个年龄，往往又会继续活上相当长的时间。一个对象*已经*活得越久，越有可能*继续*活得久。这条观察结果很有用。凭着它，就有办法把对象分成两类，一类值得经常检查，看能否回收，另一类则不必那么勤快。
 
-They designed a technique called **generational garbage collection**. It works
-like this: Every time a new object is allocated, it goes into a special,
-relatively small region of the heap called the "nursery". Since objects tend to
-die young, the garbage collector is invoked <span
-name="nursery">frequently</span> over the objects just in this region.
+他们由此设计出一种叫作**分代垃圾回收**（generational garbage collection）的技术。每次分配一个新对象，都把它放进堆上一块专门划出来的、相对较小的区域，叫作“新生代”（nursery）。因为对象往往年纪轻轻就死了，垃圾回收器会<span name="nursery">频繁地</span>对这块区域单独做回收。
 
 <aside name="nursery">
 
-Nurseries are also usually managed using a copying collector which is faster at
-allocating and freeing objects than a mark-sweep collector.
+新生代通常还会采用复制式回收器来管理。在这种场景下，它分配和释放对象的速度往往比标记清除式回收器更快。
 
 </aside>
 
-Each time the GC runs over the nursery is called a "generation". Any objects
-that are no longer needed get freed. Those that survive are now considered one
-generation older, and the GC tracks this for each object. If an object survives
-a certain number of generations -- often just a single collection -- it gets
-*tenured*. At this point, it is copied out of the nursery into a much larger
-heap region for long-lived objects. The garbage collector runs over that region
-too, but much less frequently since odds are good that most of those objects
-will still be alive.
+GC 每回收一次新生代，就算过了一“代”。已经用不着的对象会被释放。活下来的对象，年龄就增加一代，GC 会为每个对象记着这个数。一个对象熬过一定的代数（往往只需挺过一次回收），就会被*晋升*。这时，它会从新生代复制到堆上另一块大得多的区域，专供长寿的对象居住，也就是老年代。垃圾回收器也会光顾这里，不过频率低得多，因为里面的大多数对象很可能还活着。
 
-Generational collectors are a beautiful marriage of empirical data -- the
-observation that object lifetimes are *not* evenly distributed -- and clever
-algorithm design that takes advantage of that fact. They're also conceptually
-quite simple. You can think of one as just two separately tuned GCs and a pretty
-simple policy for moving objects from one to the other.
+分代垃圾回收器把实测数据和巧妙的算法设计结合得非常漂亮。先观察到对象的寿命分布*并不*均匀，再设计算法来利用这一点。它在概念上也很简单。大可以把它看作两个分别调过参数的 GC，再配上一条相当简单的规则，决定何时把对象从一边搬到另一边。
 
 </div>

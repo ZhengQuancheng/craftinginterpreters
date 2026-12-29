@@ -1,21 +1,16 @@
-Here is a complete grammar for Lox. The chapters that introduce each part of the
-language include the grammar rules there, but this collects them all into one
-place.
+这里列出了 Lox 的完整文法。书中介绍各项语言特性时，已经分别给出了相应的文法规则。现在把它们汇集到一处，方便查阅。
 
-## Syntax Grammar
+## 句法规则 <!-- #syntax-grammar -->
 
-The syntactic grammar is used to parse the linear sequence of tokens into the
-nested syntax tree structure. It starts with the first rule that matches an
-entire Lox program (or a single REPL entry).
+语法分析器依据这些规则，把一维的词法单元序列组织成层层嵌套的语法树。分析从第一条规则开始，它能匹配整个 Lox 程序，或是在交互式解释器（REPL）中输入的一段代码。
 
 ```ebnf
 program        → declaration* EOF ;
 ```
 
-### Declarations
+### 声明 <!-- #declarations -->
 
-A program is a series of declarations, which are the statements that bind new
-identifiers or any of the other statement types.
+程序由一系列声明组成。这里的“声明”既包括引入新标识符绑定的语句，也涵盖其他各类语句。
 
 ```ebnf
 declaration    → classDecl
@@ -29,10 +24,9 @@ funDecl        → "fun" function ;
 varDecl        → "var" IDENTIFIER ( "=" expression )? ";" ;
 ```
 
-### Statements
+### 语句 <!-- #statements -->
 
-The remaining statement rules produce side effects, but do not introduce
-bindings.
+其余这些语句会产生副作用，但本身不引入新的绑定。
 
 ```ebnf
 statement      → exprStmt
@@ -55,15 +49,11 @@ whileStmt      → "while" "(" expression ")" statement ;
 block          → "{" declaration* "}" ;
 ```
 
-Note that `block` is a statement rule, but is also used as a nonterminal in a
-couple of other rules for things like function bodies.
+注意，`block` 虽然是条语句规则，也会作为非终结符出现在其他规则中，例如用来表示函数体。
 
-### Expressions
+### 表达式 <!-- #expressions -->
 
-Expressions produce values. Lox has a number of unary and binary operators with
-different levels of precedence. Some grammars for languages do not directly
-encode the precedence relationships and specify that elsewhere. Here, we use a
-separate rule for each precedence level to make it explicit.
+表达式会产生值。Lox 提供了多种优先级不同的一元和二元运算符。有些语言的文法把优先级关系留到别处规定。这里我们给每一级优先级单列一条规则，把这种关系直接写进文法。
 
 ```ebnf
 expression     → assignment ;
@@ -85,10 +75,9 @@ primary        → "true" | "false" | "nil" | "this"
                | "super" "." IDENTIFIER ;
 ```
 
-### Utility rules
+### 辅助规则 <!-- #utility-rules -->
 
-In order to keep the above rules a little cleaner, some of the grammar is
-split out into a few reused helper rules.
+为了让上面的规则更简洁，我们把几处反复用到的部分提取出来，写成了下面几条辅助规则。
 
 ```ebnf
 function       → IDENTIFIER "(" parameters? ")" block ;
@@ -96,11 +85,9 @@ parameters     → IDENTIFIER ( "," IDENTIFIER )* ;
 arguments      → expression ( "," expression )* ;
 ```
 
-## Lexical Grammar
+## 词法规则 <!-- #lexical-grammar -->
 
-The lexical grammar is used by the scanner to group characters into tokens.
-Where the syntax is [context free][], the lexical grammar is [regular][] -- note
-that there are no recursive rules.
+扫描器依据词法规则把字符组合成词法单元。Lox 的句法用[上下文无关文法][context free]描述，词法则用[正则文法][regular]描述。注意，下面没有一条递归规则。字符串规则里，尖括号中的英文表示“双引号以外的任意字符”，换行符也包括在内。
 
 [context free]: https://en.wikipedia.org/wiki/Context-free_grammar
 [regular]: https://en.wikipedia.org/wiki/Regular_grammar

@@ -1,261 +1,180 @@
-> Literature is idiosyncratic arrangements in horizontal lines in only
-> twenty-six phonetic symbols, ten Arabic numbers, and about eight punctuation
-> marks.
+> 所谓文学，就是用区区二十六个表音字母、十个阿拉伯数字，再加上大约八种标点符号，别出心裁地横排成一行又一行。
 >
-> <cite>Kurt Vonnegut, <em>Like Shaking Hands With God: A Conversation about Writing</em></cite>
+> <cite>库尔特·冯内古特，<em>《如同与上帝握手——谈写作》</em></cite>
 
-Our second interpreter, clox, has three phases -- scanner, compiler, and virtual
-machine. A data structure joins each pair of phases. Tokens flow from scanner to
-compiler, and chunks of bytecode from compiler to VM. We began our
-implementation near the end with [chunks][] and the [VM][]. Now, we're going to
-hop back to the beginning and build a scanner that makes tokens. In the
-[next chapter][], we'll tie the two ends together with our bytecode compiler.
+第二个解释器 clox 的工作分三个阶段，分别由扫描器、编译器和虚拟机负责。相邻的两个阶段之间，各有一种数据结构把它们连起来。扫描器把词法单元传给编译器，编译器把字节码块交给虚拟机。我们从靠近终点的地方起步，先写了[字节码块][chunks]和[虚拟机][vm]。现在跳回起点，来写一个生成词法单元的扫描器。等到[下一章][next chapter]，再用字节码编译器把两头接起来。
 
 [chunks]: chunks-of-bytecode.html
 [vm]: a-virtual-machine.html
 [next chapter]: compiling-expressions.html
 
-<img src="image/scanning-on-demand/pipeline.png" alt="Source code &rarr; scanner &rarr; tokens &rarr; compiler &rarr; bytecode chunk &rarr; VM." />
+<img src="image/scanning-on-demand/pipeline.png" alt="从左到右，扫描器把源代码变成词法单元，编译器把词法单元编译成字节码块，虚拟机执行字节码。" />
 
-I'll admit, this is not the most exciting chapter in the book. With two
-implementations of the same language, there's bound to be some redundancy. I did
-sneak in a few interesting differences compared to jlox's scanner. Read on to
-see what they are.
+<div class="figure-caption">从源代码出发，依次经过扫描器、编译器和虚拟机。前两站之间传递词法单元，后两站之间传递字节码块。</div>
 
-## Spinning Up the Interpreter
+我承认，这一章算不上全书最精彩的一章。同一门语言实现两遍，多少免不了有些重复。不过，跟 jlox 的扫描器比起来，我还是悄悄塞进了几处有意思的变化。往下读读看吧。
 
-Now that we're building the front end, we can get clox running like a real
-interpreter. No more hand-authored chunks of bytecode. It's time for a REPL and
-script loading. Tear out most of the code in `main()` and replace it with:
+## 让解释器运转起来 <!-- #spinning-up-the-interpreter -->
+
+既然开始写前端，就可以让 clox 像个正经的解释器那样运行了。手工拼字节码块的日子到此结束。该有个交互式命令行（REPL），也该能加载脚本了。把 `main()` 里的大部分代码删掉，换成下面这些。
 
 ^code args (3 before, 2 after)
 
-If you pass <span name="args">no arguments</span> to the executable, you are
-dropped into the REPL. A single command line argument is understood to be the
-path to a script to run.
+运行可执行文件时，<span name="args">不带参数</span>就直接进入 REPL。如果给了一个命令行参数，就把它当成待运行的脚本路径。
 
 <aside name="args">
 
-The code tests for one and two arguments, not zero and one, because the first
-argument in `argv` is always the name of the executable being run.
+代码检查的是参数个数为一和二的情况，怎么不是零和一？因为 `argv` 的第一个元素通常是正在运行的可执行文件的名字，它也算一个。
 
 </aside>
 
-We'll need a few system headers, so let's get them all out of the way.
+我们会用到几个系统头文件，先一次性把它们都包含进来。
 
 ^code main-includes (1 after)
 
-Next, we get the REPL up and REPL-ing.
+接着，把 REPL 的“读取、求值、打印、循环”转起来。
 
 ^code repl (1 before)
 
-A quality REPL handles input that spans multiple lines gracefully and doesn't
-have a hardcoded line length limit. This REPL here is a little more, ahem,
-austere, but it's fine for our purposes.
+一个好用的 REPL 应当能妥善处理跨越多行的输入，也不该把行长上限写死。我们这个嘛，咳，朴素了些，不过应付眼下的需求足够了。
 
-The real work happens in `interpret()`. We'll get to that soon, but first let's
-take care of loading scripts.
+真正的工作发生在 `interpret()` 里。我们很快就会讲到它，不过先把加载脚本的事办了。
 
 ^code run-file
 
-We read the file and execute the resulting string of Lox source code. Then,
-based on the result of that, we set the exit code appropriately because we're
-scrupulous tool builders and care about little details like that.
+读入文件，得到一串 Lox 源代码，交给解释器执行。再根据执行结果设置恰当的退出码。咱们可是认真做工具的人，这些小细节也得照顾到。
 
-We also need to free the source code string because `readFile()` dynamically
-allocates it and passes ownership to its caller. That function looks like this:
+还得记着释放源代码字符串。`readFile()` 动态分配了这块内存，然后把所有权交给了调用者。这个函数如下。
 
 <aside name="owner">
 
-C asks us not just to manage memory explicitly, but *mentally*. We programmers
-have to remember the ownership rules and hand-implement them throughout the
-program. Java just does it for us. C++ gives us tools to encode the policy
-directly so that the compiler validates it for us.
+用 C，内存既要动手管，也得*在脑子里管*。程序员得记清所有权规则，在整个程序里一处处手动落实。Java 直接替我们操办了。C++ 则提供了一些工具，让我们把规则直接写进代码，请编译器帮忙核查。
 
-I like C's simplicity, but we pay a real price for it -- the language requires
-us to be more conscientious.
+我喜欢 C 的简单，可这份简单是有代价的。它要求我们做事格外细心。
 
 </aside>
 
 ^code read-file
 
-Like a lot of C code, it takes more effort than it seems like it should,
-especially for a language expressly designed for operating systems. The
-difficult part is that we want to allocate a big enough string to read the whole
-file, but we don't know how big the file is until we've read it.
+跟许多 C 代码一样，这件事做起来比想象中费劲，尤其考虑到这门语言当初可是专门为写操作系统而设计的。难处在于，想一口气读完整个文件，就得先给字符串分配足够大的空间，可还没读文件，哪知道它有多大呢？
 
-The code here is the classic trick to solve that. We open the file, but before
-reading it, we seek to the very end using `fseek()`. Then we call `ftell()`
-which tells us how many bytes we are from the start of the file. Since we seeked
-(sought?) to the end, that's the size. We rewind back to the beginning, allocate
-a string of that <span name="one">size</span>, and read the whole file in a
-single batch.
+这里用的是个经典的小窍门，适用于能随意移动读写位置的普通文件。以二进制模式打开文件后，先别读，用 `fseek()` 直接把文件位置移到末尾。再调用 `ftell()`，它会告诉我们，当前位置距离文件开头有多少个字节。既然已经走到了末尾，那距离就是文件大小。接着回到开头，按这个<span name="one">大小</span>给字符串分配空间，一次读完整个文件。
 
 <aside name="one">
 
-Well, that size *plus one*. Always gotta remember to make room for the null
-byte.
+好吧，是这个大小*再加一*。千万别忘了给结尾的空字符留一个字节。
 
 </aside>
 
-So we're done, right? Not quite. These function calls, like most calls in the C
-standard library, can fail. If this were Java, the failures would be thrown as
-exceptions and automatically unwind the stack so we wouldn't *really* need to
-handle them. In C, if we don't check for them, they silently get ignored.
+这就完事了吧？还差一点儿。跟 C 标准库里的大多数函数一样，这几次调用都有可能失败。要是用 Java，失败时会抛出异常，自动展开调用栈，我们未必*非得*当场处理。可用 C，要是我们自己不检查，错误就会悄无声息地溜过去。
 
-This isn't really a book on good C programming practice, but I hate to encourage
-bad style, so let's go ahead and handle the errors. It's good for us, like
-eating our vegetables or flossing.
+这本书并不专门讲 C 语言编程规范，不过我也不愿意带头养成坏习惯，所以还是把错误处理补上吧。就跟多吃蔬菜、勤用牙线一样，对咱们有好处。
 
-Fortunately, we don't need to do anything particularly clever if a failure
-occurs. If we can't correctly read the user's script, all we can really do is
-tell the user and exit the interpreter gracefully. First of all, we might fail
-to open the file.
+好在一旦出错，我们也用不着想什么高招。要是连用户的脚本都读不进来，能做的也就是告诉用户发生了什么，再让解释器好好地退出。首先，文件有可能打不开。
 
 ^code no-file (1 before, 2 after)
 
-This can happen if the file doesn't exist or the user doesn't have access to it.
-It's pretty common -- people mistype paths all the time.
+文件不存在，或者用户没有权限访问，都可能遇到这种情况。这很常见，谁还没把路径敲错过几回呢？
 
-This failure is much rarer:
+下面这种失败就少见多了。
 
 ^code no-buffer (1 before, 1 after)
 
-If we can't even allocate enough memory to read the Lox script, the user's
-probably got bigger problems to worry about, but we should do our best to at
-least let them know.
+如果连读取 Lox 脚本所需的内存都分配不出来，用户恐怕还有更大的麻烦要操心。不过，我们至少应该尽力把这个消息告诉他们。
 
-Finally, the read itself may fail.
+最后，读取操作本身也可能失败。
 
 ^code no-read (1 before, 1 after)
 
-This is also unlikely. Actually, the <span name="printf"> calls</span> to
-`fseek()`, `ftell()`, and `rewind()` could theoretically fail too, but let's not
-go too far off in the weeds, shall we?
+这种情况也不大常见。其实，对 `fseek()`、`ftell()` 和 `rewind()` 的<span name="printf">调用</span>理论上也可能出错，不过咱们就别在这些细枝末节上越走越远了，好不好？
 
 <aside name="printf">
 
-Even good old `printf()` can fail. Yup. How many times have you handled *that*
-error?
+连老朋友 `printf()` 都可能失败。真有这回事。你处理过几次*那个*错误？
 
 </aside>
 
-### Opening the compilation pipeline
+### 打通编译流程 <!-- #opening-the-compilation-pipeline -->
 
-We've got ourselves a string of Lox source code, so now we're ready to set up a
-pipeline to scan, compile, and execute it. It's driven by `interpret()`. Right
-now, that function runs our old hardcoded test chunk. Let's change it to
-something closer to its final incarnation.
+现在我们已经有了一串 Lox 源代码，可以着手把扫描、编译、执行这几个环节串起来了。整个流程由 `interpret()` 驱动。目前这个函数运行的还是原先写死的测试块，来把它改得更接近最终的样子。
 
 ^code vm-interpret-h (1 before, 1 after)
 
-Where before we passed in a Chunk, now we pass in the string of source code.
-Here's the new implementation:
+过去传进去的是一个 Chunk，现在改传源代码字符串。新的实现如下。
 
 ^code vm-interpret-c (1 after)
 
-We won't build the actual *compiler* yet in this chapter, but we can start
-laying out its structure. It lives in a new module.
+这一章还不会写出真正的*编译器*，不过可以开始搭架子了。照例，它有自己的新模块。
 
 ^code vm-include-compiler (1 before, 1 after)
 
-For now, the one function in it is declared like so:
+目前，模块里只有一个函数，声明如下。
 
 ^code compiler-h
 
-That signature will change, but it gets us going.
+这个函数签名以后还会改，不过够我们起步了。
 
-The first phase of compilation is scanning -- the thing we're doing in this
-chapter -- so right now all the compiler does is set that up.
+编译的第一步就是扫描，正是这一章要做的事。所以，眼下编译器只负责把扫描器准备好。
 
 ^code compiler-c
 
-This will also grow in later chapters, naturally.
+这里当然也会随着后面几章的推进而逐渐充实起来。
 
-### The scanner scans
+### 扫描器登场 <!-- #the-scanner-scans -->
 
-There are still a few more feet of scaffolding to stand up before we can start
-writing useful code. First, a new header:
+真正动手干活之前，还剩最后几根脚手架要搭。先来个新头文件。
 
 ^code scanner-h
 
-And its corresponding implementation:
+以及相应的实现文件。
 
 ^code scanner-c
 
-As our scanner chews through the user's source code, it tracks how far it's
-gone. Like we did with the VM, we wrap that state in a struct and then create a
-single top-level module variable of that type so we don't have to pass it around
-all of the various functions.
+扫描器一点点读入用户的源码，得记住读到了什么地方。跟虚拟机一样，我们把这些状态包在一个结构体里，再用这个类型在模块顶层声明一个变量。这样，各个函数就不用来回传递它了。
 
-There are surprisingly few fields. The `start` pointer marks the beginning of
-the current lexeme being scanned, and `current` points to the current character
-being looked at.
+字段少得出奇。`start` 指针标记当前正在扫描的词素的起点，`current` 指向当前正在查看的字符。
 
 <span name="fields"></span>
 
-<img src="image/scanning-on-demand/fields.png" alt="The start and current fields pointing at 'print bacon;'. Start points at 'b' and current points at 'o'." />
+<img src="image/scanning-on-demand/fields.png" alt="扫描 print bacon; 时，start 指向 b，current 指向 o。已经读入的词素部分是 bac。" />
 
 <aside name="fields">
 
-Here, we are in the middle of scanning the identifier `bacon`. The current
-character is `o` and the character we most recently consumed is `c`.
+这里，我们正在扫描标识符 `bacon`。当前字符是 `o`，刚刚读掉的那个字符是 `c`。
 
 </aside>
 
-We have a `line` field to track what line the current lexeme is on for error
-reporting. That's it! We don't even keep a pointer to the beginning of the
-source code string. The scanner works its way through the code once and is done
-after that.
+还有一个 `line` 字段，记录扫描器当前读到了哪一行，以便报错。就这些！我们甚至不保留指向源代码字符串开头的指针。扫描器只管往前走，把代码从头到尾扫过一遍，任务就完成了。
 
-Since we have some state, we should initialize it.
+有了状态，就该初始化了。
 
 ^code init-scanner
 
-We start at the very first character on the very first line, like a runner
-crouched at the starting line.
+我们从第一行的第一个字符出发，就像在起跑线上蹲好、蓄势待发的短跑运动员。
 
-## A Token at a Time
+## 一次扫描一个词法单元 <!-- #a-token-at-a-time -->
 
-In jlox, when the starting gun went off, the scanner raced ahead and eagerly
-scanned the whole program, returning a list of tokens. This would be a challenge
-in clox. We'd need some sort of growable array or list to store the tokens in.
-We'd need to manage allocating and freeing the tokens, and the collection
-itself. That's a lot of code, and a lot of memory churn.
+在 jlox 里，发令枪一响，扫描器就撒腿飞奔，一口气扫完整个程序，返回一份词法单元列表。换成 clox，这么做可就麻烦了。我们得准备一个能增长的数组或列表来存放词法单元，还得管理这些词法单元和容纳它们的集合所占的内存。得写一大堆代码不说，还得反复分配和释放内存。
 
-At any point in time, the compiler needs only one or two tokens -- remember our
-grammar requires only a single token of lookahead -- so we don't need to keep
-them *all* around at the same time. Instead, the simplest solution is to not
-scan a token until the compiler needs one. When the scanner provides one, it
-returns the token by value. It doesn't need to dynamically allocate anything --
-it can just pass tokens around on the C stack.
+其实，编译器在任一时刻只需要一两个词法单元。记得吗？我们的文法只需向前看一个词法单元。既然如此，就不必把它们*全部*同时留在手边。最简单的办法，就是等编译器开口要了，扫描器才去扫描下一个词法单元。扫出来之后，按值返回就行。什么都用不着动态分配，词法单元直接在 C 的调用栈上传来传去。
 
-Unfortunately, we don't have a compiler yet that can ask the scanner for tokens,
-so the scanner will just sit there doing nothing. To kick it into action, we'll
-write some temporary code to drive it.
+遗憾的是，能开口索要词法单元的编译器还没写呢。要是没人催一催，扫描器就只能坐在那儿发呆。先写一段临时代码，驱动它跑起来。
 
 ^code dump-tokens (1 before, 1 after)
 
 <aside name="format">
 
-That `%.*s` in the format string is a neat feature. Usually, you set the output
-precision -- the number of characters to show -- by placing a number inside the
-format string. Using `*` instead lets you pass the precision as an argument. So
-that `printf()` call prints the first `token.length` characters of the string at
-`token.start`. We need to limit the length like that because the lexeme points
-into the original source string and doesn't have a terminator at the end.
+格式字符串里的 `%.*s` 是个很实用的小技巧。通常，我们直接在格式字符串里写个数，指定输出精度，这里指定的是最多输出多少个字节。改用 `*`，就可以把精度作为实参传进去。于是，这次 `printf()` 调用会从 `token.start` 指向的位置开始，最多输出 `token.length` 个字节。词素直接指向原始源码字符串的内部，末尾没有单独的终止符，所以得这样限制输出长度。比如，源码采用 UTF-8 时，词素 `"你好"` 中的两个汉字各占 3 个字节，算上两端的英文双引号，一共是 8 个字节。
 
 </aside>
 
-This loops indefinitely. Each turn through the loop, it scans one token and
-prints it. When it reaches a special "end of file" token or an error, it stops.
-For example, if we run the interpreter on this program:
+这个循环会一直转下去。每转一圈，扫描一个词法单元并打印出来。即使扫到表示错误的词法单元，也会照样打印，直到遇到特殊的“文件结束”词法单元才停下。比如，用解释器运行下面这个程序。
 
 ```lox
 print 1 + 2;
 ```
 
-It prints out:
+输出如下。
 
 ```text
    1 31 'print'
@@ -266,101 +185,63 @@ It prints out:
    2 39 ''
 ```
 
-The first column is the line number, the second is the numeric value of the
-token <span name="token">type</span>, and then finally the lexeme. That last
-empty lexeme on line 2 is the EOF token.
+第一列是行号，第二列是词法单元<span name="token">类型</span>的数值，最后是词素。第 2 行那个词素为空的词法单元，就是 EOF。
 
 <aside name="token">
 
-Yeah, the raw index of the token type isn't exactly human readable, but it's all
-C gives us.
+没错，词法单元类型对应的枚举值，人看起来是费劲了点儿，可 C 直接给我们的就只有这个数。
 
 </aside>
 
-The goal for the rest of the chapter is to make that blob of code work by
-implementing this key function:
+本章余下的目标，就是实现下面这个关键函数，让刚才那段代码跑起来。
 
 ^code scan-token-h (1 before, 2 after)
 
-Each call scans and returns the next token in the source code. A token looks
-like this:
+每次调用，它都扫描并返回源码中的下一个词法单元。词法单元的结构如下。
 
 ^code token-struct (1 before, 2 after)
 
-It's pretty similar to jlox's Token class. We have an enum identifying what type
-of token it is -- number, identifier, `+` operator, etc. The enum is virtually
-identical to the one in jlox, so let's just hammer out the whole thing.
+跟 jlox 里的 Token 类很像。我们用一个枚举来标明词法单元的类型，是数字，是标识符，还是 `+` 运算符，等等。这个枚举跟 jlox 里那个几乎一模一样，索性一口气全写出来。
 
 ^code token-type (2 before, 2 after)
 
-Aside from prefixing all the names with `TOKEN_` (since C tosses enum names in
-the top-level namespace) the only difference is that extra `TOKEN_ERROR` type.
-What's that about?
+除了给所有枚举名都加上 `TOKEN_` 前缀（因为 C 把这些枚举名一股脑儿放进了顶层命名空间），唯一的区别就是多出了一种 `TOKEN_ERROR` 类型。这是做什么用的？
 
-There are only a couple of errors that get detected during scanning:
-unterminated strings and unrecognized characters. In jlox, the scanner reports
-those itself. In clox, the scanner produces a synthetic "error" token for that
-error and passes it over to the compiler. This way, the compiler knows an error
-occurred and can kick off error recovery before reporting it.
+扫描阶段只会发现两类错误，字符串没有闭合，或者遇到了无法识别的字符。在 jlox 里，这些错误由扫描器自己报告。在 clox 里，扫描器专门为出错的地方合成一个“错误”词法单元，交给编译器。这样，编译器就知道出了错，能在报告问题的同时启动错误恢复机制。
 
-The novel part in clox's Token type is how it represents the lexeme. In jlox,
-each Token stored the lexeme as its own separate little Java string. If we did
-that for clox, we'd have to figure out how to manage the memory for those
-strings. That's especially hard since we pass tokens by value
--- multiple tokens could point to the same lexeme string. Ownership gets weird.
+clox 的 Token 类型真正有新意的地方，在于它怎样表示词素。在 jlox 里，每个 Token 都有一个单独的小 Java 字符串来存放词素。如果 clox 也照办，我们就得想办法管理这些字符串占用的内存。偏偏词法单元又是按值传递的，好几个词法单元的副本可能指向同一个词素字符串。究竟归谁管，这就说不清了。
 
-Instead, we use the original source string as our character store. We represent
-a lexeme by a pointer to its first character and the number of characters it
-contains. This means we don't need to worry about managing memory for lexemes at
-all and we can freely copy tokens around. As long as the main source code string
-<span name="outlive">outlives</span> all of the tokens, everything works fine.
+我们的做法是，直接拿原来的源码字符串当作存放字符的地方。一个指向词素首字符的指针，加上词素的长度，就能表示一个词素。这样，我们完全不用操心词素的内存管理，词法单元也可以随意复制。只要源码字符串比所有词法单元都<span name="outlive">活得久</span>，就万事大吉。
 
 <aside name="outlive">
 
-I don't mean to sound flippant. We really do need to think about and ensure that
-the source string, which is created far away over in the "main" module, has a
-long enough lifetime. That's why `runFile()` doesn't free the string until
-`interpret()` finishes executing the code and returns.
+别看我说得轻巧。源码字符串是在相隔老远的“main”模块里创建的，我们确实得认真想清楚，保证它的生命周期足够长。正因如此，`runFile()` 要等到 `interpret()` 执行完代码并返回之后，才释放这个字符串。
 
 </aside>
 
-### Scanning tokens
+### 扫描词法单元 <!-- #scanning-tokens -->
 
-We're ready to scan some tokens. We'll work our way up to the complete
-implementation, starting with this:
+准备就绪，来扫几个词法单元吧。先写下面这一段，再逐步把实现补全。
 
 ^code scan-token
 
-Since each call to this function scans a complete token, we know we are at the
-beginning of a new token when we enter the function. Thus, we set
-`scanner.start` to point to the current character so we remember where the
-lexeme we're about to scan starts.
+每次调用这个函数，都会扫描一个完整的词法单元。因此，进入函数时，就知道又要开始扫描一个新词法单元了。让 `scanner.start` 指向当前字符，记下即将扫描的词素从哪里开始。
 
-Then we check to see if we've reached the end of the source code. If so, we
-return an EOF token and stop. This is a sentinel value that signals to the
-compiler to stop asking for more tokens.
+接着，看看是不是已经到了源码末尾。如果是，就返回一个 EOF 词法单元，结束这次扫描。这是个哨兵值，用来告诉编译器，别再来要新的词法单元了。
 
-If we aren't at the end, we do some... stuff... to scan the next token. But we
-haven't written that code yet. We'll get to that soon. If that code doesn't
-successfully scan and return a token, then we reach the end of the function.
-That must mean we're at a character that the scanner can't recognize, so we
-return an error token for that.
+如果没到末尾，就得做点儿……什么……把下一个词法单元扫出来。那部分代码还没写，马上就来。假如那段代码没能成功扫描并返回一个词法单元，执行就会走到函数末尾。这一定是碰到了扫描器不认识的字符，所以返回一个表示错误的词法单元。
 
-This function relies on a couple of helpers, most of which are familiar from
-jlox. First up:
+这个函数用到了几个辅助函数，大多数都是在 jlox 里见过的老朋友。先看第一个。
 
 ^code is-at-end
 
-We require the source string to be a good null-terminated C string. If the
-current character is the null byte, then we've reached the end.
+我们要求源码字符串是一个规规矩矩以空字符结尾的 C 字符串。当前字符要是值为零的那个字节，就说明已经到头了。
 
-To create a token, we have this constructor-like function:
+创建词法单元，用的是下面这个有点儿像构造器的函数。
 
 ^code make-token
 
-It uses the scanner's `start` and `current` pointers to capture the token's
-lexeme. It sets a couple of other obvious fields then returns the token. It has
-a sister function for returning error tokens.
+它用扫描器的 `start` 和 `current` 两个指针圈定词法单元的词素，再填上其他几个一看就懂的字段，最后返回这个词法单元。它还有个姊妹函数，专门返回错误词法单元。
 
 ^code error-token
 
@@ -368,360 +249,228 @@ a sister function for returning error tokens.
 
 <aside name="axolotl">
 
-This part of the chapter is pretty dry, so here's a picture of an axolotl.
+这一段实在有点儿枯燥，给你看一只墨西哥钝口螈，俗称“六角恐龙”。
 
-<img src="image/scanning-on-demand/axolotl.png" alt="A drawing of an axolotl." />
+<img src="image/scanning-on-demand/axolotl.png" alt="一只挥着手、吐着泡泡的墨西哥钝口螈。" />
 
 </aside>
 
-The only difference is that the "lexeme" points to the error message string
-instead of pointing into the user's source code. Again, we need to ensure that
-the error message sticks around long enough for the compiler to read it. In
-practice, we only ever call this function with C string literals. Those are
-constant and eternal, so we're fine.
+区别只在于，这里的“词素”指向错误消息字符串，跟用户源码里那一段字符无关。同样，我们得保证错误消息留得够久，编译器才有机会读到它。实际上，传给这个函数的都是 C 字符串字面量。它们的内容固定，整个程序运行期间都在，所以没问题。
 
-What we have now is basically a working scanner for a language with an empty
-lexical grammar. Since the grammar has no productions, every character is an
-error. That's not exactly a fun language to program in, so let's fill in the
-rules.
+到这里，扫描器算是有了个雏形，可它还不认识任何词素。先别急着跑！它甚至还没读掉当前字符，碰上非空输入就会在同一个地方反复报错。咱们赶紧把识别词素的规则补上。
 
-## A Lexical Grammar for Lox
+## Lox 的词法规则 <!-- #a-lexical-grammar-for-lox -->
 
-The simplest tokens are only a single character. We recognize those like so:
+最简单的词法单元只有一个字符。识别方法如下。
 
 ^code scan-char (1 before, 2 after)
 
-We read the next character from the source code, and then do a straightforward
-switch to see if it matches any of Lox's one-character lexemes. To read the next
-character, we use a new helper which consumes the current character and returns
-it.
+先从源码里读出下一个字符，再用一条直截了当的 switch 语句，看看它是不是 Lox 的某个单字符词素。读取下一个字符用的是一个新的辅助函数，它读掉当前字符，并把这个字符返回。
 
 ^code advance
 
-Next up are the two-character punctuation tokens like `!=` and `>=`. Each of
-these also has a corresponding single-character token. That means that when we
-see a character like `!`, we don't know if we're in a `!` token or a `!=` until
-we look at the next character too. We handle those like so:
+接下来，是 `!=` 和 `>=` 这样的双字符符号。它们各自都有一个对应的单字符词法单元。也就是说，看到 `!` 这样的字符，还不知道遇到的究竟是 `!` 还是 `!=`，得再往后看一个字符才行。处理方法如下。
 
 ^code two-char (1 before, 1 after)
 
-After consuming the first character, we look for an `=`. If found, we consume it
-and return the corresponding two-character token. Otherwise, we leave the
-current character alone (so it can be part of the *next* token) and return the
-appropriate one-character token.
+读掉第一个字符后，我们看看后面有没有 `=`。如果有，就把它也读掉，返回相应的双字符词法单元。否则，保留当前字符不动（让它能成为*下一个*词法单元的一部分），返回相应的单字符词法单元。
 
-That logic for conditionally consuming the second character lives here:
+根据条件决定是否读掉第二个字符的逻辑，都在这里。
 
 ^code match
 
-If the current character is the desired one, we advance and return `true`.
-Otherwise, we return `false` to indicate it wasn't matched.
+如果当前字符正是我们想要的，就向前走一步，返回 `true`。否则返回 `false`，表示没有匹配上。
 
-Now our scanner supports all of the punctuation-like tokens. Before we get to
-the longer ones, let's take a little side trip to handle characters that aren't
-part of a token at all.
+至此，扫描器已经支持了所有标点和用符号表示的运算符。接着要处理词素更长的词法单元。不过在那之前，先绕个小弯，处理一些压根儿不属于词法单元的字符。
 
-### Whitespace
+### 空白字符 <!-- #whitespace -->
 
-Our scanner needs to handle spaces, tabs, and newlines, but those characters
-don't become part of any token's lexeme. We could check for those inside the
-main character switch in `scanToken()` but it gets a little tricky to ensure
-that the function still correctly finds the next token *after* the whitespace
-when you call it. We'd have to wrap the whole body of the function in a loop or
-something.
+空格、制表符和换行符，扫描器都要处理，但在词法单元之间出现时，它们不会成为任何词素的一部分。我们可以把检查放在 `scanToken()` 里那个处理字符的 switch 语句中。可这样一来，想保证调用一次函数就能正确找出空白字符*之后*的下一个词法单元，会有点儿麻烦。大概得在整个函数体外面套个循环才行。
 
-Instead, before starting the token, we shunt off to a separate function.
+不如在开始扫描词法单元之前，先转去调用一个单独的函数。
 
 ^code call-skip-whitespace (1 before, 1 after)
 
-This advances the scanner past any leading whitespace. After this call returns,
-we know the very next character is a meaningful one (or we're at the end of the
-source code).
+它会让扫描器跳过前面所有的空白。等调用返回，就知道紧接着的那个字符一定有实际意义，或者已经到达源码末尾。
 
 ^code skip-whitespace
 
-It's sort of a separate mini-scanner. It loops, consuming every whitespace
-character it encounters. We need to be careful that it does *not* consume any
-*non*-whitespace characters. To support that, we use this:
+这有点儿像个独立的迷你扫描器。它不停循环，把遇到的空白字符一一读掉。要小心的是，它*绝不能*吃掉任何*非空白*字符。为此，我们用下面的函数。
 
 ^code peek
 
-This simply returns the current character, but doesn't consume it. The previous
-code handles all the whitespace characters except for newlines.
+它只返回当前字符，不把它读掉。先前那段代码已经处理了除换行符以外的各种空白字符。
 
 ^code newline (1 before, 2 after)
 
-When we consume one of those, we also bump the current line number.
+每读掉一个换行符，我们还要把当前行号加一。
 
-### Comments
+### 注释 <!-- #comments -->
 
-Comments aren't technically "whitespace", if you want to get all precise with
-your terminology, but as far as Lox is concerned, they may as well be, so we
-skip those too.
+真要咬文嚼字，注释当然算不上“空白字符”。不过，在 Lox 看来，它们的作用跟空白没什么两样，照样跳过就是了。
 
 ^code comment (1 before, 2 after)
 
-Comments start with `//` in Lox, so as with `!=` and friends, we need a second
-character of lookahead. However, with `!=`, we still wanted to consume the `!`
-even if the `=` wasn't found. Comments are different. If we don't find a second
-`/`, then `skipWhitespace()` needs to not consume the *first* slash either.
+Lox 的注释以 `//` 开头。所以，跟处理 `!=` 等符号一样，我们得往前看到第二个字符。可是，识别 `!=` 时，即使后面没有 `=`，第一个 `!` 也照样得读掉。注释就不一样了。如果没找到第二个 `/`，`skipWhitespace()` 连*第一个*斜杠也不能动。
 
-To handle that, we add:
+为处理这种情况，再加一个函数。
 
 ^code peek-next
 
-This is like `peek()` but for one character past the current one. If the current
-character and the next one are both `/`, we consume them and then any other
-characters until the next newline or the end of the source code.
+它跟 `peek()` 类似，只不过看的是当前字符后面的那个字符。如果当前字符和下一个字符都是 `/`，就读掉它们，接着继续读，直到遇到下一个换行符或到达源码末尾。
 
-We use `peek()` to check for the newline but not consume it. That way, the
-newline will be the current character on the next turn of the outer loop in
-`skipWhitespace()` and we'll recognize it and increment `scanner.line`.
+我们用 `peek()` 检查换行符，却把它留在原处。这样，等 `skipWhitespace()` 外层循环转到下一轮，当前字符就是那个换行符了。现成的代码会认出它，把 `scanner.line` 加一。
 
-### Literal tokens
+### 字面量的词法单元 <!-- #literal-tokens -->
 
-Number and string tokens are special because they have a runtime value
-associated with them. We'll start with strings because they are easy to
-recognize -- they always begin with a double quote.
+数字和字符串这两类词法单元有些特别，因为它们各自对应一个运行时值。先从字符串开始。它很好认，总是以双引号开头。
 
 ^code scan-string (1 before, 1 after)
 
-That calls a new function.
+这里调用了一个新函数。
 
 ^code string
 
-Similar to jlox, we consume characters until we reach the closing quote. We also
-track newlines inside the string literal. (Lox supports multi-line strings.)
-And, as ever, we gracefully handle running out of source code before we find the
-end quote.
+跟 jlox 一样，我们不断读入字符，直到遇到配对的右引号。遇到字符串字面量内部的换行符，也要记得更新行号。（Lox 支持多行字符串。）当然，还得妥善处理没找到右引号就已经把源码读完的情况。
 
-The main change here in clox is something that's *not* present. Again, it
-relates to memory management. In jlox, the Token class had a field of type
-Object to store the runtime value converted from the literal token's lexeme.
+clox 这里最大的变化，藏在一段*没有出现*的代码里。原因又跟内存管理有关。在 jlox 里，Token 类有一个 Object 类型的字段，用来存放由字面量词素转换而来的运行时值。
 
-Implementing that in C would require a lot of work. We'd need some sort of union
-and type tag to tell whether the token contains a string or double value. If
-it's a string, we'd need to manage the memory for the string's character array
-somehow.
+在 C 里实现这一点要费不少劲。我们得用某种联合体，再配上类型标记，才能判断词法单元里装的是字符串还是双精度浮点数。如果是字符串，还得想办法管理存放字符的数组所占的内存。
 
-Instead of adding that complexity to the scanner, we defer <span
-name="convert">converting</span> the literal lexeme to a runtime value until
-later. In clox, tokens only store the lexeme -- the character sequence exactly
-as it appears in the user's source code. Later in the compiler, we'll convert
-that lexeme to a runtime value right when we are ready to store it in the
-chunk's constant table.
+我们不想给扫描器增添这些复杂性，干脆把字面量词素到运行时值的<span name="convert">转换</span>推迟到以后。clox 的词法单元只保存词素，也就是用户在源码里原原本本写下的那串字符。等到了编译器，正准备把值存进字节码块的常量表时，再把词素转换成运行时值。
 
 <aside name="convert">
 
-Doing the lexeme-to-value conversion in the compiler does introduce some
-redundancy. The work to scan a number literal is awfully similar to the work
-required to convert a sequence of digit characters to a number value. But there
-isn't *that* much redundancy, it isn't in anything performance critical, and it
-keeps our scanner simpler.
+把词素到值的转换留给编译器，确实会有些重复劳动。扫描数字字面量的工作，跟把一串数字字符转换成数值的工作像极了。不过，重复的部分也没*那么*多，又不在对性能至关重要的地方。换来一个更简单的扫描器，值得。
 
 </aside>
 
-Next up, numbers. Instead of adding a switch case for each of the ten digits
-that can start a number, we handle them here:
+接下来是数字。数字字面量可以用十个数字字符中的任意一个开头。我们不用给每个都写一个 switch 分支，直接在这里一起处理。
 
 ^code scan-number (1 before, 2 after)
 
-That uses this obvious utility function:
+用到的这个小工具函数一目了然。
 
 ^code is-digit
 
-We finish scanning the number using this:
+剩下的部分交给这个函数扫完。
 
 ^code number
 
-It's virtually identical to jlox's version except, again, we don't convert the
-lexeme to a double yet.
+跟 jlox 的版本几乎一模一样，区别仍然在于，这里还不把词素转换成双精度浮点数。
 
-## Identifiers and Keywords
+## 标识符与关键字 <!-- #identifiers-and-keywords -->
 
-The last batch of tokens are identifiers, both user-defined and reserved. This
-section should be fun -- the way we recognize keywords in clox is quite
-different from how we did it in jlox, and touches on some important data
-structures.
+最后一批是标识符，既包括用户自己起的名字，也包括语言的保留字。这一节应该会挺有意思。clox 识别关键字的办法跟 jlox 大不相同，还会涉及几种重要的数据结构。
 
-First, though, we have to scan the lexeme. Names start with a letter or
-underscore.
+不过，首先得把词素扫出来。名字以字母或下划线开头。
 
 ^code scan-identifier (1 before, 1 after)
 
-We recognize those using this:
+我们这样来识别它们。
 
 ^code is-alpha
 
-Once we've found an identifier, we scan the rest of it here:
+一旦找到标识符的开头，就在这里扫完余下的部分。
 
 ^code identifier
 
-After the first letter, we allow digits too, and we keep consuming alphanumerics
-until we run out of them. Then we produce a token with the proper type.
-Determining that "proper" type is the unique part of this chapter.
+第一个字符之后，数字也允许出现。我们不断读入字母、下划线和数字，直到遇到别的字符，再生成一个类型恰当的词法单元。怎么判断哪个类型才“恰当”，正是本章的独到之处。
 
 ^code identifier-type
 
-Okay, I guess that's not very exciting yet. That's what it looks like if we
-have no reserved words at all. How should we go about recognizing keywords? In
-jlox, we stuffed them all in a Java Map and looked them up by name. We don't
-have any sort of hash table structure in clox, at least not yet.
+好吧，眼下看着好像还没什么意思。要是一个保留字都没有，代码就是这个样子。该怎么识别关键字呢？在 jlox 里，我们把它们全塞进一张 Java Map，按名字查找。可 clox 里还没有任何像哈希表这样的数据结构，至少现在没有。
 
-A hash table would be overkill anyway. To look up a string in a hash <span
-name="hash">table</span>, we need to walk the string to calculate its hash code,
-find the corresponding bucket in the hash table, and then do a
-character-by-character equality comparison on any string it happens to find
-there.
+再说，用哈希表也未免大材小用。要在哈希<span name="hash">表</span>里查找一个字符串，得先遍历一遍字符串，算出它的哈希值，再找到表中对应的桶。要是桶里碰巧有字符串，还得逐个字符比较，看看是否相等。
 
 <aside name="hash">
 
-Don't worry if this is unfamiliar to you. When we get to [building our own hash
-table from scratch][hash], we'll learn all about it in exquisite detail.
+没听说过这些也别担心。等到[从零开始自己写哈希表][hash]时，咱们会把每一处细节都讲个透。
 
 [hash]: hash-tables.html
 
 </aside>
 
-Let's say we've scanned the identifier "gorgonzola". How much work *should* we
-need to do to tell if that's a reserved word? Well, no Lox keyword starts with
-"g", so looking at the first character is enough to definitively answer no.
-That's a lot simpler than a hash table lookup.
+假设我们刚扫出了标识符“gorgonzola”。要判断它是不是保留字，*应该*费多少工夫？嗯，Lox 里没有一个关键字以“g”开头，所以只看第一个字符，就能斩钉截铁地说，不是。这可比查哈希表简单多了。
 
-What about "cardigan"? We do have a keyword in Lox that starts with "c":
-"class". But the second character in "cardigan", "a", rules that out. What about
-"forest"? Since "for" is a keyword, we have to go farther in the string before
-we can establish that we don't have a reserved word. But, in most cases, only a
-character or two is enough to tell we've got a user-defined name on our hands.
-We should be able to recognize that and fail fast.
+那“cardigan”呢？Lox 里倒真有个以“c”开头的关键字“class”。不过，“cardigan”的第二个字符“a”就足以排除它。“forest”又如何？因为“for”是个关键字，我们得多看几个字符才能断定它不是保留字。不过，大多数时候，只看一两个字符，就知道手里拿到的是个用户自定义的名字。我们应该能及时察觉这一点，尽早结束匹配。
 
-Here's a visual representation of that branching character-inspection logic:
+把这套逐个检查字符、按结果走向不同分支的逻辑画出来，就是下面这幅图。
 
 <span name="down"></span>
 
-<img src="image/scanning-on-demand/keywords.png" alt="A trie that contains all of Lox's keywords." />
+<img src="image/scanning-on-demand/keywords.png" alt="一棵包含 Lox 全部关键字的字典树。" />
 
 <aside name="down">
 
-Read down each chain of nodes and you'll see Lox's keywords emerge.
+顺着每一串节点往下读，Lox 的关键字就一个个显出来了。
 
 </aside>
 
-We start at the root node. If there is a child node whose letter matches the
-first character in the lexeme, we move to that node. Then repeat for the next
-letter in the lexeme and so on. If at any point the next letter in the lexeme
-doesn't match a child node, then the identifier must not be a keyword and we
-stop. If we reach a double-lined box, and we're at the last character of the
-lexeme, then we found a keyword.
+从根节点出发。要是某个子节点上的字母跟词素的首字符匹配，就移到那个节点。然后拿词素的下一个字母重复这个过程，依次往下走。只要有一步，词素里的下一个字母跟任何子节点都对不上，这个标识符就一定不是关键字，可以停了。如果走到了一个双线框，而此时恰好读到词素的最后一个字符，那就找到了一个关键字。
 
-### Tries and state machines
+### 字典树与状态机 <!-- #tries-and-state-machines -->
 
-This tree diagram is an example of a thing called a <span
-name="trie">[**trie**][trie]</span>. A trie stores a set of strings. Most other
-data structures for storing strings contain the raw character arrays and then
-wrap them inside some larger construct that helps you search faster. A trie is
-different. Nowhere in the trie will you find a whole string.
+这张树形图展示的，就是所谓的<span name="trie">[**字典树**][trie]</span>（trie，也叫前缀树）。字典树存放的是一组字符串。其他用来存放字符串的数据结构，大多把原始字符数组整个儿保留下来，再在外面包上一层更大的结构来加快查找。字典树很不一样。你翻遍整棵树，也找不到一条完整存放的字符串。
 
 [trie]: https://en.wikipedia.org/wiki/Trie
 
 <aside name="trie">
 
-"Trie" is one of the most confusing names in CS. Edward Fredkin yanked it out of
-the middle of the word "retrieval", which means it should be pronounced like
-"tree". But, uh, there is already a pretty important data structure pronounced
-"tree" *which tries are a special case of*, so unless you never speak of these
-things out loud, no one can tell which one you're talking about. Thus, people
-these days often pronounce it like "try" to avoid the headache.
+“trie”算得上计算机科学里最让人犯迷糊的名字之一。爱德华·弗雷德金（Edward Fredkin）从“retrieval”（检索）中间截出了这几个字母，照说应该读成“tree”。可是，呃，已经有个相当重要的数据结构叫“tree”（树）了，而且*字典树还偏偏就是树的一种*。除非你只写不说，否则谁知道你说的是哪个？为了免去这个麻烦，如今人们常把“trie”读成“try”。
 
 </aside>
 
-Instead, each string the trie "contains" is represented as a *path* through the
-tree of character nodes, as in our traversal above. Nodes that match the last
-character in a string have a special marker -- the double lined boxes in the
-illustration. That way, if your trie contains, say, "banquet" and "ban", you are
-able to tell that it does *not* contain "banque" -- the "e" node won't have that
-marker, while the "n" and "t" nodes will.
+字典树“包含”的每个字符串，都由穿过一个个字符节点的一条*路径*表示，就像我们刚才走的那样。跟某个字符串末字符匹配的节点上，有一个特殊的标记，也就是图里的双线框。假设字典树里存了“banquet”和“ban”，凭这个标记，你就能看出它*没有*存“banque”。因为“n”和“t”节点上有标记，“e”节点上却没有。
 
-Tries are a special case of an even more fundamental data structure: a
-[**deterministic finite automaton**][dfa] (**DFA**). You might also know these
-by other names: **finite state machine**, or just **state machine**. State
-machines are rad. They end up useful in everything from [game
-programming][state] to implementing networking protocols.
+也可以把字典树看作一种[**确定性有限自动机**][dfa]（deterministic finite automaton，简称 **DFA**）。它属于**有限状态机**，也就是我们常说的**状态机**。状态机可好用啦。从[游戏编程][state]到网络协议的实现，到处都能派上用场。
 
 [dfa]: https://en.wikipedia.org/wiki/Deterministic_finite_automaton
 [state]: http://gameprogrammingpatterns.com/state.html
 
-In a DFA, you have a set of *states* with *transitions* between them, forming a
-graph. At any point in time, the machine is "in" exactly one state. It gets to
-other states by following transitions. When you use a DFA for lexical analysis,
-each transition is a character that gets matched from the string. Each state
-represents a set of allowed characters.
+DFA 里有一组*状态*，状态之间由*转移*连接起来，构成一张图。任一时刻，自动机都恰好“处在”一个状态里。所谓“确定性”，是说给定当前状态和下一个输入字符，接下来往哪儿走就唯一确定了。用 DFA 做词法分析时，每次转移都对应着从输入字符串里匹配到的一个字符。当前状态决定了接下来可以接受哪些字符。
 
-Our keyword tree is exactly a DFA that recognizes Lox keywords. But DFAs are
-more powerful than simple trees because they can be arbitrary *graphs*.
-Transitions can form cycles between states. That lets you recognize arbitrarily
-long strings. For example, here's a DFA that recognizes number literals:
+刚才的关键字树恰好就是一台识别 Lox 关键字的 DFA。不过，DFA 比简单的树更强大，因为它可以是任意的*图*。状态之间的转移能形成环，借此就可以识别任意长的字符串。比如，下面这台 DFA 能识别数字字面量。
 
 <span name="railroad"></span>
 
-<img src="image/scanning-on-demand/numbers.png" alt="A syntax diagram that recognizes integer and floating point literals." />
+<img src="image/scanning-on-demand/numbers.png" alt="整数部分和小数部分都能循环读取数字。读完整数部分也可以直接结束。" />
+
+<div class="figure-caption">上面的回环表示可以继续读数字，下面的捷径表示可以略过小数点和整个小数部分。</div>
 
 <aside name="railroad">
 
-This style of diagram is called a [**syntax diagram**][syntax diagram] or the
-more charming **railroad diagram**. The latter name is because it looks
-something like a switching yard for trains.
+这种图叫作[**语法图**][syntax diagram]（syntax diagram），还有个更可爱的名字，叫**铁路图**（railroad diagram）。后一个名字来自它的模样，看着有点儿像铁路编组站里纵横交错的道岔。
 
-Back before Backus-Naur Form was a thing, this was one of the predominant ways
-of documenting a language's grammar. These days, we mostly use text, but there's
-something delightful about the official specification for a *textual language*
-relying on an *image*.
+在巴科斯–瑙尔范式问世以前，这是记录一门语言的文法的主要方式之一。如今，我们大多用文字。不过，一门*文本语言*的正式规范却要依靠*图画*来表达，想想还挺有趣的。
 
 [syntax diagram]: https://en.wikipedia.org/wiki/Syntax_diagram
 
 </aside>
 
-I've collapsed the nodes for the ten digits together to keep it more readable,
-but the basic process works the same -- you work through the path, entering
-nodes whenever you consume a corresponding character in the lexeme. If we were
-so inclined, we could construct one big giant DFA that does *all* of the lexical
-analysis for Lox, a single state machine that recognizes and spits out all of
-the tokens we need.
+为了看得清楚些，我把十个数字的节点合在了一起。基本过程仍然一样。沿着路径往前走，每从词素里读掉一个匹配的字符，就进入相应的节点。要是乐意，我们甚至可以构造一台巨大的 DFA，包办 Lox 的*全部*词法分析。只用这一台状态机，就能识别并生成所需的所有词法单元。
 
-However, crafting that mega-DFA by <span name="regex">hand</span> would be
-challenging. That's why [Lex][] was created. You give it a simple textual
-description of your lexical grammar -- a bunch of regular expressions -- and it
-automatically generates a DFA for you and produces a pile of C code that
-implements it.
+不过，<span name="regex">手工</span>打造这么一台巨型 DFA 可不容易。[Lex][lex] 正是为此而生的。你只需用简洁的文本描述自己的词法规则，也就是写一组正则表达式，它就能自动为你生成一台 DFA，再输出一大段实现这台自动机的 C 代码。
 
 [lex]: https://en.wikipedia.org/wiki/Lex_(software)
 
 <aside name="regex">
 
-This is also how most regular expression engines in programming languages and
-text editors work under the hood. They take your regex string and convert it to
-a DFA, which they then use to match strings.
+编程语言和文本编辑器里的正则表达式引擎，许多也借助有限自动机来工作。其中一类实现会把你写的正则表达式转换成 DFA，再用它去匹配字符串。
 
-If you want to learn the algorithm to convert a regular expression into a DFA,
-[the dragon book][dragon] has you covered.
+要想了解把正则表达式转换成 DFA 的算法，可以翻翻[《编译原理》][dragon]（“龙书”）。
 
 [dragon]: https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools
 
 </aside>
 
-We won't go down that road. We already have a perfectly serviceable hand-rolled
-scanner. We just need a tiny trie for recognizing keywords. How should we map
-that to code?
+我们就不走那条路了。手写的扫描器已经相当好用，现在只差一棵识别关键字的小字典树。怎么把这棵树翻译成代码呢？
 
-The absolute simplest <span name="v8">solution</span> is to use a switch
-statement for each node with cases for each branch. We'll start with the root
-node and handle the easy keywords.
+最简单的<span name="v8">办法</span>，就是每个节点写一条 switch 语句，节点下面每条分支占一个 case。我们从根节点开始，先处理容易的几个关键字。
 
 <aside name="v8">
 
-Simple doesn't mean dumb. The same approach is [essentially what V8 does][v8],
-and that's currently one of the world's most sophisticated, fastest language
-implementations.
+简单可不等于笨。[V8 用的基本上也是这个办法][v8]，而它可是当今世界上最精巧、运行最快的语言实现之一。
 
 [v8]: https://github.com/v8/v8/blob/e77eebfe3b747fb315bd3baad09bec0953e53e68/src/parsing/scanner.cc#L1643
 
@@ -729,66 +478,41 @@ implementations.
 
 ^code keywords (1 before, 1 after)
 
-These are the initial letters that correspond to a single keyword. If we see an
-"s", the only keyword the identifier could possibly be is `super`. It might not
-be, though, so we still need to check the rest of the letters too. In the tree
-diagram, this is basically that straight path hanging off the "s".
+这些首字母各自只对应一个关键字。比如，看到“s”，这个标识符如果是关键字，就只可能是 `super`。当然，它也可能根本就不是关键字，所以还得核对余下的字母。对应到树形图里，就是从“s”下面垂下来的那条直线。
 
-We won't roll a switch for each of those nodes. Instead, we have a utility
-function that tests the rest of a potential keyword's lexeme.
+没必要给直线上每个节点都写一条 switch。我们用一个工具函数，检查候选关键字余下的那部分词素。
 
 ^code check-keyword
 
-We use this for all of the unbranching paths in the tree. Once we've found a
-prefix that could only be one possible reserved word, we need to verify two
-things. The lexeme must be exactly as long as the keyword. If the first letter
-is "s", the lexeme could still be "sup" or "superb". And the remaining
-characters must match exactly -- "supar" isn't good enough.
+树里所有不分叉的路径都可以这么处理。只要前缀已经把可能的保留字缩小到了一个，就只剩两件事要核实。首先，词素跟关键字的长度得一模一样。第一个字母是“s”，词素也可能是“sup”或“superb”。其次，余下的字符得个个对得上，写成“supar”也不行。
 
-If we do have the right number of characters, and they're the ones we want, then
-it's a keyword, and we return the associated token type. Otherwise, it must be a
-normal identifier.
+如果字符个数正确，字符也都正是我们要找的，那就是关键字，返回它对应的词法单元类型。否则，一定是个普通标识符。
 
-We have a couple of keywords where the tree branches again after the first
-letter. If the lexeme starts with "f", it could be `false`, `for`, or `fun`. So
-we add another switch for the branches coming off the "f" node.
+还有几个关键字，读完第一个字母后，树又分叉了。词素以“f”开头，就可能是 `false`、`for` 或 `fun`。所以，我们再加一条 switch 语句，处理从“f”节点分出来的几条路。
 
 ^code keyword-f (1 before, 1 after)
 
-Before we switch, we need to check that there even *is* a second letter. "f" by
-itself is a valid identifier too, after all. The other letter that branches is
-"t".
+执行这个 switch 之前，还得先检查一下，到底*有没有*第二个字母。毕竟，单独一个“f”也是合法的标识符。另一个会分叉的首字母是“t”。
 
 ^code keyword-t (1 before, 1 after)
 
-That's it. A couple of nested `switch` statements. Not only is this code <span
-name="short">short</span>, but it's very, very fast. It does the minimum amount
-of work required to detect a keyword, and bails out as soon as it can tell the
-identifier will not be a reserved one.
+就这些，几条嵌套的 `switch` 语句。这段代码既<span name="short">短小</span>，跑起来又非常、非常快。为了认出关键字，它只做非做不可的工作。一旦能确定标识符不可能是保留字，立刻收手。
 
-And with that, our scanner is complete.
+至此，扫描器就写完了。
 
 <aside name="short">
 
-We sometimes fall into the trap of thinking that performance comes from
-complicated data structures, layers of caching, and other fancy optimizations.
-But, many times, all that's required is to do less work, and I often find that
-writing the simplest code I can is sufficient to accomplish that.
+我们有时会走进一个误区，以为高性能得靠复杂的数据结构、层层叠叠的缓存，以及其他花哨的优化。可许多时候，只要少做点儿事就够了。我常常发现，尽量把代码写得简单些，恰好就能达到这个目的。
 
 </aside>
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Many newer languages support [**string interpolation**][interp]. Inside a
-    string literal, you have some sort of special delimiters -- most commonly
-    `${` at the beginning and `}` at the end. Between those delimiters, any
-    expression can appear. When the string literal is executed, the inner
-    expression is evaluated, converted to a string, and then merged with the
-    surrounding string literal.
+1.  许多较新的语言都支持[**字符串插值**][interp]（string interpolation）。你可以在字符串字面量里放入任意表达式，用一对特殊的分隔符括起来。最常见的写法是以 `${` 开头、以 `}` 结尾。对字符串字面量求值时，先算出其中表达式的值，把结果转换成字符串，再跟周围的字面文本拼起来。
 
-    For example, if Lox supported string interpolation, then this...
+    假如 Lox 支持字符串插值，那么下面这段代码……
 
     ```lox
     var drink = "Tea";
@@ -797,50 +521,37 @@ writing the simplest code I can is sufficient to accomplish that.
     print "${drink} will be ready in ${steep + cool} minutes.";
     ```
 
-    ...would print:
+    ……就会打印出这样的结果。
 
     ```text
     Tea will be ready in 6 minutes.
     ```
 
-    What token types would you define to implement a scanner for string
-    interpolation? What sequence of tokens would you emit for the above string
-    literal?
+    要让扫描器支持字符串插值，你会定义哪些词法单元类型？对于上面那个字符串字面量，扫描器会输出怎样的词法单元序列？
 
-    What tokens would you emit for:
+    碰到下面这个字符串，又会输出哪些词法单元？
 
     ```text
     "Nested ${"interpolation?! Are you ${"mad?!"}"}"
     ```
 
-    Consider looking at other language implementations that support
-    interpolation to see how they handle it.
+    不妨看看其他支持插值的语言是怎么实现的。
 
-2.  Several languages use angle brackets for generics and also have a `>>` right
-    shift operator. This led to a classic problem in early versions of C++:
+2.  有好几门语言既用尖括号表示泛型，又有一个右移运算符 `>>`。这在早期版本的 C++ 里引出了一个经典问题。
 
     ```c++
     vector<vector<string>> nestedVectors;
     ```
 
-    This would produce a compile error because the `>>` was lexed to a single
-    right shift token, not two `>` tokens. Users were forced to avoid this by
-    putting a space between the closing angle brackets.
+    这段代码会引发编译错误，因为词法分析把 `>>` 识别成了一个右移词法单元，而程序员想写的是两个 `>` 词法单元。为了绕过这个问题，用户只好在两个右尖括号之间加个空格。
 
-    Later versions of C++ are smarter and can handle the above code. Java and C#
-    never had the problem. How do those languages specify and implement this?
+    后来的 C++ 聪明多了，能处理上面这段代码。Java 和 C# 则从来没有这个问题。这几门语言是怎么规定、又是怎么实现的？
 
-3.  Many languages, especially later in their evolution, define "contextual
-    keywords". These are identifiers that act like reserved words in some
-    contexts but can be normal user-defined identifiers in others.
+3.  许多语言，尤其是演进到后期的语言，会定义一些“上下文关键字”。这些标识符只在某些上下文中充当保留字，在其他地方仍可用作普通的用户自定义标识符。
 
-    For example, `await` is a keyword inside an `async` method in C#, but
-    in other methods, you can use `await` as your own identifier.
+    比如在 C# 里，`await` 在 `async` 方法内部是关键字，可在其他方法里，完全可以拿 `await` 来给自己的东西起名字。
 
-    Name a few contextual keywords from other languages, and the context where
-    they are meaningful. What are the pros and cons of having contextual
-    keywords? How would you implement them in your language's front end if you
-    needed to?
+    请举出其他语言中的几个上下文关键字，说明它们分别在哪些上下文里有特殊含义。引入上下文关键字有什么利弊？如果你自己的语言也需要它们，你会怎样在前端实现？
 
 [interp]: https://en.wikipedia.org/wiki/String_interpolation
 

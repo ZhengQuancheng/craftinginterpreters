@@ -1,4 +1,3 @@
-import '../util/text.dart';
 import 'code_tag.dart';
 import 'location.dart';
 import 'source_file.dart';
@@ -55,13 +54,13 @@ class Snippet {
     if (html != null) result.add(html);
 
     if (removed.isNotEmpty && added.isNotEmpty) {
-      result.add('replace ${removed.length} line${pluralize(removed)}');
+      result.add('替换 ${removed.length} 行');
     } else if (removed.isNotEmpty && added.isEmpty) {
-      result.add('remove ${removed.length} line${pluralize(removed)}');
+      result.add('删除 ${removed.length} 行');
     }
 
     if (addedComma != null) {
-      result.add('add <em>&ldquo;,&rdquo;</em> to previous line');
+      result.add('在上一行末尾加上 <em>&ldquo;,&rdquo;</em>');
     }
 
     return result;
@@ -76,11 +75,11 @@ class Snippet {
     var changes = [
       ?xml,
       if (removed.isNotEmpty && added.isNotEmpty)
-        'replace ${removed.length} line${pluralize(removed)}'
+        '替换 ${removed.length} 行'
       else if (removed.isNotEmpty && added.isEmpty)
-        'remove ${removed.length} line${pluralize(removed)}',
+        '删除 ${removed.length} 行',
       if (addedComma != null)
-        'add <location-comma>&ldquo;,&rdquo;</location-comma> to previous line',
+        '在上一行末尾加上 <location-comma>&ldquo;,&rdquo;</location-comma>',
     ].map((change) => '<location-change>$change</location-change>');
 
     if (changes.isNotEmpty) {

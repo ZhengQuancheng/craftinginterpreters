@@ -10,7 +10,7 @@ body {
   background: shared.$dark url('image/background.png')
       top center / 100% auto no-repeat;
   color: #222;
-  font: normal 16px/24px shared.$serif;
+  font: normal 16px/1.8 shared.$serif;
 }
 
 a {
@@ -42,6 +42,25 @@ header {
   border-bottom: solid 1px shared.$warm-4;
 }
 
+header .title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 5% 24px;
+  font: 600 16px/1.5 shared.$nav;
+
+  h1 {
+    color: shared.$primary;
+    font-size: clamp(20px, 4vw, 32px);
+  }
+
+  small {
+    font-size: 0.55em;
+    font-weight: 400;
+    color: shared.$warm-dark;
+  }
+}
+
 main {
   margin: 0 shared.$col;
 }
@@ -61,7 +80,7 @@ div.intro {
   blockquote {
     flex-basis: 40%;
     margin: 0 shared.$col 0 0;
-    font: italic 28px/42px shared.$serif;
+    font: normal 26px/42px shared.$serif;
   }
 
   div.text {
@@ -77,7 +96,7 @@ p + p {
 .format {
   margin: 0 -12px 24px -12px;
   padding: 12px 12px 8px 12px;
-  height: 244px;
+  min-height: 244px;
 
   box-sizing: border-box;
   background: shared.$lighter;
@@ -158,7 +177,7 @@ a.action:hover {
 }
 
   h3 {
-    font: italic 24px/24px shared.$serif;
+    font: 600 22px/1.5 shared.$serif;
     margin: 12px 0;
   }
 
@@ -213,7 +232,8 @@ footer {
 
     blockquote {
       display: block;
-      font: italic 24px/36px shared.$serif;
+      margin-right: 0;
+      font: normal 21px/1.65 shared.$serif;
     }
 
     div.text {
@@ -224,13 +244,33 @@ footer {
 
   .format {
     margin-bottom: 12px;
-    height: auto;
+    min-height: 0;
     background-blend-mode: lighten;
   }
 
   .format-info {
     display: block;
     width: 100%;
+  }
+
+  .format-info tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+
+    td {
+      flex: 1 0 auto;
+      padding: 0;
+    }
+
+    td + td {
+      padding-left: 0;
+    }
+
+    a.action {
+      padding: 4px;
+      font-size: 15px;
+    }
   }
 
   .format.print { background-color: #a6a29f; }

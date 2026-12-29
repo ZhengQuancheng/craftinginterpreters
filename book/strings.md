@@ -1,486 +1,326 @@
-> "Ah? A small aversion to menial labor?" The doctor cocked an eyebrow.
-> "Understandable, but misplaced. One should treasure those hum-drum
-> tasks that keep the body occupied but leave the mind and heart unfettered."
+> “哦？不大喜欢干粗活儿？”医生扬起一边眉毛。“可以理解，不过你想岔了。那些平淡乏味的活计，其实最该珍惜。它们让手脚有事可做，却让心和脑子都自由自在。”
 >
-> <cite>Tad Williams, <em>The Dragonbone Chair</em></cite>
+> <cite>泰德·威廉斯，<em>《龙骨椅》</em></cite>
 
-Our little VM can represent three types of values right now: numbers, Booleans,
-and `nil`. Those types have two important things in common: they're immutable
-and they're small. Numbers are the largest, and they still fit into two 64-bit
-words. That's a small enough price that we can afford to pay it for all values,
-even Booleans and nils which don't need that much space.
+我们的小虚拟机目前能表示三种值，数字、布尔值和 `nil`。它们有两个重要的共同点，都不可变，个头也都很小。最大的是数字，连同类型信息一起，两个 64 位的机器字就装得下。哪怕布尔值和 nil 根本用不了这么多空间，按这个大小给每个值都预留一份，咱们也还负担得起。
 
-Strings, unfortunately, are not so petite. There's no maximum length for a
-string. Even if we were to artificially cap it at some contrived limit like
-<span name="pascal">255</span> characters, that's still too much memory to spend
-on every single value.
+可惜，字符串就没这么娇小了。Lox 没有给字符串长度规定上限。即便硬给它安一个上限，比如 <span name="pascal">255</span> 个字符，要是每个值都得预留这么多内存，也还是太奢侈。
 
 <aside name="pascal">
 
-UCSD Pascal, one of the first implementations of Pascal, had this exact limit.
-Instead of using a terminating null byte to indicate the end of the string like
-C, Pascal strings started with a length value. Since UCSD used only a single
-byte to store the length, strings couldn't be any longer than 255 characters.
+Pascal 最早的实现之一 UCSD Pascal，用的上限恰好就是这个数。C 用末尾的空字符标明字符串到此结束，Pascal 的字符串则在开头记录长度。UCSD 只用一个字节来存长度，所以字符串最多只能有 255 个字符。
 
-<img src="image/strings/pstring.png" alt="The Pascal string 'hello' with a length byte of 5 preceding it." />
+<img src="image/strings/pstring.png" alt="Pascal 字符串 hello 的五个字符之前，有一个值为 5 的长度字节。" />
 
 </aside>
 
-We need a way to support values whose sizes vary, sometimes greatly. This is
-exactly what dynamic allocation on the heap is designed for. We can allocate as
-many bytes as we need. We get back a pointer that we'll use to keep track of the
-value as it flows through the VM.
+我们需要一种办法来支持大小不一、有时甚至相差悬殊的值。在堆上动态分配内存，正是为了做这样的事。需要多少字节，就分配多少字节。分配后得到一个指针，以后这个值在虚拟机里流转时，我们就靠它来跟踪。
 
-## Values and Objects
+## 值与对象 <!-- #values-and-objects -->
 
-Using the heap for larger, variable-sized values and the stack for smaller,
-atomic ones leads to a two-level representation. Every Lox value that you can
-store in a variable or return from an expression will be a Value. For small,
-fixed-size types like numbers, the payload is stored directly inside the Value
-struct itself.
+个头大、长度可变的数据放在堆上，个头小、大小固定的数据就地存放，这就形成了一套分两层的表示方式。凡是能存进变量，或者由表达式求值得到的 Lox 值，都用一个 Value 表示。对于数字这样小巧、大小固定的类型，实际数据就直接放在 Value 结构体里。
 
-If the object is larger, its data lives on the heap. Then the Value's payload is
-a *pointer* to that blob of memory. We'll eventually have a handful of
-heap-allocated types in clox: strings, instances, functions, you get the idea.
-Each type has its own unique data, but there is also state they all share that
-[our future garbage collector][gc] will use to manage their memory.
+如果对象个头比较大，就把数据存放在堆上。此时，Value 的载荷是一枚指向那块内存的*指针*。clox 最终会有好几种在堆上分配的类型，比如字符串、实例、函数，诸如此类。每种类型都有特有的数据，也都要保存一些共同的状态，供[以后要写的垃圾回收器][gc]管理它们占用的内存。
 
-<img src="image/strings/value.png" class="wide" alt="Field layout of number and obj values." />
+<img src="image/strings/value.png" class="wide" alt="两个 Value 的开头都是类型标签和填充，后半段一个直接保存 double，另一个保存指向堆上对象的指针。" />
 
 [gc]: garbage-collection.html
 
-We'll call this common representation <span name="short">"Obj"</span>. Each Lox
-value whose state lives on the heap is an Obj. We can thus use a single new
-ValueType case to refer to all heap-allocated types.
+我们把对象共有的这部分表示叫作<span name="short">“Obj”</span>。每一个把实际状态放在堆上的 Lox 值，都对应一个 Obj。这样，在 ValueType 里只需新增一个枚举项，就能涵盖所有在堆上分配的类型。
 
 <aside name="short">
 
-"Obj" is short for "object", natch.
+“Obj”嘛，当然是“object”（对象）的缩写。
 
 </aside>
 
 ^code val-obj (1 before, 1 after)
 
-When a Value's type is `VAL_OBJ`, the payload is a pointer to the heap memory,
-so we add another case to the union for that.
+当 Value 的类型是 `VAL_OBJ` 时，载荷是指向堆内存的指针。所以，得给联合体添一个相应的字段。
 
 ^code union-object (1 before, 1 after)
 
-As we did with the other value types, we crank out a couple of helpful macros
-for working with Obj values.
+跟其他值类型一样，我们也给 Obj 值配上几个好用的宏。
 
 ^code is-obj (1 before, 2 after)
 
-This evaluates to `true` if the given Value is an Obj. If so, we can use this:
+如果给定的 Value 表示一个 Obj，这个宏的求值结果就是 `true`。这时，就可以用下面这个宏。
 
 ^code as-obj (2 before, 1 after)
 
-It extracts the Obj pointer from the value. We can also go the other way.
+它从值里取出指向 Obj 的指针。反过来也行。
 
 ^code obj-val (1 before, 2 after)
 
-This takes a bare Obj pointer and wraps it in a full Value.
+这个宏接收一个光秃秃的 Obj 指针，把它包装成一个完整的 Value。
 
-## Struct Inheritance
+## 结构体继承 <!-- #struct-inheritance -->
 
-Every heap-allocated value is an Obj, but <span name="objs">Objs</span> are
-not all the same. For strings, we need the array of characters. When we get to
-instances, they will need their data fields. A function object will need its
-chunk of bytecode. How do we handle different payloads and sizes? We can't use
-another union like we did for Value since the sizes are all over the place.
+在堆上分配的值都是 Obj，可这些 <span name="objs">Obj</span> 彼此并不都一样。字符串需要一个字符数组。等讲到实例，实例得有自己的数据字段。函数对象则需要一块字节码。载荷各异，大小也不一，怎么办？要是像 Value 那样用一个联合体包打天下，每个对象都得照最大的那种预留空间，太浪费了。
 
 <aside name="objs">
 
-No, I don't know how to pronounce "objs" either. Feels like there should be a
-vowel in there somewhere.
+别问我，我也不知道“objs”该怎么念。总觉得中间哪儿应该再塞个元音进去。
 
 </aside>
 
-Instead, we'll use another technique. It's been around for ages, to the point
-that the C specification carves out specific support for it, but I don't know
-that it has a canonical name. It's an example of [*type punning*][pun], but that
-term is too broad. In the absence of any better ideas, I'll call it **struct
-inheritance**, because it relies on structs and roughly follows how
-single-inheritance of state works in object-oriented languages.
+这里要换一种技术。它已经流传了很久，久到 C 语言规范里专门有条文为它提供保障。我却不知道它有没有个公认的名字。它算是[类型双关][pun]（type punning）的一个例子，不过这个说法范围太广。暂时想不出更好的，姑且叫它**结构体继承**（struct inheritance）吧。因为它靠的是结构体，做法也有点儿像面向对象语言里通过单继承来继承状态。
 
 [pun]: https://en.wikipedia.org/wiki/Type_punning
 
-Like a tagged union, each Obj starts with a tag field that identifies what kind
-of object it is -- string, instance, etc. Following that are the payload fields.
-Instead of a union with cases for each type, each type is its own separate
-struct. The tricky part is how to treat these structs uniformly since C has no
-concept of inheritance or polymorphism. I'll explain that soon, but first lets
-get the preliminary stuff out of the way.
+跟带标签的联合体一样，每个 Obj 开头都有一个标签字段，标明它是哪一类对象，字符串、实例，等等。后面跟着的是载荷字段。这回，每种类型各有一个单独的结构体，不再共用一个联合体。难就难在，C 没有继承或多态的概念，怎么才能统一处理这些结构体呢？很快就会讲到。先做点儿准备工作。
 
-The name "Obj" itself refers to a struct that contains the state shared across
-all object types. It's sort of like the "base class" for objects. Because of
-some cyclic dependencies between values and objects, we forward-declare it in
-the "value" module.
+“Obj”这个名字本身指的是一个结构体，里面存放着所有对象类型共有的状态。它有点儿像对象的“基类”。由于值和对象之间存在循环依赖，我们先在“value”模块里给它加一条前向声明。
 
 ^code forward-declare-obj (2 before, 1 after)
 
-And the actual definition is in a new module.
+真正的定义放到一个新模块里。
 
 ^code object-h
 
-Right now, it contains only the type tag. Shortly, we'll add some other
-bookkeeping information for memory management. The type enum is this:
+目前，它只含有类型标签。过一会儿，还会加上内存管理所需的其他记录信息。类型枚举如下。
 
 ^code obj-type (1 before, 2 after)
 
-Obviously, that will be more useful in later chapters after we add more
-heap-allocated types. Since we'll be accessing these tag types frequently, it's
-worth making a little macro that extracts the object type tag from a given
-Value.
+显然，等后面几章再加上几种在堆上分配的类型，这个枚举才会更有用。因为我们会频繁访问类型标签，值得写个小宏，专门从给定的 Value 里取出对象的类型标签。
 
 ^code obj-type-macro (1 before, 2 after)
 
-That's our foundation.
+地基就这样打好了。
 
-Now, let's build strings on top of it. The payload for strings is defined in a
-separate struct. Again, we need to forward-declare it.
+现在，在它上面搭出字符串。字符串的载荷定义在一个单独的结构体里。同样，先做前向声明。
 
 ^code forward-declare-obj-string (1 before, 2 after)
 
-The definition lives alongside Obj.
+定义就放在 Obj 旁边。
 
 ^code obj-string (1 before, 2 after)
 
-A string object contains an array of characters. Those are stored in a separate,
-heap-allocated array so that we set aside only as much room as needed for each
-string. We also store the number of bytes in the array. This isn't strictly
-necessary but lets us tell how much memory is allocated for the string without
-walking the character array to find the null terminator.
+字符串对象里存着一个指向字符数组的指针。我们在堆上另给数组分配空间，每个字符串需要多少，就分配多少。我们还会记下字符串的字节数。严格说来，这并非必需，不过有了它，无须走遍字符数组去找结尾的空字符，就能知道为这个字符串分配了多少内存。
 
-Because ObjString is an Obj, it also needs the state all Objs share. It
-accomplishes that by having its first field be an Obj. C specifies that struct
-fields are arranged in memory in the order that they are declared. Also, when
-you nest structs, the inner struct's fields are expanded right in place. So the
-memory for Obj and for ObjString looks like this:
+既然 ObjString 是个 Obj，它也得有所有 Obj 共有的那些状态。做法是把一个完整的 Obj 嵌进来，作为 ObjString 的第一个字段。C 规定，结构体成员按声明顺序排列。嵌套的结构体就存放在相应成员的位置上。所以，Obj 和 ObjString 在内存里的布局如下。
 
-<img src="image/strings/obj.png" alt="The memory layout for the fields in Obj and ObjString." />
+<img src="image/strings/obj.png" alt="ObjString 的起始地址就是它所含的 Obj 的地址。后面依次是长度 length 和字符指针 chars。" />
 
-Note how the first bytes of ObjString exactly line up with Obj. This is not a
-coincidence -- C <span name="spec">mandates</span> it. This is designed to
-enable a clever pattern: You can take a pointer to a struct and safely convert
-it to a pointer to its first field and back.
+注意，ObjString 开头的那几个字节跟 Obj 严丝合缝地对齐了。这可不是巧合，C <span name="spec">明确规定</span>它们必须如此。这样设计，是为了让一种巧妙的用法成为可能。指向结构体的指针，可以安全地转换成指向其首个字段的指针，也能再转换回来。
 
 <aside name="spec">
 
-The key part of the spec is:
+规范里的关键段落如下。
 
-> &sect; 6.7.2.1 13
+> C99 标准第 6.7.2.1 节第 13 段
 >
-> Within a structure object, the non-bit-field members and the units in which
-> bit-fields reside have addresses that increase in the order in which they
-> are declared. A pointer to a structure object, suitably converted, points to
-> its initial member (or if that member is a bit-field, then to the unit in
-> which it resides), and vice versa. There may be unnamed padding within a
-> structure object, but not at its beginning.
+> 在结构体对象内，非位域成员以及容纳位域的存储单元，其地址按声明顺序递增。指向结构体对象的指针，经适当转换后，指向它的首个成员（若该成员为位域，则指向容纳该位域的存储单元），反之亦然。结构体对象内部可以有未命名的填充，但开头不得有填充。
 
 </aside>
 
-Given an `ObjString*`, you can safely cast it to `Obj*` and then access the
-`type` field from it. Every ObjString "is" an Obj in the OOP sense of "is". When
-we later add other object types, each struct will have an Obj as its first
-field. Any code that wants to work with all objects can treat them as base
-`Obj*` and ignore any other fields that may happen to follow.
+给定一个 `ObjString*`，可以放心地把它强制转换成 `Obj*`，然后通过它访问 `type` 字段。用面向对象编程里的话说，每个 ObjString“都是一个”Obj。以后再添加其他对象类型时，每个结构体也都会把 Obj 当作首个字段。凡是需要统一处理所有对象的代码，都可以把对象指针当成指向基类的 `Obj*` 来用，完全不用管后面还跟着哪些字段。
 
-You can go in the other direction too. Given an `Obj*`, you can "downcast" it to
-an `ObjString*`. Of course, you need to ensure that the `Obj*` pointer you have
-does point to the `obj` field of an actual ObjString. Otherwise, you are
-unsafely reinterpreting random bits of memory. To detect that such a cast is
-safe, we add another macro.
+反方向也可以。给定一个 `Obj*`，可以把它“向下转型”为 `ObjString*`。当然，你得先确保手里的 `Obj*` 确实指向某个真正的 ObjString 的 `obj` 字段。否则，等于在拿内存里不知哪来的比特硬充作另一种数据，很不安全。为了判断这种转换是否安全，我们再加一个宏。
 
 ^code is-string (1 before, 2 after)
 
-It takes a Value, not a raw `Obj*` because most code in the VM works with
-Values. It relies on this inline function:
+它接收的是一个 Value。之所以不直接接收 `Obj*`，是因为虚拟机里的大部分代码处理的都是 Value。这个宏用到了下面这个内联函数。
 
 ^code is-obj-type (2 before, 2 after)
 
-Pop quiz: Why not just put the body of this function right in the macro? What's
-different about this one compared to the others? Right, it's because the body
-uses `value` twice. A macro is expanded by inserting the argument *expression*
-every place the parameter name appears in the body. If a macro uses a parameter
-more than once, that expression gets evaluated multiple times.
+随堂小测。为什么不把函数体直接写进宏里？这次跟前几次有什么不同？答对了，函数体用到了两次 `value`。宏展开时，宏体里每出现一次形参名，就在那个地方换上实参*表达式*。如果一个宏多次使用同一个形参，相应的表达式就可能被求值多次。
 
-That's bad if the expression has side effects. If we put the body of
-`isObjType()` into the macro definition and then you did, say,
+要是表达式有副作用，可就麻烦了。假如把 `isObjType()` 的函数体写进宏定义，再来这么一句……
 
 ```c
 IS_STRING(POP())
 ```
 
-then it would pop two values off the stack! Using a function fixes that.
+……就可能一口气从栈上弹出两个值！改用函数便能解决这个问题。
 
-As long as we ensure that we set the type tag correctly whenever we create an
-Obj of some type, this macro will tell us when it's safe to cast a value to a
-specific object type. We can do that using these:
+只要保证每次创建某种 Obj 时都正确设置类型标签，这个宏就能告诉我们，什么时候可以放心把值转换成某种具体的对象类型。实际转换用的是下面两个宏。
 
 ^code as-string (1 before, 2 after)
 
-These two macros take a Value that is expected to contain a pointer to a valid
-ObjString on the heap. The first one returns the `ObjString*` pointer. The
-second one steps through that to return the character array itself, since that's
-often what we'll end up needing.
+这两个宏都接收一个 Value，里面应当装着指向堆上有效 ObjString 的指针。第一个宏返回这个 `ObjString*` 指针。第二个宏顺着指针再往里走一步，直接返回字符数组，因为我们最终想要的往往就是它。
 
-## Strings
+## 字符串 <!-- #strings -->
 
-OK, our VM can now represent string values. It's time to add strings to the
-language itself. As usual, we begin in the front end. The lexer already
-tokenizes string literals, so it's the parser's turn.
+好，虚拟机现在能表示字符串值了。是时候把字符串加进语言本身了。照例，从前端开始。词法分析器早就能识别字符串字面量，所以这次轮到语法分析器。
 
 ^code table-string (1 before, 1 after)
 
-When the parser hits a string token, it calls this parse function:
+遇到字符串词法单元时，语法分析器调用下面这个分析函数。
 
 ^code parse-string
 
-This takes the string's characters <span name="escape">directly</span> from the
-lexeme. The `+ 1` and `- 2` parts trim the leading and trailing quotation marks.
-It then creates a string object, wraps it in a Value, and stuffs it into the
-constant table.
+它从词素里<span name="escape">直接</span>取出字符串的字符。起点 `+ 1`，长度 `- 2`，正好去掉首尾两个引号。然后，创建一个字符串对象，包成一个 Value，放进常量表。
 
 <aside name="escape">
 
-If Lox supported string escape sequences like `\n`, we'd translate those here.
-Since it doesn't, we can take the characters as they are.
+要是 Lox 支持 `\n` 之类的字符串转义序列，我们就得在这里做相应的转换。既然它不支持，字符照原样取出来就好。
 
 </aside>
 
-To create the string, we use `copyString()`, which is declared in `object.h`.
+创建字符串用的是 `copyString()`，它声明在 `object.h` 里。
 
 ^code copy-string-h (2 before, 1 after)
 
-The compiler module needs to include that.
+编译器模块要包含这个头文件。
 
 ^code compiler-include-object (2 before, 1 after)
 
-Our "object" module gets an implementation file where we define the new
-function.
+给“object”模块加一个实现文件，在里面定义这个新函数。
 
 ^code object-c
 
-First, we allocate a new array on the heap, just big enough for the string's
-characters and the trailing <span name="terminator">terminator</span>, using
-this low-level macro that allocates an array with a given element type and
-count:
+首先，在堆上分配一个新数组，大小刚好能放下字符串里的所有字符和末尾的<span name="terminator">终止符</span>。用的是下面这个底层宏，给定元素类型和元素个数，它就能分配相应的数组。
 
 ^code allocate (2 before, 1 after)
 
-Once we have the array, we copy over the characters from the lexeme and
-terminate it.
+拿到数组后，把词素里的字符复制过来，再给它添上终止符。
 
 <aside name="terminator" class="bottom">
 
-We need to terminate the string ourselves because the lexeme points at a range
-of characters inside the monolithic source string and isn't terminated.
+终止符得我们自己补，因为词素指向整串源码内部的一段字符，那一段的末尾并没有终止符。
 
-Since ObjString stores the length explicitly, we *could* leave the character
-array unterminated, but slapping a terminator on the end costs us only a byte
-and lets us pass the character array to C standard library functions that expect
-a terminated string.
+ObjString 明明白白地存着长度，所以字符数组*可以*不用终止符。不过，在末尾添上一个终止符只花一个字节，却能让我们把这个数组传给那些要求字符串以空字符结尾的 C 标准库函数。
 
 </aside>
 
-You might wonder why the ObjString can't just point back to the original
-characters in the source string. Some ObjStrings will be created dynamically at
-runtime as a result of string operations like concatenation. Those strings
-obviously need to dynamically allocate memory for the characters, which means
-the string needs to *free* that memory when it's no longer needed.
+你可能会问，为什么不让 ObjString 直接指回源码字符串里原来的那些字符呢？因为有些 ObjString 会在运行时动态创建，比如拼接字符串的结果。这类字符串显然需要为自己的字符动态分配内存。这也就意味着，用不着它们时，得负责*释放*那些内存。
 
-If we had an ObjString for a string literal, and tried to free its character
-array that pointed into the original source code string, bad things would
-happen. So, for literals, we preemptively copy the characters over to the heap.
-This way, every ObjString reliably owns its character array and can free it.
+如果某个表示字符串字面量的 ObjString 把字符数组指向源码字符串内部，我们却照常去释放这个数组，那可就要出大事了。所以，对于字面量，我们一开始就把字符复制到堆上。这样，每个 ObjString 都确实拥有自己的字符数组，也都有权释放它。
 
-The real work of creating a string object happens in this function:
+真正创建字符串对象的工作，在这个函数里完成。
 
 ^code allocate-string (2 before)
 
-It creates a new ObjString on the heap and then initializes its fields. It's
-sort of like a constructor in an OOP language. As such, it first calls the "base
-class" constructor to initialize the Obj state, using a new macro.
+它在堆上创建一个新的 ObjString，然后初始化各个字段。有点儿像面向对象语言里的构造器。既然如此，它先借助一个新宏，调用“基类”的构造器，初始化 Obj 里的状态。
 
 ^code allocate-obj (1 before, 2 after)
 
-<span name="factored">Like</span> the previous macro, this exists mainly to
-avoid the need to redundantly cast a `void*` back to the desired type. The
-actual functionality is here:
+<span name="factored">跟</span>前一个宏一样，这个宏主要是为了省去一遍遍把 `void*` 强制转换回所需指针类型的麻烦。实际功能在这里。
 
 <aside name="factored">
 
-I admit this chapter has a sea of helper functions and macros to wade through. I
-try to keep the code nicely factored, but that leads to a scattering of tiny
-functions. They will pay off when we reuse them later.
+我承认，这一章的辅助函数和宏多得简直要淹死人。我想尽量让每段代码各司其职，结果就是到处散落着小小的函数。等后面复用它们时，这番工夫就有回报了。
 
 </aside>
 
 ^code allocate-object (2 before, 2 after)
 
-It allocates an object of the given size on the heap. Note that the size is
-*not* just the size of Obj itself. The caller passes in the number of bytes so
-that there is room for the extra payload fields needed by the specific object
-type being created.
+它在堆上分配一个指定大小的对象。注意，分配的大小*不只是* Obj 本身的大小。具体要多少字节，由调用者传进来。这样，正在创建的那种对象所需的额外载荷字段，也都有地方可放。
 
-Then it initializes the Obj state -- right now, that's just the type tag. This
-function returns to `allocateString()`, which finishes initializing the ObjString
-fields. <span name="viola">*Voilà*</span>, we can compile and execute string
-literals.
+接着，初始化 Obj 的状态，目前就只有一个类型标签。随后回到 `allocateString()`，由它初始化 ObjString 的其余字段。<span name="viola">*Voilà*</span>，瞧！我们能编译和执行字符串字面量了。
 
 <aside name="viola">
 
-<img src="image/strings/viola.png" class="above" alt="A viola." />
+<img src="image/strings/viola.png" class="above" alt="一把中提琴。" />
 
-Don't get "voilà" confused with "viola". One means "there it is" and the other
-is a string instrument, the middle child between a violin and a cello. Yes, I
-did spend two hours drawing a viola just to mention that.
+别把“voilà”和“viola”弄混了。前一个是法语，意思是“瞧，就在这儿”。后一个是弦乐器中提琴，夹在小提琴和大提琴之间排行老二。没错，为了说这么一句，我真花了两小时画了把中提琴。
 
 </aside>
 
-## Operations on Strings
+## 字符串操作 <!-- #operations-on-strings -->
 
-Our fancy strings are there, but they don't do much of anything yet. A good
-first step is to make the existing print code not barf on the new value type.
+千呼万唤，字符串总算有了，可还干不了什么。第一步，不妨先让原有的打印代码见到这种新类型时别再出乱子。
 
 ^code call-print-object (1 before, 1 after)
 
-If the value is a heap-allocated object, it defers to a helper function over in
-the "object" module.
+如果值是分配在堆上的对象，就把打印工作交给“object”模块里的一个辅助函数。
 
 ^code print-object-h (1 before, 2 after)
 
-The implementation looks like this:
+实现如下。
 
 ^code print-object
 
-We have only a single object type now, but this function will sprout additional
-switch cases in later chapters. For string objects, it simply <span
-name="term-2">prints</span> the character array as a C string.
+目前我们只有一种对象，不过，接下来几章还会给这个函数里的 switch 添上更多分支。对于字符串对象，只需把字符数组当成 C 字符串<span name="term-2">打印</span>出来。
 
 <aside name="term-2">
 
-I told you terminating the string would come in handy.
+我就说嘛，在字符串末尾加个终止符，早晚有用。
 
 </aside>
 
-The equality operators also need to gracefully handle strings. Consider:
+判等运算符也得能妥善处理字符串。想想这个表达式。
 
 ```lox
 "string" == "string"
 ```
 
-These are two separate string literals. The compiler will make two separate
-calls to `copyString()`, create two distinct ObjString objects and store them as
-two constants in the chunk. They are different objects in the heap. But our
-users (and thus we) expect strings to have value equality. The above expression
-should evaluate to `true`. That requires a little special support.
+这里有两个独立的字符串字面量。编译器会为它们各调用一次 `copyString()`，把得到的两个 ObjString 作为两个常量存进字节码块。它们在堆上的确是两个不同的对象。可是用户希望字符串按内容判等，我们当然也得这么办。上面这个表达式的结果应该是 `true`。这就得稍微做点儿特殊处理。
 
 ^code strings-equal (1 before, 1 after)
 
-If the two values are both strings, then they are equal if their character
-arrays contain the same characters, regardless of whether they are two separate
-objects or the exact same one. This does mean that string equality is slower
-than equality on other types since it has to walk the whole string. We'll revise
-that [later][hash], but this gives us the right semantics for now.
+如果两个值都是字符串，那么只要长度相同，字符数组里的字节也一一相同，它们就相等。至于它们是两个独立对象，还是同一个对象，无关紧要。这样一来，字符串判等就比其他类型慢了，因为我们可能得把整个字符串都比一遍。[后面][hash]我们会改进这一点，眼下，语义正确就好。
 
 [hash]: hash-tables.html
 
-Finally, in order to use `memcmp()` and the new stuff in the "object" module, we
-need a couple of includes. Here:
+最后，为了使用 `memcmp()` 和“object”模块里的新功能，我们得包含两个头文件。一个在这里。
 
 ^code value-include-string (1 before, 2 after)
 
-And here:
+另一个在这里。
 
 ^code value-include-object (2 before, 1 after)
 
-### Concatenation
+### 拼接 <!-- #concatenation -->
 
-Full-grown languages provide lots of operations for working with strings --
-access to individual characters, the string's length, changing case, splitting,
-joining, searching, etc. When you implement your language, you'll likely want
-all that. But for this book, we keep things *very* minimal.
+成熟的语言往往提供丰富的字符串操作。访问单个字符、获取长度、转换大小写、拆分、连接、查找，等等。等你自己实现一门语言，多半会想把这些都加上。不过，在这本书里，我们要把功能精简到*不能再精简*。
 
-The only interesting operation we support on strings is `+`. If you use that
-operator on two string objects, it produces a new string that's a concatenation
-of the two operands. Since Lox is dynamically typed, we can't tell which
-behavior is needed at compile time because we don't know the types of the
-operands until runtime. Thus, the `OP_ADD` instruction dynamically inspects the
-operands and chooses the right operation.
+对字符串，我们支持的唯一一个有点儿意思的操作是 `+`。把它用在两个字符串对象上，得到的就是一个新字符串，由两个操作数首尾相接而成。Lox 采用动态类型，要到运行时才知道操作数的类型，所以编译时没法决定该做加法还是拼接。于是，由 `OP_ADD` 指令在执行时检查操作数，选择相应的操作。
 
 ^code add-strings (1 before, 1 after)
 
-If both operands are strings, it concatenates. If they're both numbers, it adds
-them. Any other <span name="convert">combination</span> of operand types is a
-runtime error.
+如果两个操作数都是字符串，就做拼接。如果都是数字，就做加法。除此之外，任何类型<span name="convert">组合</span>都会引发运行时错误。
 
 <aside name="convert" class="bottom">
 
-This is more conservative than most languages. In other languages, if one
-operand is a string, the other can be any type and it will be implicitly
-converted to a string before concatenating the two.
+这个规矩比许多语言都严。在别的语言里，只要有一个操作数是字符串，另一个操作数就可以是任何类型。程序会先把它隐式转换成字符串，再拼接两者。
 
-I think that's a fine feature, but would require writing tedious "convert to
-string" code for each type, so I left it out of Lox.
+我觉得这功能挺好，只是得给每种类型都写上烦琐的“转换成字符串”代码，所以就没把它加进 Lox。
 
 </aside>
 
-To concatenate strings, we define a new function.
+为了拼接字符串，我们定义一个新函数。
 
 ^code concatenate
 
-It's pretty verbose, as C code that works with strings tends to be. First, we
-calculate the length of the result string based on the lengths of the operands.
-We allocate a character array for the result and then copy the two halves in. As
-always, we carefully ensure the string is terminated.
+代码有点儿长，用 C 处理字符串往往如此。先根据两个操作数的长度算出结果字符串的长度，为结果分配一个字符数组，再把前后两段分别复制进去。照例，小心地给字符串加上终止符。
 
-In order to call `memcpy()`, the VM needs an include.
+为了调用 `memcpy()`，虚拟机得包含一个头文件。
 
 ^code vm-include-string (1 before, 2 after)
 
-Finally, we produce an ObjString to contain those characters. This time we use a
-new function, `takeString()`.
+最后，创建一个 ObjString，装下这些字符。这次用的是一个新函数 `takeString()`。
 
 ^code take-string-h (2 before, 1 after)
 
-The implementation looks like this:
+实现如下。
 
 ^code take-string
 
-The previous `copyString()` function assumes it *cannot* take ownership of the
-characters you pass in. Instead, it conservatively creates a copy of the
-characters on the heap that the ObjString can own. That's the right thing for
-string literals where the passed-in characters are in the middle of the source
-string.
+之前的 `copyString()` 函数假定自己*不能*接管传入的那段字符的所有权。为了稳妥，它会在堆上把字符复制一份，让 ObjString 拥有这份副本。处理字符串字面量时，传进来的字符就在源码字符串中间，这么做正合适。
 
-But, for concatenation, we've already dynamically allocated a character array on
-the heap. Making another copy of that would be redundant (and would mean
-`concatenate()` has to remember to free its copy). Instead, this function claims
-ownership of the string you give it.
+可拼接字符串时，字符数组已经是我们在堆上动态分配的了。再复制一份纯属多余（而且还得让 `concatenate()` 记着释放自己手里的那份）。所以，这个新函数直接接管传给它的字符串的所有权。
 
-As usual, stitching this functionality together requires a couple of includes.
+照例，要把这几部分接起来，还得包含两个头文件。
 
 ^code vm-include-object-memory (1 before, 1 after)
 
-## Freeing Objects
+## 释放对象 <!-- #freeing-objects -->
 
-Behold this innocuous-seeming expression:
+看看这个貌似人畜无害的表达式。
 
 ```lox
 "st" + "ri" + "ng"
 ```
 
-When the compiler chews through this, it allocates an ObjString for each of
-those three string literals and stores them in the chunk's constant table and
-generates this <span name="stack">bytecode</span>:
+编译器读过这段代码，给三个字符串字面量各分配一个 ObjString，把它们存进块的常量表，然后生成如下<span name="stack">字节码</span>。
 
 <aside name="stack">
 
-Here's what the stack looks like after each instruction:
+每执行完一条指令，栈的样子如下。
 
-<img src="image/strings/stack.png" alt="The state of the stack at each instruction." />
+<img src="image/strings/stack.png" alt="逐条执行指令时栈中的值，从 st 和 ri 拼成 stri，再和 ng 拼成 string。" />
 
 </aside>
 
@@ -493,176 +333,107 @@ Here's what the stack looks like after each instruction:
 0008    OP_RETURN
 ```
 
-The first two instructions push `"st"` and `"ri"` onto the stack. Then the
-`OP_ADD` pops those and concatenates them. That dynamically allocates a new
-`"stri"` string on the heap. The VM pushes that and then pushes the `"ng"`
-constant. The last `OP_ADD` pops `"stri"` and `"ng"`, concatenates them, and
-pushes the result: `"string"`. Great, that's what we expect.
+头两条指令把 `"st"` 和 `"ri"` 压栈。接着，`OP_ADD` 弹出它们，拼在一起。这样就在堆上动态分配了一个新的字符串 `"stri"`。虚拟机把它压栈，再把常量 `"ng"` 也压栈。最后一条 `OP_ADD` 弹出 `"stri"` 和 `"ng"`，拼接起来，把结果 `"string"` 压回栈里。很好，跟我们预想的一样。
 
-But, wait. What happened to that `"stri"` string? We dynamically allocated it,
-then the VM discarded it after concatenating it with `"ng"`. We popped it from
-the stack and no longer have a reference to it, but we never freed its memory.
-We've got ourselves a classic memory leak.
+可慢着。那个 `"stri"` 字符串后来去哪儿了？我们动态分配了它，虚拟机拿它跟 `"ng"` 拼接之后，便把它扔到一边。它从栈上弹出后，我们手里再也没有指向它的引用，可它占用的内存始终没被释放。这就是典型的内存泄漏。
 
-Of course, it's perfectly fine for the *Lox program* to forget about
-intermediate strings and not worry about freeing them. Lox automatically manages
-memory on the user's behalf. The responsibility to manage memory doesn't
-*disappear*. Instead, it falls on our shoulders as VM implementers.
+当然，*Lox 程序*忘掉这些中间产生的字符串，完全不为释放内存操心，这一点儿问题都没有。Lox 会替用户自动管理内存。可管理内存这份责任并没有*消失*。它落在了我们这些虚拟机实现者的肩上。
 
-The full <span name="borrowed">solution</span> is a [garbage collector][gc] that
-reclaims unused memory while the program is running. We've got some other stuff
-to get in place before we're ready to tackle that project. Until then, we are
-living on borrowed time. The longer we wait to add the collector, the harder it
-is to do.
+完整的<span name="borrowed">解决办法</span>是写一个[垃圾回收器][gc]，在程序运行期间收回不再使用的内存。动手之前，我们还得做些准备。眼下只能先拖一拖。垃圾回收器加得越晚，事情就越难办。
 
 <aside name="borrowed">
 
-I've seen a number of people implement large swathes of their language before
-trying to start on the GC. For the kind of toy programs you typically run while
-a language is being developed, you actually don't run out of memory before
-reaching the end of the program, so this gets you surprisingly far.
+我见过不少人，等到语言的大半江山都打下来了，才打算开始写垃圾回收器。开发一门语言时，通常跑的都是些玩具程序。程序都结束了，内存还远没用光。靠这么拖着，居然也能走出很远。
 
-But that underestimates how *hard* it is to add a garbage collector later. The
-collector *must* ensure it can find every bit of memory that *is* still being
-used so that it doesn't collect live data. There are hundreds of places a
-language implementation can squirrel away a reference to some object. If you
-don't find all of them, you get nightmarish bugs.
+可这么做低估了事后再加垃圾回收器有*多难*。为了不把还活着的数据回收掉，回收器*必须*保证能找到每一块*仍在使用*的内存。一套语言实现里，能偷偷藏下对象引用的地方有好几百处。只要漏掉一处，等着你的就是噩梦般的 bug。
 
-I've seen language implementations die because it was too hard to get the GC in
-later. If your language needs GC, get it working as soon as you can. It's a
-crosscutting concern that touches the entire codebase.
+我见过有些语言实现，就因为后来实在太难把垃圾回收器加进去，只好半途而废。如果你的语言需要垃圾回收，趁早让它运转起来。它牵涉的面很广，整个代码库都得跟它配合。
 
 </aside>
 
-Today, we should at least do the bare minimum: avoid *leaking* memory by making
-sure the VM can still find every allocated object even if the Lox program itself
-no longer references them. There are many sophisticated techniques that advanced
-memory managers use to allocate and track memory for objects. We're going to
-take the simplest practical approach.
+今天，至少先守住底线，别让内存*泄漏*。就算 Lox 程序本身已经不再引用某个对象，也要保证虚拟机仍能找到每个分配过的对象。先进的内存管理器有许多精巧的技术，用来给对象分配内存，跟踪它们的去向。我们选其中最简单实用的一种。
 
-We'll create a linked list that stores every Obj. The VM can traverse that
-list to find every single object that has been allocated on the heap, whether or
-not the user's program or the VM's stack still has a reference to it.
+建一条链表，把每个 Obj 都串进去。无论用户程序和虚拟机的栈上还有没有指向某个对象的引用，虚拟机只要遍历这条链表，就能找到在堆上分配过的每一个对象。
 
-We could define a separate linked list node struct but then we'd have to
-allocate those too. Instead, we'll use an **intrusive list** -- the Obj struct
-itself will be the linked list node. Each Obj gets a pointer to the next Obj in
-the chain.
+可以单独定义一个表示链表节点的结构体，不过这样连节点也得另行分配。我们改用**侵入式链表**（intrusive list），让 Obj 结构体本身兼任链表节点。给每个 Obj 加一个指针，指向链上的下一个 Obj。
 
 ^code next-field (2 before, 1 after)
 
-The VM stores a pointer to the head of the list.
+虚拟机保存一个指向链表头部的指针。
 
 ^code objects-root (1 before, 1 after)
 
-When we first initialize the VM, there are no allocated objects.
+虚拟机刚初始化时，还没有分配任何对象。
 
 ^code init-objects-root (1 before, 1 after)
 
-Every time we allocate an Obj, we insert it in the list.
+以后每分配一个 Obj，就把它插进链表。
 
 ^code add-to-list (1 before, 1 after)
 
-Since this is a singly linked list, the easiest place to insert it is as the
-head. That way, we don't need to also store a pointer to the tail and keep it
-updated.
+这是条单向链表，插在表头最省事。这么做，连指向表尾的指针都不用另存一个，当然也不用费心更新它。
 
-The "object" module is directly using the global `vm` variable from the "vm"
-module, so we need to expose that externally.
+“object”模块直接用到了“vm”模块里的全局变量 `vm`，所以得把这个变量的声明对外公开。
 
 ^code extern-vm (2 before, 1 after)
 
-Eventually, the garbage collector will free memory while the VM is still
-running. But, even then, there will usually be unused objects still lingering in
-memory when the user's program completes. The VM should free those too.
+最终，垃圾回收器会在虚拟机还在运行时就开始释放内存。不过，即便到了那时候，用户程序结束时，内存里通常仍会有一些没用的对象滞留。虚拟机也得把它们释放掉。
 
-There's no sophisticated logic for that. Once the program is done, we can free
-*every* object. We can and should implement that now.
+做这件事用不着什么复杂的逻辑。程序一结束，*所有*对象都可以释放。这件事，我们现在就能做，也应该现在就做。
 
 ^code call-free-objects (1 before, 1 after)
 
-That empty function we defined [way back when][vm] finally does something! It
-calls this:
+[很久以前][vm]定义的那个空函数终于有事可干了！它会调用下面这个函数。
 
 [vm]: a-virtual-machine.html#an-instruction-execution-machine
 
 ^code free-objects-h (1 before, 2 after)
 
-Here's how we free the objects:
+我们这样释放对象。
 
 ^code free-objects
 
-This is a CS 101 textbook implementation of walking a linked list and freeing
-its nodes. For each node, we call:
+这就是计算机入门课教科书里的标准写法，遍历一条链表，逐个释放节点。对于每个节点，我们调用下面这个函数。
 
 ^code free-object
 
-We aren't only freeing the Obj itself. Since some object types also allocate
-other memory that they own, we also need a little type-specific code to handle
-each object type's special needs. Here, that means we free the character array
-and then free the ObjString. Those both use one last memory management macro.
+要释放的可不止 Obj 本身。有些类型的对象还会另外分配一些由自己拥有的内存，所以每种对象类型都需要一点专门的代码，照顾它各自的需求。这里，我们先释放字符数组，再释放 ObjString 本身。这两步用到了最后一个内存管理宏。
 
 ^code free (1 before, 2 after)
 
-It's a tiny <span name="free">wrapper</span> around `reallocate()` that
-"resizes" an allocation down to zero bytes.
+它给 `reallocate()` 包了一层<span name="free">薄薄的外壳</span>，把已经分配的内存“调整”为零字节。
 
 <aside name="free">
 
-Using `reallocate()` to free memory might seem pointless. Why not just call
-`free()`? Later, this will help the VM track how much memory is still being
-used. If all allocation and freeing goes through `reallocate()`, it's easy to
-keep a running count of the number of bytes of allocated memory.
+用 `reallocate()` 释放内存，看上去也许多此一举。为什么不直接调用 `free()`？以后，虚拟机得靠这一招跟踪还有多少内存正在使用。只要分配和释放都经过 `reallocate()`，随时记下当前已分配的字节总数就很容易。
 
 </aside>
 
-As usual, we need an include to wire everything together.
+照例，得包含一个头文件，把各部分接起来。
 
 ^code memory-include-object (1 before, 2 after)
 
-Then in the implementation file:
+实现文件里也要包含一个。
 
 ^code memory-include-vm (1 before, 2 after)
 
-With this, our VM no longer leaks memory. Like a good C program, it cleans up
-its mess before exiting. But it doesn't free any objects while the VM is
-running. Later, when it's possible to write longer-running Lox programs, the VM
-will eat more and more memory as it goes, not relinquishing a single byte until
-the entire program is done.
+这样，虚拟机就不再把对象的内存弄丢了。跟一个规规矩矩的 C 程序一样，它会在退出之前把自己留下的摊子收拾干净。可在运行过程中，它还不会释放任何对象。等以后能用 Lox 写出运行时间更长的程序，虚拟机就会越吃越多，分给对象的内存一个字节也不肯交还，直到整个程序结束。
 
-We won't address that until we've added [a real garbage collector][gc], but this
-is a big step. We now have the infrastructure to support a variety of different
-kinds of dynamically allocated objects. And we've used that to add strings to
-clox, one of the most used types in most programming languages. Strings in turn
-enable us to build another fundamental data type, especially in dynamic
-languages: the venerable [hash table][]. But that's for the next chapter...
+这个问题，要等加上[真正的垃圾回收器][gc]才会解决。不过，我们已经迈出了一大步。现在，支持各种动态分配对象的基础设施已经就绪。我们用它给 clox 添加了字符串，而字符串又是大多数编程语言里用得最多的类型之一。有了字符串，就能再造出一种举足轻重的数据结构，尤其对动态语言而言，它就是大名鼎鼎的[哈希表][hash table]。不过，那是下一章的事了……
 
 [hash table]: hash-tables.html
 
 <div class="challenges">
 
-## Challenges
+## 挑战
 
-1.  Each string requires two separate dynamic allocations -- one for the
-    ObjString and a second for the character array. Accessing the characters
-    from a value requires two pointer indirections, which can be bad for
-    performance. A more efficient solution relies on a technique called
-    **[flexible array members][]**. Use that to store the ObjString and its
-    character array in a single contiguous allocation.
+1.  每个字符串都要做两次独立的动态分配，一次分配 ObjString，一次分配字符数组。从一个值出发去访问字符，要间接经过两层指针，可能影响性能。有种更高效的方案，用到一项叫作[**柔性数组成员**][flexible array members]（flexible array member）的技术。请用它把 ObjString 和字符数组放进一次分配得到的连续内存里。
 
-2.  When we create the ObjString for each string literal, we copy the characters
-    onto the heap. That way, when the string is later freed, we know it is safe
-    to free the characters too.
+2.  给每个字符串字面量创建 ObjString 时，我们把字符复制到了堆上。这样，以后释放字符串时，就知道可以放心地把这些字符所占的内存也释放掉。
 
-    This is a simpler approach but wastes some memory, which might be a problem
-    on very constrained devices. Instead, we could keep track of which
-    ObjStrings own their character array and which are "constant strings" that
-    just point back to the original source string or some other non-freeable
-    location. Add support for this.
+    这种办法简单，却会浪费一些内存。在资源极为紧张的设备上，这可能是个问题。另一种办法是记下哪些 ObjString 拥有自己的字符数组，哪些只是“常量字符串”，指向原来的源码字符串或其他不能由它释放的存储位置。请实现这种做法。
 
-3.  If Lox was your language, what would you have it do when a user tries to use
-    `+` with one string operand and the other some other type? Justify your
-    choice. What do other languages do?
+3.  假如 Lox 是你设计的语言，当用户把 `+` 用在一个字符串和一个其他类型的值上时，你希望它怎么做？说说你的理由。其他语言又是怎么做的？
 
 [flexible array members]: https://en.wikipedia.org/wiki/Flexible_array_member
 
@@ -670,119 +441,56 @@ languages: the venerable [hash table][]. But that's for the next chapter...
 
 <div class="design-note">
 
-## Design Note: String Encoding
+## 设计笔记：字符串编码
 
-In this book, I try not to shy away from the gnarly problems you'll run into in
-a real language implementation. We might not always use the most *sophisticated*
-solution -- it's an intro book after all -- but I don't think it's honest to
-pretend the problem doesn't exist at all. However, I did skirt around one really
-nasty conundrum: deciding how to represent strings.
+这本书里，我一直尽量不回避真正实现一门语言时会碰到的棘手问题。我们用的办法未必总是最*高明*的，毕竟这是一本入门书。不过，假装问题根本不存在，我觉得不够诚实。可是，有一道特别难缠的题，我确实绕了过去。那就是字符串究竟该怎样表示。
 
-There are two facets to a string encoding:
+说到字符串编码，要分两个方面来看。
 
-*   **What is a single "character" in a string?** How many different values are
-    there and what do they represent? The first widely adopted standard answer
-    to this was [ASCII][]. It gave you 127 different character values and
-    specified what they were. It was great... if you only ever cared about
-    English. While it has weird, mostly forgotten characters like "record
-    separator" and "synchronous idle", it doesn't have a single umlaut, acute,
-    or grave. It can't represent "jalapeño", "naïve", <span
-    name="gruyere">"Gruyère"</span>, or "Mötley Crüe".
+*   **字符串里的一个“字符”到底是什么？** 它一共有多少种取值？每个值代表什么？最早得到广泛采用的标准答案是 [ASCII][ascii]。它用 7 位给出了从 0 到 127 共 128 个编码值，也规定了每个值的含义。好极了……前提是你只关心英语。里面有“记录分隔符”“同步空闲符”这些古怪得几乎被人遗忘的字符，却容不下一个带分音符、尖音符或重音符的字母。它没法完整写出“jalapeño”“naïve”“<span name="gruyere">Gruyère</span>”或“Mötley Crüe”，更别提“你好”了。
 
     <aside name="gruyere">
 
-    It goes without saying that a language that does not let one discuss Gruyère
-    or Mötley Crüe is a language not worth using.
+    连格吕耶尔奶酪（Gruyère）和克鲁小丑乐队（Mötley Crüe）都没法聊的语言，显然不值得用。
 
     </aside>
 
-    Next came [Unicode][]. Initially, it supported 16,384 different characters
-    (**code points**), which fit nicely in 16 bits with a couple of bits to
-    spare. Later that grew and grew, and now there are well over 100,000
-    different code points including such vital instruments of human
-    communication as 💩 (Unicode Character 'PILE OF POO', `U+1F4A9`).
+    接着，[Unicode][unicode] 登场了。早期设想中的字符集有 16,384 个不同的字符，为每个字符分配的编号叫作**码点**（code point）。用 16 位来装这些编号，绰绰有余，还能剩下两位。后来，字符集越长越大，分配出去的码点早已超过十万个。其中不乏人类交流必不可少的利器，比如 💩（Unicode 字符名为“PILE OF POO”，也就是“一坨便便”，码点 `U+1F4A9`）。
 
-    Even that long list of code points is not enough to represent each possible
-    visible glyph a language might support. To handle that, Unicode also has
-    **combining characters** that modify a preceding code point. For example,
-    "a" followed by the combining character "¨" gives you "ä". (To make things
-    more confusing Unicode *also* has a single code point that looks like "ä".)
+    即使有了这么长一张码点表，也不足以给各种语言里每一种可能的可见字形都单独编个号。为此，Unicode 还有**组合字符**（combining character），可以用来修饰前面的字符。比如，在“a”后面加上组合分音符（U+0308），就得到了“ä”。（更让人犯迷糊的是，Unicode *还*专门用一个码点 U+00E4 来表示“ä”。）
 
-    If a user accesses the fourth "character" in "naïve", do they expect to get
-    back "v" or &ldquo;¨&rdquo;? The former means they are thinking of each code
-    point and its combining character as a single unit -- what Unicode calls an
-    **extended grapheme cluster** -- the latter means they are thinking in
-    individual code points. Which do your users expect?
+    假设“naïve”里的“ï”是用“i”加组合分音符写成的。用户要取这个词里的第四个“字符”，想得到的是“v”，还是那个组合分音符？如果是前者，就说明用户把基本字符和跟在后面的组合字符看成一个整体。这样的整体在 Unicode 中叫作**扩展字素簇**（extended grapheme cluster）。如果是后者，说明用户在逐个数码点。你的用户期望哪一个？（译注：用这两种写法分别拼出“naïve”和“naïve”，看上去一样，码点序列却不同。jlox 和 clox 都会把它们判为不相等。）
 
-*   **How is a single unit represented in memory?** Most systems using ASCII
-    gave a single byte to each character and left the high bit unused. Unicode
-    has a handful of common encodings. UTF-16 packs most code points into 16
-    bits. That was great when every code point fit in that size. When that
-    overflowed, they added *surrogate pairs* that use multiple 16-bit code units
-    to represent a single code point. UTF-32 is the next evolution of
-    UTF-16 -- it gives a full 32 bits to each and every code point.
+*   **这些单位在内存里又是怎样表示的？** 大多数采用 ASCII 的系统都给每个字符分配一个字节，最高位闲置。Unicode 有几种常用的编码。UTF-16 可以用一个 16 位的码元表示很多常见的码点。早期设想中，每个字符的编号都装得进 16 位，这个思路再合适不过。后来，范围超出了 16 位，于是有了*代理对*（surrogate pair），用两个 16 位码元来表示一个补充平面上的码点。UTF-32 则更加干脆，每个码点都给足 32 位。
 
-    UTF-8 is more complex than either of those. It uses a variable number of
-    bytes to encode a code point. Lower-valued code points fit in fewer bytes.
-    Since each character may occupy a different number of bytes, you can't
-    directly index into the string to find a specific code point. If you want,
-    say, the 10th code point, you don't know how many bytes into the string that
-    is without walking and decoding all of the preceding ones.
+    UTF-8 比这两种都复杂。它用数目不等的字节来编码一个码点，编号小的码点用的字节就少。由于各个码点占用的字节数可能不同，你没法直接拿码点下标去字符串里定位。假如想取第 10 个码点，不先走过前面那些码点，弄清各自的编码长度，就不知道该从第几个字节开始找。
 
 [ascii]: https://en.wikipedia.org/wiki/ASCII
 [unicode]: https://en.wikipedia.org/wiki/Unicode
 
-Choosing a character representation and encoding involves fundamental
-trade-offs. Like many things in engineering, there's no <span
-name="python">perfect</span> solution:
+选择字符的表示和编码方式，有几项根本性的取舍。跟工程里的许多事情一样，这里没有<span name="python">完美</span>方案。
 
 <aside name="python">
 
-An example of how difficult this problem is comes from Python. The achingly long
-transition from Python 2 to 3 is painful mostly because of its changes around
-string encoding.
+要看这个问题有多难，不妨想想 Python。从 Python 2 到 Python 3 那场漫长得令人心焦的迁移，有很大一部分痛苦就来自字符串编码方面的变化。
 
 </aside>
 
-*   ASCII is memory efficient and fast, but it kicks non-Latin languages to the
-    side.
+*   ASCII 省内存，处理起来也快，可用汉字等非拉丁文字的语言就只能靠边站了。
 
-*   UTF-32 is fast and supports the whole Unicode range, but wastes a lot of
-    memory given that most code points do tend to be in the lower range of
-    values, where a full 32 bits aren't needed.
+*   UTF-32 能覆盖整个 Unicode 范围，按码点访问也快。可常见字符的码点大多落在较低的数值范围内，远用不到整整 32 位，所以比较费内存。
 
-*   UTF-8 is memory efficient and supports the whole Unicode range, but its
-    variable-length encoding makes it slow to access arbitrary code points.
+*   UTF-8 能覆盖整个 Unicode 范围，对许多文本也很省内存。代价是变长编码让随机访问某个码点变得比较慢。
 
-*   UTF-16 is worse than all of them -- an ugly consequence of Unicode
-    outgrowing its earlier 16-bit range. It's less memory efficient than UTF-8
-    but is still a variable-length encoding thanks to surrogate pairs. Avoid it
-    if you can. Alas, if your language needs to run on or interoperate with the
-    browser, the JVM, or the CLR, you might be stuck with it, since those all
-    use UTF-16 for their strings and you don't want to have to convert every
-    time you pass a string to the underlying system.
+*   我最不喜欢的是 UTF-16。Unicode 的编码范围突破了最初的 16 位，留下了这个有点儿别扭的结果。对于以 ASCII 字符为主的文本，UTF-16 比 UTF-8 费空间，又因为有代理对，仍然是变长编码。（换成中文，空间账就不一样了。比如“汉”在 UTF-8 里占 3 个字节，在 UTF-16 里只占 2 个。）如果能选，我会尽量避开它。可要是你的语言需要在浏览器、JVM 或 CLR 上运行，或者跟它们互操作，也许就绕不开了。它们的字符串接口都沿用 UTF-16 的码元模型，你总不希望每次把字符串交给底层系统时都得转换一遍。
 
-One option is to take the maximal approach and do the "rightest" thing. Support
-all the Unicode code points. Internally, select an encoding for each string
-based on its contents -- use ASCII if every code point fits in a byte, UTF-16 if
-there are no surrogate pairs, etc. Provide APIs to let users iterate over both
-code points and extended grapheme clusters.
+一种选择是，索性把能做的都做足，力求“最正确”。支持 Unicode 的所有有效码点。内部根据每个字符串的内容选择编码。比如，全都落在 ASCII 范围内，就用 ASCII。没有需要代理对的字符，就可以选 UTF-16。诸如此类。再提供一套 API，让用户既能逐个遍历码点，也能逐个遍历扩展字素簇。
 
-This covers all your bases but is really complex. It's a lot to implement,
-debug, and optimize. When serializing strings or interoperating with other
-systems, you have to deal with all of the encodings. Users need to understand
-the two indexing APIs and know which to use when. This is the approach that
-newer, big languages tend to take -- like Raku and Swift.
+这样做面面俱到，可也真够复杂的。实现、调试、优化，样样都要花不少力气。把字符串序列化，或跟其他系统互操作时，要应付各种编码。用户也得弄懂两套索引接口，知道什么时候该用哪一套。Raku 和 Swift 等较新的大型语言往往倾向于提供这样全面的支持。
 
-A simpler compromise is to always encode using UTF-8 and only expose an API that
-works with code points. For users that want to work with grapheme clusters, let
-them use a third-party library for that. This is less Latin-centric than ASCII
-but not much more complex. You lose fast direct indexing by code point, but you
-can usually live without that or afford to make it *O(n)* instead of *O(1)*.
+一个简单些的折中办法，是一律采用 UTF-8，只提供按码点操作的 API。用户若想处理字素簇，可以借助第三方库。跟 ASCII 相比，这套方案不再那么偏重拉丁文字，复杂程度却没高出多少。代价是不能按码点下标快速直接访问。不过，大多数时候，少了它也能过，或者把这项操作从 *O(1)* 放宽到 *O(n)*，也还承受得起。
 
-If I were designing a big workhorse language for people writing large
-applications, I'd probably go with the maximal approach. For my little embedded
-scripting language [Wren][], I went with UTF-8 and code points.
+假如我要为编写大型应用的人设计一门能挑大梁的通用语言，我大概会选面面俱到的那套方案。不过，给我那门小巧的嵌入式脚本语言 [Wren][wren] 做选择时，我选的是 UTF-8 和按码点操作。
 
 [wren]: http://wren.io
 
